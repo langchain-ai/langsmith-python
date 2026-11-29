@@ -228,6 +228,12 @@ class Run(BaseModel):
     inputs_preview: Optional[str] = None
     """`inputs_preview` is a truncated plain-text preview of inputs."""
 
+    inserted_at: Optional[datetime] = None
+    """
+    `inserted_at` is the server processing time of the run's stored data, when
+    available.
+    """
+
     is_in_dataset: Optional[bool] = None
     """`is_in_dataset` is true when this run is linked to a dataset example."""
 

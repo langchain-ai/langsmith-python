@@ -115,6 +115,7 @@ class TracesResource(SyncAPIResource):
                 "SHARE_URL",
                 "FEEDBACK_STATS",
                 "LS_USER_ID",
+                "INSERTED_AT",
             ]
         ]
         | Omit = omit,
@@ -408,6 +409,7 @@ class AsyncTracesResource(AsyncAPIResource):
                 "SHARE_URL",
                 "FEEDBACK_STATS",
                 "LS_USER_ID",
+                "INSERTED_AT",
             ]
         ]
         | Omit = omit,

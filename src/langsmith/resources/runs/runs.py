@@ -368,6 +368,7 @@ class RunsResource(SyncAPIResource):
                 "SHARE_URL",
                 "FEEDBACK_STATS",
                 "LS_USER_ID",
+                "INSERTED_AT",
             ]
         ]
         | Omit = omit,
@@ -756,6 +757,7 @@ class AsyncRunsResource(AsyncAPIResource):
                 "SHARE_URL",
                 "FEEDBACK_STATS",
                 "LS_USER_ID",
+                "INSERTED_AT",
             ]
         ]
         | Omit = omit,
