@@ -19,8 +19,19 @@ logger = logging.getLogger(__name__)
 # the pair RunTree.to_headers() writes and RunTree.from_headers() parses.
 _TRACE_META_KEYS = (LANGSMITH_DOTTED_ORDER, "baggage")
 _WRAPPED = "__langsmith_mcp_wrapped__"
+_AUTO_WRAPPED = "__langsmith_mcp_auto_wrapped__"
 _TOOL_ERROR = "MCP tool returned an error"
 _METADATA = {"ls_integration": "mcp"}
+
+# The tool calls already being traced in this context, as (caller id, tool name,
+# arguments id). mcp.Client.call_tool forwards the same name and arguments object
+# to its session, and wrap_mcp_client can sit on top of configure_mcp, so those
+# forwards must not record a second run. Any other call on the same client or
+# session, such as one made from a result resolver, is a new call and is traced.
+_TRACED_CALLS: contextvars.ContextVar[frozenset[tuple[int, str, int]]] = contextvars.ContextVar(
+    "langsmith_mcp_traced_calls", default=frozenset()
+)
+_auto_distributed_tracing = False
 
 ClientT = TypeVar("ClientT")
 ServerT = TypeVar("ServerT")
@@ -52,7 +63,9 @@ def wrap_mcp_client(client: ClientT, *, distributed_tracing: bool = False) -> Cl
         ...     await client.call_tool("get_weather", {"city": "Paris"})
     """
     original = client.call_tool  # type: ignore[attr-defined]
-    if getattr(original, _WRAPPED, False):
+    # Only an explicit wrapper on this instance counts; configure_mcp's class patch
+    # does not, so an explicit distributed_tracing setting still applies.
+    if getattr(getattr(client, "__dict__", {}).get("call_tool"), _WRAPPED, False):
         return client
 
     @functools.wraps(original)
@@ -63,6 +76,130 @@ def wrap_mcp_client(client: ClientT, *, distributed_tracing: bool = False) -> Cl
         meta: Optional[Mapping[str, Any]] = None,
         **kwargs: Any,
     ) -> Any:
+        return await _traced_call_tool(
+            client,
+            lambda meta: original(name, arguments, *args, meta=meta, **kwargs),
+            name,
+            arguments,
+            meta,
+            distributed_tracing,
+        )
+
+    setattr(call_tool, _WRAPPED, True)
+    client.call_tool = call_tool  # type: ignore[attr-defined]
+    return client
+
+
+def configure_mcp(*, distributed_tracing: bool = False) -> bool:
+    """Trace every MCP client and server in this process, with no wrapping.
+
+    Patches the ``mcp`` package in place, so clients and servers created before
+    or after this call are traced: each ``call_tool`` on an ``mcp.Client`` or
+    ``mcp.ClientSession``, and each ``tools/call`` an ``MCPServer`` or low-level
+    ``Server`` runs, becomes a ``tool`` run, as with `wrap_mcp_client` and
+    `wrap_mcp_server`. Servers get tracing when they are created, so call this
+    before creating them.
+
+    Args:
+        distributed_tracing: Applied to every client and server, as in
+            `wrap_mcp_client` and `wrap_mcp_server`. Only turn it on when you own
+            both the clients and the servers.
+
+    Returns:
+        ``True`` if ``mcp`` was patched, ``False`` if ``mcp>=2`` isn't installed.
+
+    Example:
+        >>> from langsmith.integrations.mcp import configure_mcp
+        >>> configure_mcp()  # doctest: +SKIP
+    """
+    global _auto_distributed_tracing
+    try:
+        from mcp.client.client import Client
+        from mcp.client.session import ClientSession
+        from mcp.server.lowlevel.server import Server
+    except ImportError:
+        logger.warning("configure_mcp needs mcp>=2 installed.")
+        return False
+
+    _auto_distributed_tracing = distributed_tracing
+    for cls in (Client, ClientSession):
+        _patch_call_tool(cls)
+    _patch_server_init(Server)
+    return True
+
+
+def _client_session_types() -> tuple[type, ...]:
+    try:
+        from mcp.client.session import ClientSession
+    except ImportError:
+        return ()
+    return (ClientSession,)
+
+
+def _patch_call_tool(cls: type) -> None:
+    original = cls.call_tool  # type: ignore[attr-defined]
+    if getattr(original, _AUTO_WRAPPED, False):
+        return
+
+    @functools.wraps(original)
+    async def call_tool(
+        self: Any,
+        name: str,
+        arguments: Optional[dict[str, Any]] = None,
+        *args: Any,
+        meta: Optional[Mapping[str, Any]] = None,
+        **kwargs: Any,
+    ) -> Any:
+        return await _traced_call_tool(
+            self,
+            lambda meta: original(self, name, arguments, *args, meta=meta, **kwargs),
+            name,
+            arguments,
+            meta,
+            _auto_distributed_tracing,
+        )
+
+    setattr(call_tool, _AUTO_WRAPPED, True)
+    cls.call_tool = call_tool  # type: ignore[attr-defined]
+
+
+def _patch_server_init(cls: type) -> None:
+    original = cls.__init__  # type: ignore[misc]
+    if getattr(original, _AUTO_WRAPPED, False):
+        return
+
+    @functools.wraps(original)
+    def __init__(self: Any, *args: Any, **kwargs: Any) -> None:
+        original(self, *args, **kwargs)
+        middleware = getattr(self, "middleware", None)
+        if isinstance(middleware, list) and not any(isinstance(m, _ToolTracingMiddleware) for m in middleware):
+            # None: follow configure_mcp's setting, read on each call.
+            middleware.append(_ToolTracingMiddleware(None))
+
+    setattr(__init__, _AUTO_WRAPPED, True)
+    cls.__init__ = __init__  # type: ignore[misc]
+
+
+async def _traced_call_tool(
+    caller: Any,
+    send: Callable[[Optional[Mapping[str, Any]]], Awaitable[Any]],
+    name: str,
+    arguments: Optional[dict[str, Any]],
+    meta: Optional[Mapping[str, Any]],
+    distributed_tracing: bool,
+) -> Any:
+    traced = _TRACED_CALLS.get()
+    if (id(caller), name, id(arguments)) in traced:
+        return await send(meta)
+    callers = {id(caller)}
+    if not isinstance(caller, _client_session_types()):
+        # An mcp.Client sends through its session, which is traced as the same call.
+        try:
+            callers.add(id(caller.session))
+        except Exception:
+            pass
+    token = _TRACED_CALLS.set(traced | {(c, name, id(arguments)) for c in callers})
+    try:
         with run_helpers.trace(
             name=name,
             run_type="tool",
@@ -71,13 +208,11 @@ def wrap_mcp_client(client: ClientT, *, distributed_tracing: bool = False) -> Cl
         ) as run:
             if distributed_tracing and ls_utils.tracing_is_enabled() is True:
                 meta = {**(meta or {}), **run.to_headers()}
-            result = await original(name, arguments, *args, meta=meta, **kwargs)
+            result = await send(meta)
             _end_run(run, result)
             return result
-
-    setattr(call_tool, _WRAPPED, True)
-    client.call_tool = call_tool  # type: ignore[attr-defined]
-    return client
+    finally:
+        _TRACED_CALLS.reset(token)
 
 
 def wrap_mcp_server(server: ServerT, *, distributed_tracing: bool = False) -> ServerT:
@@ -109,15 +244,20 @@ def wrap_mcp_server(server: ServerT, *, distributed_tracing: bool = False) -> Se
     middleware = getattr(server, "middleware", None)
     if not isinstance(middleware, list):
         raise TypeError("wrap_mcp_server expects an mcp>=2 MCPServer or lowlevel Server")
-    if not any(isinstance(m, _ToolTracingMiddleware) for m in middleware):
+    existing = next((m for m in middleware if isinstance(m, _ToolTracingMiddleware)), None)
+    if existing is None:
         middleware.append(_ToolTracingMiddleware(distributed_tracing))
+    elif existing.distributed_tracing is None:
+        # configure_mcp installed it; an explicit setting takes precedence.
+        existing.distributed_tracing = distributed_tracing
     return server
 
 
 class _ToolTracingMiddleware:
     """Server middleware that records each ``tools/call`` as a LangSmith run."""
 
-    def __init__(self, distributed_tracing: bool) -> None:
+    def __init__(self, distributed_tracing: Optional[bool]) -> None:
+        # None means configure_mcp installed this middleware: use its setting.
         self.distributed_tracing = distributed_tracing
 
     async def __call__(self, ctx: Any, call_next: Callable[[Any], Awaitable[Any]]) -> Any:
@@ -127,7 +267,10 @@ class _ToolTracingMiddleware:
         name = params.get("name")
         arguments = params.get("arguments")
         name = name if isinstance(name, str) else "tools/call"
-        parent = (self.distributed_tracing and _trace_parent(ctx.meta)) or None
+        distributed_tracing = (
+            _auto_distributed_tracing if self.distributed_tracing is None else self.distributed_tracing
+        )
+        parent = (distributed_tracing and _trace_parent(ctx.meta)) or None
         thread_id = None if parent else _session_thread_id(ctx)
         with run_helpers.trace(
             name=name,

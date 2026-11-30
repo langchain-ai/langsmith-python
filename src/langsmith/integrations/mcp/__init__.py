@@ -1,7 +1,8 @@
 """LangSmith tracing for MCP (Model Context Protocol) clients and servers.
 
-Wrap an MCP client to trace each tool call, and wrap an MCP server to trace each
-tool it runs. When you own both sides, turn on ``distributed_tracing`` on each:
+Call `configure_mcp` once to trace every MCP client and server in the process,
+or wrap a single client or server: wrap an MCP client to trace each tool call,
+and wrap an MCP server to trace each tool it runs. When you own both sides, turn on ``distributed_tracing`` on each:
 the client passes its trace context in the request's ``_meta`` field, so the
 server's run appears inside the client's trace.
 
@@ -17,6 +18,6 @@ Example:
     ...     await client.call_tool("get_weather", {"city": "Paris"})
 """
 
-from ._wrappers import wrap_mcp_client, wrap_mcp_server
+from ._wrappers import configure_mcp, wrap_mcp_client, wrap_mcp_server
 
-__all__ = ["wrap_mcp_client", "wrap_mcp_server"]
+__all__ = ["configure_mcp", "wrap_mcp_client", "wrap_mcp_server"]
