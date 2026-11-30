@@ -11,3 +11,9 @@ class FileEntryParam(TypedDict, total=False):
     content: Required[str]
 
     type: Required[Literal["file"]]
+
+    encoding: Literal["utf-8", "base64"]
+    """
+    base64 when content is base64-encoded bytes that are not UTF-8 text; omitted or
+    utf-8 for text.
+    """
