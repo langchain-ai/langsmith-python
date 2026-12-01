@@ -27,6 +27,13 @@ class SnapshotCreateParams(TypedDict, total=False):
     from the Docker image.
     """
 
+    nested_virtualization: bool
+    """
+    NestedVirtualization, when true, makes sandboxes created from this snapshot ask
+    to run virtual machines of their own, unless their create request says
+    otherwise. Default false.
+    """
+
     registry_id: str
 
     run_config: RunConfig

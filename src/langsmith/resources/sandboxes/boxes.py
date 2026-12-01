@@ -75,6 +75,7 @@ class BoxesResource(SyncAPIResource):
         mem_bytes: int | Omit = omit,
         mount_config: SandboxMountConfigParam | Omit = omit,
         name: str | Omit = omit,
+        nested_virtualization: bool | Omit = omit,
         persistent: bool | Omit = omit,
         preserve_memory_on_stop: bool | Omit = omit,
         proxy_config: ProxyConfigParam | Omit = omit,
@@ -120,6 +121,11 @@ class BoxesResource(SyncAPIResource):
               it and it follows that ratio; set it and it must stay within 50% of the ratio
               for the requested CPU, so a 1 vCPU sandbox accepts 2-6 GiB. Setting memory
               without CPU derives the CPU from the same ratio. Maximum 64 GiB.
+
+          nested_virtualization: NestedVirtualization, when true, lets the sandbox run virtual machines of its
+              own, for example with KVM. It requires an organization with nested
+              virtualization enabled; a create that asks for it without that is rejected. When
+              omitted, the sandbox takes its snapshot's setting, which defaults to false.
 
           persistent: Persistent keeps the sandbox's filesystem across stops (the default, true). Set
               it to false for a disposable sandbox: its writes are discarded whenever it
@@ -180,6 +186,7 @@ class BoxesResource(SyncAPIResource):
                     "mem_bytes": mem_bytes,
                     "mount_config": mount_config,
                     "name": name,
+                    "nested_virtualization": nested_virtualization,
                     "persistent": persistent,
                     "preserve_memory_on_stop": preserve_memory_on_stop,
                     "proxy_config": proxy_config,
@@ -969,6 +976,7 @@ class AsyncBoxesResource(AsyncAPIResource):
         mem_bytes: int | Omit = omit,
         mount_config: SandboxMountConfigParam | Omit = omit,
         name: str | Omit = omit,
+        nested_virtualization: bool | Omit = omit,
         persistent: bool | Omit = omit,
         preserve_memory_on_stop: bool | Omit = omit,
         proxy_config: ProxyConfigParam | Omit = omit,
@@ -1014,6 +1022,11 @@ class AsyncBoxesResource(AsyncAPIResource):
               it and it follows that ratio; set it and it must stay within 50% of the ratio
               for the requested CPU, so a 1 vCPU sandbox accepts 2-6 GiB. Setting memory
               without CPU derives the CPU from the same ratio. Maximum 64 GiB.
+
+          nested_virtualization: NestedVirtualization, when true, lets the sandbox run virtual machines of its
+              own, for example with KVM. It requires an organization with nested
+              virtualization enabled; a create that asks for it without that is rejected. When
+              omitted, the sandbox takes its snapshot's setting, which defaults to false.
 
           persistent: Persistent keeps the sandbox's filesystem across stops (the default, true). Set
               it to false for a disposable sandbox: its writes are discarded whenever it
@@ -1074,6 +1087,7 @@ class AsyncBoxesResource(AsyncAPIResource):
                     "mem_bytes": mem_bytes,
                     "mount_config": mount_config,
                     "name": name,
+                    "nested_virtualization": nested_virtualization,
                     "persistent": persistent,
                     "preserve_memory_on_stop": preserve_memory_on_stop,
                     "proxy_config": proxy_config,

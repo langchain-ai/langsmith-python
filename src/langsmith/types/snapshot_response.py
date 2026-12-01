@@ -70,6 +70,13 @@ class SnapshotResponse(BaseModel):
 
     name: Optional[str] = None
 
+    nested_virtualization: Optional[bool] = None
+    """
+    NestedVirtualization reports whether sandboxes created from this snapshot ask to
+    run virtual machines of their own when their create request leaves it unset. A
+    snapshot captured from a sandbox takes that sandbox's setting.
+    """
+
     proxy_config: Optional[ProxyConfig] = None
     """
     The proxy_config sandboxes created from this snapshot start with when their

@@ -73,6 +73,13 @@ class SandboxResponse(BaseModel):
 
     name: Optional[str] = None
 
+    nested_virtualization: Optional[bool] = None
+    """
+    NestedVirtualization reports whether the sandbox asked to run virtual machines
+    of its own. It takes effect only while its organization has nested
+    virtualization enabled, from the sandbox's next start.
+    """
+
     persistent: Optional[bool] = None
     """Persistent reports whether the sandbox keeps its filesystem across stops.
 

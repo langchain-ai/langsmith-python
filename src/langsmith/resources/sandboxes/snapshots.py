@@ -52,6 +52,7 @@ class SnapshotsResource(SyncAPIResource):
         name: str,
         description: str | Omit = omit,
         labels: Dict[str, str] | Omit = omit,
+        nested_virtualization: bool | Omit = omit,
         registry_id: str | Omit = omit,
         run_config: snapshot_create_params.RunConfig | Omit = omit,
         tag: str | Omit = omit,
@@ -74,6 +75,10 @@ class SnapshotsResource(SyncAPIResource):
 
           labels: Labels seed the snapshot's labels, overriding any label of the same key derived
               from the Docker image.
+
+          nested_virtualization: NestedVirtualization, when true, makes sandboxes created from this snapshot ask
+              to run virtual machines of their own, unless their create request says
+              otherwise. Default false.
 
           run_config: RunConfig overrides the runtime configuration taken from the Docker image. Every
               sandbox created from the snapshot runs as the image's USER, in its WORKDIR, with
@@ -99,6 +104,7 @@ class SnapshotsResource(SyncAPIResource):
                     "name": name,
                     "description": description,
                     "labels": labels,
+                    "nested_virtualization": nested_virtualization,
                     "registry_id": registry_id,
                     "run_config": run_config,
                     "tag": tag,
@@ -335,6 +341,7 @@ class AsyncSnapshotsResource(AsyncAPIResource):
         name: str,
         description: str | Omit = omit,
         labels: Dict[str, str] | Omit = omit,
+        nested_virtualization: bool | Omit = omit,
         registry_id: str | Omit = omit,
         run_config: snapshot_create_params.RunConfig | Omit = omit,
         tag: str | Omit = omit,
@@ -357,6 +364,10 @@ class AsyncSnapshotsResource(AsyncAPIResource):
 
           labels: Labels seed the snapshot's labels, overriding any label of the same key derived
               from the Docker image.
+
+          nested_virtualization: NestedVirtualization, when true, makes sandboxes created from this snapshot ask
+              to run virtual machines of their own, unless their create request says
+              otherwise. Default false.
 
           run_config: RunConfig overrides the runtime configuration taken from the Docker image. Every
               sandbox created from the snapshot runs as the image's USER, in its WORKDIR, with
@@ -382,6 +393,7 @@ class AsyncSnapshotsResource(AsyncAPIResource):
                     "name": name,
                     "description": description,
                     "labels": labels,
+                    "nested_virtualization": nested_virtualization,
                     "registry_id": registry_id,
                     "run_config": run_config,
                     "tag": tag,

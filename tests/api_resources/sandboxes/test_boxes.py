@@ -109,6 +109,7 @@ class TestBoxes:
                 ],
             },
             name="name",
+            nested_virtualization=True,
             persistent=True,
             preserve_memory_on_stop=True,
             proxy_config={
@@ -1045,6 +1046,7 @@ class TestAsyncBoxes:
                 ],
             },
             name="name",
+            nested_virtualization=True,
             persistent=True,
             preserve_memory_on_stop=True,
             proxy_config={

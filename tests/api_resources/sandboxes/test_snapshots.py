@@ -38,6 +38,7 @@ class TestSnapshots:
             name="name",
             description="description",
             labels={"foo": "string"},
+            nested_virtualization=True,
             registry_id="registry_id",
             run_config={
                 "env_vars": {"foo": "string"},
@@ -280,6 +281,7 @@ class TestAsyncSnapshots:
             name="name",
             description="description",
             labels={"foo": "string"},
+            nested_virtualization=True,
             registry_id="registry_id",
             run_config={
                 "env_vars": {"foo": "string"},

@@ -60,6 +60,14 @@ class BoxCreateParams(TypedDict, total=False):
 
     name: str
 
+    nested_virtualization: bool
+    """
+    NestedVirtualization, when true, lets the sandbox run virtual machines of its
+    own, for example with KVM. It requires an organization with nested
+    virtualization enabled; a create that asks for it without that is rejected. When
+    omitted, the sandbox takes its snapshot's setting, which defaults to false.
+    """
+
     persistent: bool
     """Persistent keeps the sandbox's filesystem across stops (the default, true).
 
