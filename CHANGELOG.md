@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.16.4](https://github.com/langchain-ai/langsmith-python/compare/v0.16.3...v0.16.4) (2026-12-01)
+
+
+### Features
+
+* **annotation-queues:** add open and waiting_on_others item lists ([d6f0a2f](https://github.com/langchain-ai/langsmith-python/commit/d6f0a2f982bcdfdc1da31cac2f57b5bef9f3f8d5))
+* Context Hub stores binary and large files, and Git mirrors ([2081e98](https://github.com/langchain-ai/langsmith-python/commit/2081e9852128b7ad936d8094ccbb4438ab04ac11))
+* **evaluators:** add a trajectory evaluator type for raven-1 ([a481107](https://github.com/langchain-ai/langsmith-python/commit/a48110743a0d7fef56e5ff2c07e2c4ee6adfbd8d))
+* **python:** trace every MCP client and server with configure_mcp ([9f0267a](https://github.com/langchain-ai/langsmith-python/commit/9f0267ad9ebf0987157bef8f11bc264af70bdb27))
+
+
+### Bug Fixes
+
+* gate sandbox nested virtualization behind an entitlement ([4280331](https://github.com/langchain-ai/langsmith-python/commit/4280331f39627ddde52537e22ca4a50e4685f401))
+
 ## [0.16.3](https://github.com/langchain-ai/langsmith-python/compare/v0.16.2...v0.16.3) (2026-11-29)
 
 
