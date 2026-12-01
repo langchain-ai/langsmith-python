@@ -162,7 +162,7 @@ class TestItems:
     def test_method_list(self, client: Langsmith) -> None:
         item = client.annotation_queues.items.list(
             queue_id="queue_id",
-            status="needs_my_review",
+            status="open",
         )
         assert_matches_type(SyncItemsCursorGetPagination[ItemListResponse], item, path=["response"])
 
@@ -171,7 +171,7 @@ class TestItems:
     def test_method_list_with_all_params(self, client: Langsmith) -> None:
         item = client.annotation_queues.items.list(
             queue_id="queue_id",
-            status="needs_my_review",
+            status="open",
             agreement="disagreed",
             cursor="cursor",
             direction="forward",
@@ -189,7 +189,7 @@ class TestItems:
 
         response = client.annotation_queues.items.with_raw_response.list(
             queue_id="queue_id",
-            status="needs_my_review",
+            status="open",
         )
 
         assert response.is_closed is True
@@ -202,7 +202,7 @@ class TestItems:
     def test_streaming_response_list(self, client: Langsmith) -> None:
         with client.annotation_queues.items.with_streaming_response.list(
             queue_id="queue_id",
-            status="needs_my_review",
+            status="open",
         ) as response:
             assert not response.is_closed
             assert response.http_request.headers.get("X-Stainless-Lang") == "python"
@@ -218,7 +218,7 @@ class TestItems:
         with pytest.raises(ValueError, match=r"Expected a non-empty value for `queue_id` but received ''"):
             client.annotation_queues.items.with_raw_response.list(
                 queue_id="",
-                status="needs_my_review",
+                status="open",
             )
 
     @pytest.mark.skip(reason="Mock server tests are disabled")
@@ -853,7 +853,7 @@ class TestAsyncItems:
     async def test_method_list(self, async_client: AsyncLangsmith) -> None:
         item = await async_client.annotation_queues.items.list(
             queue_id="queue_id",
-            status="needs_my_review",
+            status="open",
         )
         assert_matches_type(AsyncItemsCursorGetPagination[ItemListResponse], item, path=["response"])
 
@@ -862,7 +862,7 @@ class TestAsyncItems:
     async def test_method_list_with_all_params(self, async_client: AsyncLangsmith) -> None:
         item = await async_client.annotation_queues.items.list(
             queue_id="queue_id",
-            status="needs_my_review",
+            status="open",
             agreement="disagreed",
             cursor="cursor",
             direction="forward",
@@ -880,7 +880,7 @@ class TestAsyncItems:
 
         response = await async_client.annotation_queues.items.with_raw_response.list(
             queue_id="queue_id",
-            status="needs_my_review",
+            status="open",
         )
 
         assert response.is_closed is True
@@ -893,7 +893,7 @@ class TestAsyncItems:
     async def test_streaming_response_list(self, async_client: AsyncLangsmith) -> None:
         async with async_client.annotation_queues.items.with_streaming_response.list(
             queue_id="queue_id",
-            status="needs_my_review",
+            status="open",
         ) as response:
             assert not response.is_closed
             assert response.http_request.headers.get("X-Stainless-Lang") == "python"
@@ -909,7 +909,7 @@ class TestAsyncItems:
         with pytest.raises(ValueError, match=r"Expected a non-empty value for `queue_id` but received ''"):
             await async_client.annotation_queues.items.with_raw_response.list(
                 queue_id="",
-                status="needs_my_review",
+                status="open",
             )
 
     @pytest.mark.skip(reason="Mock server tests are disabled")

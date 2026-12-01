@@ -12,8 +12,11 @@ __all__ = ["ItemListParams"]
 
 
 class ItemListParams(TypedDict, total=False):
-    status: Required[Literal["needs_my_review", "needs_others_review", "archived"]]
-    """Review section: needs_my_review, needs_others_review, or archived"""
+    status: Required[Literal["open", "waiting_on_others", "needs_my_review", "needs_others_review", "archived"]]
+    """
+    Review section: open, waiting_on_others, needs_my_review, needs_others_review,
+    or archived
+    """
 
     agreement: Literal["disagreed"]
     """Only completed items whose reviewers disagreed on at least one rubric key.

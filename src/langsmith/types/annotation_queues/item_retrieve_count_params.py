@@ -13,7 +13,10 @@ __all__ = ["ItemRetrieveCountParams"]
 
 class ItemRetrieveCountParams(TypedDict, total=False):
     status: Required[str]
-    """Count bucket: all, needs_my_review, needs_others_review, or archived."""
+    """
+    Count bucket: open, all (the same open items, kept for existing callers),
+    waiting_on_others, needs_my_review, needs_others_review, or archived.
+    """
 
     agreement: Literal["disagreed"]
     """Count only completed items whose reviewers disagreed on at least one rubric key.
