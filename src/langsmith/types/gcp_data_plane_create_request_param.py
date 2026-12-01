@@ -1,0 +1,60 @@
+# File generated from our OpenAPI spec by Stainless. See CONTRIBUTING.md for details.
+
+from __future__ import annotations
+
+from typing_extensions import Required, TypedDict
+
+__all__ = ["GcpDataPlaneCreateRequestParam"]
+
+
+class GcpDataPlaneCreateRequestParam(TypedDict, total=False):
+    gcp_project_id: Required[str]
+    """ProjectID is the customer project that hosts the data plane."""
+
+    name: Required[str]
+    """
+    Name is 1 to 24 lowercase letters, digits or hyphens, starting and ending with a
+    letter or digit, not starting with internal, and unique in the organization. On
+    GCP: at most 21 characters, starting with a letter.
+    """
+
+    provisioner_service_account: Required[str]
+    """
+    ProvisionerServiceAccount is the customer service account that the control plane
+    impersonates to create the data plane resources. It must be in the project, and
+    its description must be the organization's external ID.
+    """
+
+    region: Required[str]
+    """Region must be a region that this control plane allows.
+
+    On AWS it needs at least 2 availability zones.
+    """
+
+    vpc_cidr: Required[str]
+    """
+    VPCCIDR is the IPv4 range of the network that LangSmith creates: a /16 to /18
+    inside 10.0.0.0/8, 172.16.0.0/12 or 192.168.0.0/16. Required, except on AWS with
+    byovpc, where it must be omitted. On GCP a /18 must not overlap 192.168.0.0/18.
+    """
+
+    byoiam_enabled: bool
+    """
+    Use customer-managed service accounts created by the LangSmith GCP BYOC
+    Terraform module with byo_iam = true.
+    """
+
+    mtu_bytes: int
+    """
+    MTUBytes is the VPC network's MTU, 1300 to 8896, for example 1440 to match a
+    peered network or interconnect. Defaults to GCP's 1460.
+    """
+
+    public_load_balancer: bool
+    """PublicLoadBalancer makes the load balancer internet-facing.
+
+    Defaults to false. When true on AWS with byovpc, public_subnet_ids is required.
+    """
+
+    sandboxes_enabled: bool
+    """Deploy LangSmith sandboxes in the data plane. Defaults to false."""

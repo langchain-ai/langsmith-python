@@ -455,6 +455,28 @@ Methods:
 - <code title="delete /api/v1/prompt-webhooks/{webhook_id}">client.prompt_webhooks.<a href="./src/langsmith/resources/prompt_webhooks.py">delete</a>(webhook_id) -> None</code>
 - <code title="post /api/v1/prompt-webhooks/test">client.prompt_webhooks.<a href="./src/langsmith/resources/prompt_webhooks.py">test</a>(\*\*<a href="src/langsmith/types/prompt_webhook_test_params.py">params</a>) -> <a href="./src/langsmith/types/prompt_webhook_test_response.py">PromptWebhookTestResponse</a></code>
 
+# DataPlanes
+
+Types:
+
+```python
+from langsmith.types import (
+    AwsDataPlaneCreateRequest,
+    AzureDataPlaneCreateRequest,
+    DataPlane,
+    GcpDataPlaneCreateRequest,
+    DataPlaneListResponse,
+)
+```
+
+Methods:
+
+- <code title="post /orgs/current/data-planes">client.data_planes.<a href="./src/langsmith/resources/data_planes.py">create</a>(\*\*<a href="src/langsmith/types/data_plane_create_params.py">params</a>) -> <a href="./src/langsmith/types/data_plane.py">DataPlane</a></code>
+- <code title="get /orgs/current/data-planes/{id}">client.data_planes.<a href="./src/langsmith/resources/data_planes.py">retrieve</a>(id) -> <a href="./src/langsmith/types/data_plane.py">DataPlane</a></code>
+- <code title="patch /orgs/current/data-planes/{id}">client.data_planes.<a href="./src/langsmith/resources/data_planes.py">update</a>(id, \*\*<a href="src/langsmith/types/data_plane_update_params.py">params</a>) -> <a href="./src/langsmith/types/data_plane.py">DataPlane</a></code>
+- <code title="get /orgs/current/data-planes">client.data_planes.<a href="./src/langsmith/resources/data_planes.py">list</a>(\*\*<a href="src/langsmith/types/data_plane_list_params.py">params</a>) -> <a href="./src/langsmith/types/data_plane_list_response.py">DataPlaneListResponse</a></code>
+- <code title="delete /orgs/current/data-planes/{id}">client.data_planes.<a href="./src/langsmith/resources/data_planes.py">delete</a>(id) -> <a href="./src/langsmith/types/data_plane.py">DataPlane</a></code>
+
 # Info
 
 Types:

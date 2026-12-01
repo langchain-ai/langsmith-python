@@ -52,6 +52,7 @@ if TYPE_CHECKING:
         ai_search,
         sandboxes,
         evaluators,
+        data_planes,
         workspace_tags,
         prompt_webhooks,
         product_feedback,
@@ -68,6 +69,7 @@ if TYPE_CHECKING:
     from .resources.ai_search import AISearchResource, AsyncAISearchResource
     from .resources.runs.runs import RunsResource, AsyncRunsResource
     from .resources.evaluators import EvaluatorsResource, AsyncEvaluatorsResource
+    from .resources.data_planes import DataPlanesResource, AsyncDataPlanesResource
     from .resources.fleet.fleet import FleetResource, AsyncFleetResource
     from .resources.repos.repos import ReposResource, AsyncReposResource
     from .resources.public.public import PublicResource, AsyncPublicResource
@@ -253,6 +255,12 @@ class Langsmith(SyncAPIClient):
         from .resources.prompt_webhooks import PromptWebhooksResource
 
         return PromptWebhooksResource(self)
+
+    @cached_property
+    def data_planes(self) -> DataPlanesResource:
+        from .resources.data_planes import DataPlanesResource
+
+        return DataPlanesResource(self)
 
     @cached_property
     def info(self) -> InfoResource:
@@ -597,6 +605,12 @@ class AsyncLangsmith(AsyncAPIClient):
         return AsyncPromptWebhooksResource(self)
 
     @cached_property
+    def data_planes(self) -> AsyncDataPlanesResource:
+        from .resources.data_planes import AsyncDataPlanesResource
+
+        return AsyncDataPlanesResource(self)
+
+    @cached_property
     def info(self) -> AsyncInfoResource:
         from .resources.info import AsyncInfoResource
 
@@ -875,6 +889,12 @@ class LangsmithWithRawResponse:
         return PromptWebhooksResourceWithRawResponse(self._client.prompt_webhooks)
 
     @cached_property
+    def data_planes(self) -> data_planes.DataPlanesResourceWithRawResponse:
+        from .resources.data_planes import DataPlanesResourceWithRawResponse
+
+        return DataPlanesResourceWithRawResponse(self._client.data_planes)
+
+    @cached_property
     def info(self) -> info.InfoResourceWithRawResponse:
         from .resources.info import InfoResourceWithRawResponse
 
@@ -1012,6 +1032,12 @@ class AsyncLangsmithWithRawResponse:
         from .resources.prompt_webhooks import AsyncPromptWebhooksResourceWithRawResponse
 
         return AsyncPromptWebhooksResourceWithRawResponse(self._client.prompt_webhooks)
+
+    @cached_property
+    def data_planes(self) -> data_planes.AsyncDataPlanesResourceWithRawResponse:
+        from .resources.data_planes import AsyncDataPlanesResourceWithRawResponse
+
+        return AsyncDataPlanesResourceWithRawResponse(self._client.data_planes)
 
     @cached_property
     def info(self) -> info.AsyncInfoResourceWithRawResponse:
@@ -1153,6 +1179,12 @@ class LangsmithWithStreamedResponse:
         return PromptWebhooksResourceWithStreamingResponse(self._client.prompt_webhooks)
 
     @cached_property
+    def data_planes(self) -> data_planes.DataPlanesResourceWithStreamingResponse:
+        from .resources.data_planes import DataPlanesResourceWithStreamingResponse
+
+        return DataPlanesResourceWithStreamingResponse(self._client.data_planes)
+
+    @cached_property
     def info(self) -> info.InfoResourceWithStreamingResponse:
         from .resources.info import InfoResourceWithStreamingResponse
 
@@ -1290,6 +1322,12 @@ class AsyncLangsmithWithStreamedResponse:
         from .resources.prompt_webhooks import AsyncPromptWebhooksResourceWithStreamingResponse
 
         return AsyncPromptWebhooksResourceWithStreamingResponse(self._client.prompt_webhooks)
+
+    @cached_property
+    def data_planes(self) -> data_planes.AsyncDataPlanesResourceWithStreamingResponse:
+        from .resources.data_planes import AsyncDataPlanesResourceWithStreamingResponse
+
+        return AsyncDataPlanesResourceWithStreamingResponse(self._client.data_planes)
 
     @cached_property
     def info(self) -> info.AsyncInfoResourceWithStreamingResponse:
