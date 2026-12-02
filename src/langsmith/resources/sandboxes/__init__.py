@@ -40,8 +40,36 @@ from .registries import (
     RegistriesResourceWithStreamingResponse,
     AsyncRegistriesResourceWithStreamingResponse,
 )
+from .network_logs import (
+    NetworkLogsResource,
+    AsyncNetworkLogsResource,
+    NetworkLogsResourceWithRawResponse,
+    AsyncNetworkLogsResourceWithRawResponse,
+    NetworkLogsResourceWithStreamingResponse,
+    AsyncNetworkLogsResourceWithStreamingResponse,
+)
+from .command_history import (
+    CommandHistoryResource,
+    AsyncCommandHistoryResource,
+    CommandHistoryResourceWithRawResponse,
+    AsyncCommandHistoryResourceWithRawResponse,
+    CommandHistoryResourceWithStreamingResponse,
+    AsyncCommandHistoryResourceWithStreamingResponse,
+)
 
 __all__ = [
+    "CommandHistoryResource",
+    "AsyncCommandHistoryResource",
+    "CommandHistoryResourceWithRawResponse",
+    "AsyncCommandHistoryResourceWithRawResponse",
+    "CommandHistoryResourceWithStreamingResponse",
+    "AsyncCommandHistoryResourceWithStreamingResponse",
+    "NetworkLogsResource",
+    "AsyncNetworkLogsResource",
+    "NetworkLogsResourceWithRawResponse",
+    "AsyncNetworkLogsResourceWithRawResponse",
+    "NetworkLogsResourceWithStreamingResponse",
+    "AsyncNetworkLogsResourceWithStreamingResponse",
     "BoxesResource",
     "AsyncBoxesResource",
     "BoxesResourceWithRawResponse",

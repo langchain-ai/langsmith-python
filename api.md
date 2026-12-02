@@ -646,6 +646,37 @@ Methods:
 - <code title="get /api/v2/sandboxes/usage/costs">client.sandboxes.<a href="./src/langsmith/resources/sandboxes/sandboxes.py">list_usage_costs</a>(\*\*<a href="src/langsmith/types/sandbox_list_usage_costs_params.py">params</a>) -> <a href="./src/langsmith/types/sandbox_list_usage_costs_response.py">SyncItemsCursorGetPagination[SandboxListUsageCostsResponse]</a></code>
 - <code title="get /api/v2/sandboxes/usage">client.sandboxes.<a href="./src/langsmith/resources/sandboxes/sandboxes.py">retrieve_usage</a>() -> <a href="./src/langsmith/types/sandbox_retrieve_usage_response.py">SandboxRetrieveUsageResponse</a></code>
 
+## CommandHistory
+
+Types:
+
+```python
+from langsmith.types.sandboxes import (
+    CommandHistory,
+    CommandHistoryQueryResponse,
+    CommandHistoryRetrieveOutputResponse,
+)
+```
+
+Methods:
+
+- <code title="get /api/v2/sandboxes/{sandbox_id}/commands/{command_id}">client.sandboxes.command_history.<a href="./src/langsmith/resources/sandboxes/command_history.py">retrieve</a>(command_id, \*, sandbox_id) -> <a href="./src/langsmith/types/sandboxes/command_history.py">CommandHistory</a></code>
+- <code title="post /api/v2/sandboxes/{sandbox_id}/commands/query">client.sandboxes.command_history.<a href="./src/langsmith/resources/sandboxes/command_history.py">query</a>(sandbox_id, \*\*<a href="src/langsmith/types/sandboxes/command_history_query_params.py">params</a>) -> <a href="./src/langsmith/types/sandboxes/command_history_query_response.py">CommandHistoryQueryResponse</a></code>
+- <code title="get /api/v2/sandboxes/{sandbox_id}/commands/{command_id}/output">client.sandboxes.command_history.<a href="./src/langsmith/resources/sandboxes/command_history.py">retrieve_output</a>(command_id, \*, sandbox_id, \*\*<a href="src/langsmith/types/sandboxes/command_history_retrieve_output_params.py">params</a>) -> <a href="./src/langsmith/types/sandboxes/command_history_retrieve_output_response.py">CommandHistoryRetrieveOutputResponse</a></code>
+
+## NetworkLogs
+
+Types:
+
+```python
+from langsmith.types.sandboxes import NetworkActivity, NetworkLogQueryResponse
+```
+
+Methods:
+
+- <code title="get /api/v2/sandboxes/{sandbox_id}/network-logs/{activity_id}">client.sandboxes.network_logs.<a href="./src/langsmith/resources/sandboxes/network_logs.py">retrieve</a>(activity_id, \*, sandbox_id) -> <a href="./src/langsmith/types/sandboxes/network_activity.py">NetworkActivity</a></code>
+- <code title="post /api/v2/sandboxes/{sandbox_id}/network-logs/query">client.sandboxes.network_logs.<a href="./src/langsmith/resources/sandboxes/network_logs.py">query</a>(sandbox_id, \*\*<a href="src/langsmith/types/sandboxes/network_log_query_params.py">params</a>) -> <a href="./src/langsmith/types/sandboxes/network_log_query_response.py">NetworkLogQueryResponse</a></code>
+
 ## Boxes
 
 Types:

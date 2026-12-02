@@ -51,7 +51,23 @@ from ..._response import (
     async_to_streamed_response_wrapper,
 )
 from ...pagination import SyncItemsCursorGetPagination, AsyncItemsCursorGetPagination
+from .network_logs import (
+    NetworkLogsResource,
+    AsyncNetworkLogsResource,
+    NetworkLogsResourceWithRawResponse,
+    AsyncNetworkLogsResourceWithRawResponse,
+    NetworkLogsResourceWithStreamingResponse,
+    AsyncNetworkLogsResourceWithStreamingResponse,
+)
 from ..._base_client import AsyncPaginator, make_request_options
+from .command_history import (
+    CommandHistoryResource,
+    AsyncCommandHistoryResource,
+    CommandHistoryResourceWithRawResponse,
+    AsyncCommandHistoryResourceWithRawResponse,
+    CommandHistoryResourceWithStreamingResponse,
+    AsyncCommandHistoryResourceWithStreamingResponse,
+)
 from ...types.sandbox_retrieve_usage_response import SandboxRetrieveUsageResponse
 from ...types.sandbox_list_usage_costs_response import SandboxListUsageCostsResponse
 
@@ -59,6 +75,14 @@ __all__ = ["SandboxesResource", "AsyncSandboxesResource"]
 
 
 class SandboxesResource(SyncAPIResource):
+    @cached_property
+    def command_history(self) -> CommandHistoryResource:
+        return CommandHistoryResource(self._client)
+
+    @cached_property
+    def network_logs(self) -> NetworkLogsResource:
+        return NetworkLogsResource(self._client)
+
     @cached_property
     def boxes(self) -> BoxesResource:
         return BoxesResource(self._client)
@@ -201,6 +225,14 @@ class SandboxesResource(SyncAPIResource):
 
 
 class AsyncSandboxesResource(AsyncAPIResource):
+    @cached_property
+    def command_history(self) -> AsyncCommandHistoryResource:
+        return AsyncCommandHistoryResource(self._client)
+
+    @cached_property
+    def network_logs(self) -> AsyncNetworkLogsResource:
+        return AsyncNetworkLogsResource(self._client)
+
     @cached_property
     def boxes(self) -> AsyncBoxesResource:
         return AsyncBoxesResource(self._client)
@@ -354,6 +386,14 @@ class SandboxesResourceWithRawResponse:
         )
 
     @cached_property
+    def command_history(self) -> CommandHistoryResourceWithRawResponse:
+        return CommandHistoryResourceWithRawResponse(self._sandboxes.command_history)
+
+    @cached_property
+    def network_logs(self) -> NetworkLogsResourceWithRawResponse:
+        return NetworkLogsResourceWithRawResponse(self._sandboxes.network_logs)
+
+    @cached_property
     def boxes(self) -> BoxesResourceWithRawResponse:
         return BoxesResourceWithRawResponse(self._sandboxes.boxes)
 
@@ -380,6 +420,14 @@ class AsyncSandboxesResourceWithRawResponse:
         self.retrieve_usage = async_to_raw_response_wrapper(
             sandboxes.retrieve_usage,
         )
+
+    @cached_property
+    def command_history(self) -> AsyncCommandHistoryResourceWithRawResponse:
+        return AsyncCommandHistoryResourceWithRawResponse(self._sandboxes.command_history)
+
+    @cached_property
+    def network_logs(self) -> AsyncNetworkLogsResourceWithRawResponse:
+        return AsyncNetworkLogsResourceWithRawResponse(self._sandboxes.network_logs)
 
     @cached_property
     def boxes(self) -> AsyncBoxesResourceWithRawResponse:
@@ -410,6 +458,14 @@ class SandboxesResourceWithStreamingResponse:
         )
 
     @cached_property
+    def command_history(self) -> CommandHistoryResourceWithStreamingResponse:
+        return CommandHistoryResourceWithStreamingResponse(self._sandboxes.command_history)
+
+    @cached_property
+    def network_logs(self) -> NetworkLogsResourceWithStreamingResponse:
+        return NetworkLogsResourceWithStreamingResponse(self._sandboxes.network_logs)
+
+    @cached_property
     def boxes(self) -> BoxesResourceWithStreamingResponse:
         return BoxesResourceWithStreamingResponse(self._sandboxes.boxes)
 
@@ -436,6 +492,14 @@ class AsyncSandboxesResourceWithStreamingResponse:
         self.retrieve_usage = async_to_streamed_response_wrapper(
             sandboxes.retrieve_usage,
         )
+
+    @cached_property
+    def command_history(self) -> AsyncCommandHistoryResourceWithStreamingResponse:
+        return AsyncCommandHistoryResourceWithStreamingResponse(self._sandboxes.command_history)
+
+    @cached_property
+    def network_logs(self) -> AsyncNetworkLogsResourceWithStreamingResponse:
+        return AsyncNetworkLogsResourceWithStreamingResponse(self._sandboxes.network_logs)
 
     @cached_property
     def boxes(self) -> AsyncBoxesResourceWithStreamingResponse:
