@@ -1,5 +1,6 @@
 """Unit tests for Anthropic wrapper processing functions."""
 
+import json
 import warnings
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -12,6 +13,7 @@ from langsmith.wrappers._anthropic import (
     _create_usage_metadata,
     _infer_ls_params,
     _message_to_outputs,
+    _reduce_chat_chunks,
     _strip_not_given,
 )
 
@@ -368,3 +370,203 @@ class TestWrapAnthropicCompletions:
         wrap_anthropic(client)  # type: ignore[type-var]
 
         assert client.completions.create is not completions_create
+
+
+class TestReduceChatChunks:
+    """_reduce_chat_chunks must work across Anthropic SDK accumulate_event signatures."""
+
+    @staticmethod
+    def _make_message() -> MagicMock:
+        msg = MagicMock()
+        del msg.parsed_output
+        msg.model_dump.return_value = {
+            "id": "msg_stream_1",
+            "role": "assistant",
+            "content": [{"type": "text", "text": "Hello"}],
+            "model": "claude-sonnet-4-5",
+            "stop_reason": "end_turn",
+            "type": "message",
+            "usage": {
+                "input_tokens": 41,
+                "cache_read_input_tokens": 1900,
+                "cache_creation_input_tokens": 13,
+                "output_tokens": 123,
+            },
+        }
+        return msg
+
+    def test_passes_shared_json_bufs_when_required(self, monkeypatch):
+        """Anthropic >= 1.5 requires keyword-only json_bufs on accumulate_event."""
+        seen_bufs: list[dict] = []
+        final_msg = self._make_message()
+
+        def fake_accumulate(*, event, current_snapshot, json_bufs):
+            seen_bufs.append(json_bufs)
+            json_bufs[event] = b"{}"
+            return final_msg
+
+        monkeypatch.setattr(
+            "langsmith.wrappers._anthropic._get_sdk_accumulate_event",
+            lambda: fake_accumulate,
+        )
+
+        result = _reduce_chat_chunks([0, 1])
+
+        assert len(seen_bufs) == 2
+        assert seen_bufs[0] is seen_bufs[1]
+        assert seen_bufs[0] == {0: b"{}", 1: b"{}"}
+        assert result["usage_metadata"]["input_tokens"] == 1954
+        assert result["usage_metadata"]["output_tokens"] == 123
+        assert result["usage_metadata"]["input_token_details"] == {
+            "cache_read": 1900,
+            "cache_creation": 13,
+        }
+
+    def test_omits_json_bufs_for_older_sdk_signature(self, monkeypatch):
+        """Older Anthropic SDKs do not accept json_bufs."""
+        final_msg = self._make_message()
+
+        def legacy_accumulate(*, event, current_snapshot):
+            return final_msg
+
+        monkeypatch.setattr(
+            "langsmith.wrappers._anthropic._get_sdk_accumulate_event",
+            lambda: legacy_accumulate,
+        )
+
+        result = _reduce_chat_chunks(["chunk"])
+
+        assert result["usage_metadata"]["input_tokens"] == 1954
+        assert result["usage_metadata"]["output_tokens"] == 123
+
+    def test_falls_back_cleanly_on_type_error(self, monkeypatch):
+        """Unexpected accumulate_event signature drift should not crash the caller."""
+
+        def broken_accumulate(*, event, current_snapshot, unexpected_required_arg):
+            return None
+
+        monkeypatch.setattr(
+            "langsmith.wrappers._anthropic._get_sdk_accumulate_event",
+            lambda: broken_accumulate,
+        )
+
+        chunks = ["chunk_a", "chunk_b"]
+        assert _reduce_chat_chunks(chunks) == {"output": chunks}
+
+    def test_with_real_anthropic_accumulate_event(self):
+        """End-to-end check against the installed anthropic SDK's accumulate_event."""
+        anthropic = pytest.importorskip("anthropic")
+        from anthropic.types import (
+            Message,
+            RawContentBlockDeltaEvent,
+            RawContentBlockStartEvent,
+            RawContentBlockStopEvent,
+            RawMessageDeltaEvent,
+            RawMessageStartEvent,
+            RawMessageStopEvent,
+            TextBlock,
+            TextDelta,
+            Usage,
+        )
+        from anthropic.types.raw_message_delta_event import Delta
+
+        events = [
+            RawMessageStartEvent(
+                type="message_start",
+                message=Message(
+                    id="msg_real_1",
+                    type="message",
+                    role="assistant",
+                    content=[],
+                    model="claude-sonnet-4-5",
+                    stop_reason=None,
+                    stop_sequence=None,
+                    usage=Usage(
+                        input_tokens=41,
+                        cache_read_input_tokens=1900,
+                        cache_creation_input_tokens=13,
+                        output_tokens=1,
+                    ),
+                ),
+            ),
+            RawContentBlockStartEvent(
+                type="content_block_start",
+                index=0,
+                content_block=TextBlock(type="text", text=""),
+            ),
+            RawContentBlockDeltaEvent(
+                type="content_block_delta",
+                index=0,
+                delta=TextDelta(type="text_delta", text="Hello"),
+            ),
+            RawContentBlockStopEvent(type="content_block_stop", index=0),
+            RawMessageDeltaEvent(
+                type="message_delta",
+                delta=Delta(stop_reason="end_turn", stop_sequence=None),
+                usage=anthropic.types.MessageDeltaUsage(output_tokens=123),
+            ),
+            RawMessageStopEvent(type="message_stop"),
+        ]
+
+        result = _reduce_chat_chunks(events)
+
+        assert result["id"] == "msg_real_1"
+        assert result["content"][0]["text"] == "Hello"
+        assert result["usage_metadata"]["input_tokens"] == 1954
+        assert result["usage_metadata"]["output_tokens"] == 123
+        assert result["usage_metadata"]["input_token_details"] == {
+            "cache_read": 1900,
+            "cache_creation": 13,
+        }
+
+    def test_with_real_anthropic_accumulate_event_tool_use(self):
+        """Tool input JSON split across deltas must be reassembled through json_bufs."""
+        pytest.importorskip("anthropic")
+        from anthropic.types import RawMessageStreamEvent
+        from pydantic import TypeAdapter
+
+        raw_events = [
+            {
+                "type": "message_start",
+                "message": {
+                    "id": "msg_real_tool",
+                    "type": "message",
+                    "role": "assistant",
+                    "content": [],
+                    "model": "claude-sonnet-4-5",
+                    "stop_reason": None,
+                    "stop_sequence": None,
+                    "usage": {"input_tokens": 10, "output_tokens": 1},
+                },
+            },
+            {
+                "type": "content_block_start",
+                "index": 0,
+                "content_block": {"type": "tool_use", "id": "toolu_1", "name": "get_weather", "input": {}},
+            },
+            {
+                "type": "content_block_delta",
+                "index": 0,
+                "delta": {"type": "input_json_delta", "partial_json": '{"city": "Par'},
+            },
+            {
+                "type": "content_block_delta",
+                "index": 0,
+                "delta": {"type": "input_json_delta", "partial_json": 'is"}'},
+            },
+            {"type": "content_block_stop", "index": 0},
+            {
+                "type": "message_delta",
+                "delta": {"stop_reason": "tool_use", "stop_sequence": None},
+                "usage": {"output_tokens": 20},
+            },
+            {"type": "message_stop"},
+        ]
+        adapter = TypeAdapter(RawMessageStreamEvent)
+        events = [adapter.validate_python(event) for event in raw_events]
+
+        result = _reduce_chat_chunks(events)
+
+        assert result["tool_calls"][0]["function"]["name"] == "get_weather"
+        assert json.loads(result["tool_calls"][0]["function"]["arguments"]) == {"city": "Paris"}
+        assert result["usage_metadata"]["output_tokens"] == 20
