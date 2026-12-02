@@ -18,6 +18,9 @@ class OnlineLlmEvaluator(BaseModel):
 
     num_few_shot_examples: Optional[int] = None
 
+    playground_settings_id: Optional[str] = None
+    """Model Configuration ID"""
+
     prompt_id: Optional[str] = None
 
     prompt_repo_handle: Optional[str] = None
