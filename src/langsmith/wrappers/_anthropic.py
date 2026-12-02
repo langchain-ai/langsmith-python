@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import functools
+import inspect
 import logging
 import warnings
 from collections.abc import AsyncIterator, Mapping, Sequence
@@ -210,14 +211,22 @@ def _reduce_chat_chunks(all_chunks: Sequence) -> dict:
     accumulate = _get_sdk_accumulate_event()
     if accumulate is None:
         return {"output": all_chunks}
+    try:
+        pass_json_bufs = "json_bufs" in inspect.signature(accumulate).parameters
+    except (TypeError, ValueError):
+        pass_json_bufs = False
+    json_bufs: dict[int, bytes] = {}
     full_message = None
     for chunk in all_chunks:
         try:
-            full_message = accumulate(
-                event=chunk,
-                current_snapshot=full_message,
-            )
-        except RuntimeError as e:
+            kwargs: dict[str, Any] = {
+                "event": chunk,
+                "current_snapshot": full_message,
+            }
+            if pass_json_bufs:
+                kwargs["json_bufs"] = json_bufs
+            full_message = accumulate(**kwargs)
+        except (RuntimeError, TypeError) as e:
             logger.debug(f"Error accumulating event in Anthropic Wrapper: {e}")
             return {"output": all_chunks}
     if full_message is None:
