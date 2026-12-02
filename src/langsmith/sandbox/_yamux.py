@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import struct
 import threading
+import time
 from typing import Protocol
 
 # ---------------------------------------------------------------------------
@@ -199,8 +200,20 @@ class YamuxSession:
         session.close()
     """
 
-    def __init__(self, conn: _ReadWriteCloser) -> None:
+    def __init__(
+        self,
+        conn: _ReadWriteCloser,
+        *,
+        keepalive_interval: float = 30.0,
+        keepalive_timeout: float = 20.0,
+    ) -> None:
         self._conn = conn
+        # The WebSocket below runs without its own pings, so a connection cut
+        # without a close (proxy restart, sandbox migration) is only noticed
+        # when no frame, including PING ACKs, arrives for interval + timeout.
+        self._keepalive_interval = keepalive_interval
+        self._keepalive_timeout = keepalive_timeout
+        self._last_recv = time.monotonic()
         self._streams: dict[int, YamuxStream] = {}
         self._next_stream_id = 1  # client uses odd IDs
         self._lock = threading.Lock()
@@ -236,19 +249,29 @@ class YamuxSession:
 
     def close(self) -> None:
         """Close the session and all streams."""
+        self._shutdown(graceful=True)
+
+    def _shutdown(self, graceful: bool) -> None:
         if self._closed:
             return
         self._closed = True
         self._shutdown_event.set()
 
-        try:
-            self._send_frame(_TYPE_GO_AWAY, 0, 0, 0)
-        except Exception:
-            pass
-
         with self._lock:
             for stream in self._streams.values():
                 stream._receive_rst()
+
+        if graceful:
+            try:
+                self._send_frame(_TYPE_GO_AWAY, 0, 0, 0)
+            except Exception:
+                pass
+        else:
+            # A dead session gets no GO_AWAY: the write could block behind a
+            # writer stuck on the dead connection. Abort it instead.
+            abort = getattr(self._conn, "abort", None)
+            if abort is not None:
+                abort()
 
         try:
             self._conn.close()
@@ -278,6 +301,7 @@ class YamuxSession:
                 hdr_bytes = self._conn.read(_HEADER_SIZE)
                 if len(hdr_bytes) < _HEADER_SIZE:
                     break
+                self._last_recv = time.monotonic()
 
                 _ver, msg_type, flags, stream_id, length = struct.unpack(_HEADER_FMT, hdr_bytes)
 
@@ -338,9 +362,34 @@ class YamuxSession:
 
     def _keepalive_loop(self) -> None:
         ping_id = 0
-        while not self._shutdown_event.wait(30):
-            ping_id += 1
-            try:
-                self._send_frame(_TYPE_PING, _FLAG_SYN, 0, ping_id)
-            except Exception:
-                break
+        ping_in_flight = threading.Lock()
+        dead_after = self._keepalive_interval + self._keepalive_timeout
+        next_ping = time.monotonic() + self._keepalive_interval
+        while True:
+            # Wake for the next PING or the moment the session would count
+            # as dead, whichever comes first.
+            wake = min(next_ping, self._last_recv + dead_after)
+            if self._shutdown_event.wait(max(0.0, wake - time.monotonic())):
+                return
+            now = time.monotonic()
+            if now - self._last_recv > dead_after:
+                self._shutdown(graceful=False)
+                return
+            if now < next_ping:
+                continue
+            next_ping = now + self._keepalive_interval
+            # Send on another thread so a PING stuck behind a blocked write
+            # cannot stop the deadline check.
+            if ping_in_flight.acquire(blocking=False):
+                ping_id += 1
+                threading.Thread(
+                    target=self._send_ping, args=(ping_id, ping_in_flight), daemon=True, name="yamux-ping"
+                ).start()
+
+    def _send_ping(self, ping_id: int, in_flight: threading.Lock) -> None:
+        try:
+            self._send_frame(_TYPE_PING, _FLAG_SYN, 0, ping_id)
+        except Exception:
+            pass
+        finally:
+            in_flight.release()

@@ -529,3 +529,71 @@ class TestStreamClose:
                 stream.write(b"x")
         finally:
             session.close()
+
+
+# ---------------------------------------------------------------------------
+# Keepalive
+# ---------------------------------------------------------------------------
+
+
+class SilentConn:
+    """A connection cut without a close: reads never return, and once
+    ``block_writes`` is set, writes hang until the connection is aborted."""
+
+    def __init__(self) -> None:
+        self._closed = threading.Event()
+        self.block_writes = False
+
+    def read(self, n: int) -> bytes:
+        self._closed.wait()
+        raise ConnectionError("closed")
+
+    def write(self, data: bytes) -> int:
+        if self.block_writes:
+            self._closed.wait()
+            raise ConnectionError("closed")
+        return len(data)
+
+    def abort(self) -> None:
+        self._closed.set()
+
+    def close(self) -> None:
+        self._closed.set()
+
+
+class AckingConn(MockConn):
+    """A healthy peer: every PING is ACKed."""
+
+    def write(self, data: bytes) -> int:
+        _v, mtype, flags, _sid, opaque = struct.unpack(_HEADER_FMT, data[:_HEADER_SIZE])
+        if mtype == _TYPE_PING and flags & _FLAG_SYN:
+            self.feed(_make_frame(_TYPE_PING, _FLAG_ACK, 0, opaque))
+        return super().write(data)
+
+
+class TestKeepalive:
+    def test_silent_peer_closes_session_and_resets_streams(self) -> None:
+        conn = SilentConn()
+        session = YamuxSession(conn, keepalive_interval=0.1, keepalive_timeout=0.1)
+        stream = session.open_stream()
+        # An upload stuck on the dead socket must not stop the watchdog.
+        conn.block_writes = True
+        writer = threading.Thread(target=lambda: pytest.raises(Exception, stream.write, b"x" * 64), daemon=True)
+        writer.start()
+        start = time.monotonic()
+        while not session.is_closed and time.monotonic() - start < 2:
+            time.sleep(0.01)
+        assert session.is_closed
+        assert time.monotonic() - start < 0.5  # interval + timeout = 0.2s
+        writer.join(timeout=1)
+        assert not writer.is_alive(), "blocked writer not released by abort"
+        with pytest.raises(ConnectionResetError):
+            stream.read(1)
+
+    def test_acking_peer_keeps_session_open(self) -> None:
+        session = YamuxSession(AckingConn(), keepalive_interval=0.1, keepalive_timeout=0.1)
+        try:
+            time.sleep(0.6)
+            assert not session.is_closed
+        finally:
+            session.close()

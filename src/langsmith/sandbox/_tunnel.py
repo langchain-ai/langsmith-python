@@ -91,6 +91,14 @@ class _WSAdapter:
         except Exception:
             pass
 
+    def abort(self) -> None:
+        """Fail pending reads and writes now, without waiting on a writer
+        stuck on a dead connection."""
+        try:
+            self._ws.socket.shutdown(socket.SHUT_RDWR)
+        except Exception:
+            pass
+
 
 # ---------------------------------------------------------------------------
 # Bridge: bidirectional copy between yamux stream and TCP socket
