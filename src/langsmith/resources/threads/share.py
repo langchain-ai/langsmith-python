@@ -95,8 +95,8 @@ class ShareResource(SyncAPIResource):
         """Returns the share token for a thread.
 
         The token is omitted when the thread is
-        not shared. Gated on runs:share so the control's state matches the control's
-        permission.
+        not shared. Gated on runs:create-public-link so the control's state matches the
+        control's permission.
 
         Args:
           project_id: Project UUID
@@ -241,8 +241,8 @@ class AsyncShareResource(AsyncAPIResource):
         """Returns the share token for a thread.
 
         The token is omitted when the thread is
-        not shared. Gated on runs:share so the control's state matches the control's
-        permission.
+        not shared. Gated on runs:create-public-link so the control's state matches the
+        control's permission.
 
         Args:
           project_id: Project UUID
