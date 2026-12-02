@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.6](https://github.com/langchain-ai/langsmith-python/compare/v0.16.5...v0.16.6) (2026-12-02)
+
+
+### Features
+
+* **sandboxes:** publish command and network log OpenAPI contracts ([5ca9708](https://github.com/langchain-ai/langsmith-python/commit/5ca9708917634c889a825050d32262435ccf171d))
+
 ## [0.16.5](https://github.com/langchain-ai/langsmith-python/compare/v0.16.4...v0.16.5) (2026-12-02)
 
 
