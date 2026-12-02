@@ -190,8 +190,11 @@ def _message_to_outputs(message: Any) -> dict:
     content = outputs.get("content") or []
     tool_use_blocks = [b for b in content if isinstance(b, dict) and b.get("type") == "tool_use"]
     if tool_use_blocks:
-        text_parts = [b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text"]
-        outputs["content"] = "".join(text_parts) or None
+        remaining = [b for b in content if not (isinstance(b, dict) and b.get("type") == "tool_use")]
+        if all(isinstance(b, dict) and b.get("type") == "text" for b in remaining):
+            outputs["content"] = "".join(b.get("text", "") for b in remaining) or None
+        else:
+            outputs["content"] = remaining
         outputs["tool_calls"] = [
             {
                 "id": block.get("id", f"call_{i}"),
