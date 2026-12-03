@@ -205,10 +205,9 @@ class ItemsResource(SyncAPIResource):
 
           direction: Pagination direction. backward requires cursor
 
-          has_unresolved_keys: Only completed items that do (true) or do not (false) still have a disagreed
-              rubric key with no final answer. Items with no agreement result match neither
-              value. Returns 501 unless multi-reviewer queues are on for the workspace.
-              Requires status=archived
+          has_unresolved_keys: true: only completed items with a disagreed rubric key that has no final answer.
+              false: every other completed item. Returns 501 unless multi-reviewer queues are
+              on for the workspace. Requires status=archived
 
           item_type: Filter to RUN or THREAD
 
@@ -422,10 +421,9 @@ class ItemsResource(SyncAPIResource):
 
           end_time: Archived strictly before this time. Only used when status=archived
 
-          has_unresolved_keys: Count only completed items that do (true) or do not (false) still have a
-              disagreed rubric key with no final answer. Items with no agreement result match
-              neither value. Returns 501 unless multi-reviewer queues are on for the
-              workspace. Requires status=archived
+          has_unresolved_keys: true: count only completed items with a disagreed rubric key that has no final
+              answer. false: count every other completed item. Returns 501 unless
+              multi-reviewer queues are on for the workspace. Requires status=archived
 
           max_start_time: Trace started at or before this time
 
@@ -834,10 +832,9 @@ class AsyncItemsResource(AsyncAPIResource):
 
           direction: Pagination direction. backward requires cursor
 
-          has_unresolved_keys: Only completed items that do (true) or do not (false) still have a disagreed
-              rubric key with no final answer. Items with no agreement result match neither
-              value. Returns 501 unless multi-reviewer queues are on for the workspace.
-              Requires status=archived
+          has_unresolved_keys: true: only completed items with a disagreed rubric key that has no final answer.
+              false: every other completed item. Returns 501 unless multi-reviewer queues are
+              on for the workspace. Requires status=archived
 
           item_type: Filter to RUN or THREAD
 
@@ -1051,10 +1048,9 @@ class AsyncItemsResource(AsyncAPIResource):
 
           end_time: Archived strictly before this time. Only used when status=archived
 
-          has_unresolved_keys: Count only completed items that do (true) or do not (false) still have a
-              disagreed rubric key with no final answer. Items with no agreement result match
-              neither value. Returns 501 unless multi-reviewer queues are on for the
-              workspace. Requires status=archived
+          has_unresolved_keys: true: count only completed items with a disagreed rubric key that has no final
+              answer. false: count every other completed item. Returns 501 unless
+              multi-reviewer queues are on for the workspace. Requires status=archived
 
           max_start_time: Trace started at or before this time
 
