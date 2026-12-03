@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.16.7](https://github.com/langchain-ai/langsmith-python/compare/v0.16.6...v0.16.7) (2026-12-03)
+
+
+### Features
+
+* **annotation-queues:** record finals as feedback on the item's run ([5dfe12b](https://github.com/langchain-ai/langsmith-python/commit/5dfe12bdc03a644e6dcef7941410e215dbd2dc3b))
+* **annotation-queues:** separate Disagreed from Completed in the review sidebar and queue Overview ([35d6880](https://github.com/langchain-ai/langsmith-python/commit/35d6880d0393347690595da9cf13d009c6294c8b))
+* **authz:** switch checks to the renamed permissions [resolves ENT-2053] ([ec6f984](https://github.com/langchain-ai/langsmith-python/commit/ec6f984fa18e992b48571f004ce52a5925cba167))
+* **mcp:** let agents set up online evaluation and automation rules ([001dc95](https://github.com/langchain-ai/langsmith-python/commit/001dc9533fd5eceedf2c59b7e6c37934cd0c1650))
+* **python:** capture hook outputs in Claude Agent SDK traces ([3e5ff01](https://github.com/langchain-ai/langsmith-python/commit/3e5ff017a53ceba1bebdce824782c88268b44b19))
+* **sdk-python:** make the sandbox SSE connect timeout configurable ([be6e64a](https://github.com/langchain-ai/langsmith-python/commit/be6e64a84337efd9bfdd817680d0414664874d97))
+* **sdks:** accept caller-supplied sandbox command IDs ([c3aa307](https://github.com/langchain-ai/langsmith-python/commit/c3aa307b876285952b14129a9cfdf63ae38b17fd))
+* **sdks:** eagerly reconnect and close sandbox command handles ([f179ba3](https://github.com/langchain-ai/langsmith-python/commit/f179ba38ed7fc5e5a2abca46a0858680b4974b0e))
+
+
+### Bug Fixes
+
+* **sdk-python,sdk-go:** close dead sandbox tunnel sessions via yamux keepalive ([3063ef9](https://github.com/langchain-ai/langsmith-python/commit/3063ef954751047c8cb2c24c5ea5f66cd90e2247))
+* **sdks:** keep sandbox command streams open after kill ([cb59099](https://github.com/langchain-ai/langsmith-python/commit/cb5909908f9d79c10ddc784c55c1241bc4b583de))
+* **sdks:** keep voice audio under the OTLP request size limit ([6884464](https://github.com/langchain-ai/langsmith-python/commit/6884464bcc24cd8f2b33e88a5f8ba87bcde28b66))
+* **sdk:** wait for the boot in Python start_sandbox ([63b9105](https://github.com/langchain-ai/langsmith-python/commit/63b9105b08f026c0a1934b62207d2ccd289762fa))
+
+
+### Documentation
+
+* document v2 query filter syntax ([5a57404](https://github.com/langchain-ai/langsmith-python/commit/5a57404e593fae341bad7817c54e29d8cdb7a31b))
+
 ## [0.16.6](https://github.com/langchain-ai/langsmith-python/compare/v0.16.5...v0.16.6) (2026-12-02)
 
 
