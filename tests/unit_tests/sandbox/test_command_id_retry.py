@@ -185,6 +185,27 @@ class TestSyncRetry:
             sandbox.run("echo hi", wait=False)
         assert len(calls) == CommandHandle.MAX_AUTO_RECONNECTS + 1
 
+    def test_caller_supplied_command_id_preserved_across_retry(self, monkeypatch):
+        sandbox = _sandbox()
+        calls: list[dict] = []
+
+        def fake_run_ws_stream(dataplane_url, api_key, command, **kwargs):
+            calls.append(kwargs)
+            if len(calls) == 1:
+                return _empty(), None
+            return _started_then_exit(kwargs["command_id"]), None
+
+        monkeypatch.setattr("langsmith.sandbox._ws_execute.run_ws_stream", fake_run_ws_stream)
+
+        result = sandbox.run("echo hi", command_id="caller-cmd-1")
+
+        assert result.exit_code == 0
+        assert [c["command_id"] for c in calls] == ["caller-cmd-1", "caller-cmd-1"]
+
+    def test_empty_command_id_rejected(self):
+        with pytest.raises(ValueError, match="command_id must not be empty"):
+            _sandbox().run("echo hi", command_id="")
+
 
 def _async_sandbox():
     client = AsyncSandboxClient(api_endpoint="http://test-server:8080", max_retries=0)
@@ -286,3 +307,28 @@ class TestAsyncRetry:
         assert result.exit_code == 0
         assert len(calls) == 2
         assert calls[0]["command_id"] == calls[1]["command_id"]
+
+    async def test_caller_supplied_command_id_preserved_across_retry(self, monkeypatch):
+        sandbox = _async_sandbox()
+        calls: list[dict] = []
+
+        async def fake(dataplane_url, api_key, command, **kwargs):
+            calls.append(kwargs)
+            if len(calls) == 1:
+                return _aempty(), None
+            return _astarted_then_exit(kwargs["command_id"]), None
+
+        async def _no_sleep(_s):
+            return None
+
+        monkeypatch.setattr("asyncio.sleep", _no_sleep)
+        monkeypatch.setattr("langsmith.sandbox._ws_execute.run_ws_stream_async", fake)
+
+        result = await sandbox.run("echo hi", command_id="caller-async-1")
+
+        assert result.exit_code == 0
+        assert [c["command_id"] for c in calls] == ["caller-async-1", "caller-async-1"]
+
+    async def test_empty_command_id_rejected(self):
+        with pytest.raises(ValueError, match="command_id must not be empty"):
+            await _async_sandbox().run("echo hi", command_id="")

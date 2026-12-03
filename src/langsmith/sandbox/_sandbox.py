@@ -291,6 +291,7 @@ class Sandbox:
         shell: str = ...,
         on_stdout: Optional[Callable[[str], Any]] = ...,
         on_stderr: Optional[Callable[[str], Any]] = ...,
+        command_id: Optional[str] = ...,
         idle_timeout: int = ...,
         kill_on_disconnect: bool = ...,
         ttl_seconds: int = ...,
@@ -312,6 +313,7 @@ class Sandbox:
         shell: str = ...,
         on_stdout: Optional[Callable[[str], Any]] = ...,
         on_stderr: Optional[Callable[[str], Any]] = ...,
+        command_id: Optional[str] = ...,
         idle_timeout: int = ...,
         kill_on_disconnect: bool = ...,
         ttl_seconds: int = ...,
@@ -332,6 +334,7 @@ class Sandbox:
         shell: str = "/bin/bash",
         on_stdout: Optional[Callable[[str], Any]] = None,
         on_stderr: Optional[Callable[[str], Any]] = None,
+        command_id: Optional[str] = None,
         idle_timeout: int = 300,
         kill_on_disconnect: bool = False,
         ttl_seconds: int = 600,
@@ -366,6 +369,8 @@ class Sandbox:
             on_stderr: Callback invoked with each stderr chunk as it arrives.
                 Blocks until the command completes and returns ExecutionResult.
                 Cannot be combined with wait=False.
+            command_id: Optional caller-supplied command ID for idempotent
+                start/get-or-create. Must not be empty if provided.
             idle_timeout: Idle timeout in seconds. If the command has no
                 connected clients for this duration, it is killed. Defaults
                 to 300 (5 minutes). Set to -1 for no idle timeout.
@@ -404,6 +409,8 @@ class Sandbox:
                 "Cannot combine wait=False with on_stdout/on_stderr callbacks. "
                 "Use wait=False and iterate the CommandHandle, or use callbacks."
             )
+        if command_id is not None and not command_id:
+            raise ValueError("command_id must not be empty")
         resolved_run_config = _resolve_command_run_config(run_config, env=env, cwd=cwd)
         close_stdin = _resolve_close_input(close_input, pty=pty)
 
@@ -426,6 +433,7 @@ class Sandbox:
             wait=wait,
             on_stdout=on_stdout,
             on_stderr=on_stderr,
+            command_id=command_id,
             idle_timeout=idle_timeout,
             kill_on_disconnect=kill_on_disconnect,
             ttl_seconds=ttl_seconds,
@@ -446,6 +454,7 @@ class Sandbox:
         wait: bool,
         on_stdout: Optional[Callable[[str], Any]],
         on_stderr: Optional[Callable[[str], Any]],
+        command_id: Optional[str] = None,
         idle_timeout: int = 300,
         kill_on_disconnect: bool = False,
         ttl_seconds: int = 600,
@@ -461,14 +470,10 @@ class Sandbox:
         dataplane_url = self._require_dataplane_url()
         api_key = self._client._api_key
 
-        # A client-supplied command_id makes execute idempotent: the daemon does
-        # get-or-create keyed on it, so if the tunnel closes before "started" we
-        # can re-issue the same id and reattach to the existing command instead
-        # of spawning a second one.
-        command_id = uuid7().hex
+        resolved_command_id = command_id if command_id is not None else uuid7().hex
 
         ws_kwargs: dict[str, Any] = {
-            "command_id": command_id,
+            "command_id": resolved_command_id,
             "timeout": timeout,
             "env": env,
             "cwd": cwd,
@@ -547,6 +552,7 @@ class Sandbox:
         wait: bool,
         on_stdout: Optional[Callable[[str], Any]],
         on_stderr: Optional[Callable[[str], Any]],
+        command_id: Optional[str] = None,
         idle_timeout: int = 300,
         kill_on_disconnect: bool = False,
         ttl_seconds: int = 600,
@@ -559,12 +565,9 @@ class Sandbox:
         require_sse_supports(pty=pty, close_stdin=close_stdin, kill_on_disconnect=kill_on_disconnect)
         dataplane_url = self._require_dataplane_url()
 
-        # A client-supplied command_id makes start idempotent: the daemon does
-        # get-or-create keyed on it, so a request that failed before "started"
-        # is re-sent rather than spawning a second command.
         payload = _sse_start_payload(
             command,
-            command_id=uuid7().hex,
+            command_id=command_id if command_id is not None else uuid7().hex,
             timeout=timeout,
             shell=shell,
             idle_timeout=idle_timeout,

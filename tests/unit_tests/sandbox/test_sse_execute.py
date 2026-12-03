@@ -359,6 +359,14 @@ class TestReconnect:
 
         assert [request.url.path for request in server.requests] == [RESUME_PATH]
 
+    def test_caller_supplied_command_id_sent_on_start(self, server: Server, sandbox):
+        server.on(START_PATH, sse(started(command_id="custom-sse-1"), ("exit", {"exit_code": 0})))
+
+        result = sandbox.run("x", command_id="custom-sse-1")
+
+        assert result.exit_code == 0
+        assert server.bodies()[0]["command_id"] == "custom-sse-1"
+
 
 class TestAsyncRun:
     @pytest.mark.asyncio
