@@ -1083,7 +1083,29 @@ class SandboxClient:
         """
         import time
 
-        deadline = time.monotonic() + timeout
+        return self._wait_for_sandbox_until(
+            name,
+            deadline=time.monotonic() + timeout,
+            timeout=timeout,
+            poll_interval=poll_interval,
+            headers=headers,
+        )
+
+    def _wait_for_sandbox_until(
+        self,
+        name: str,
+        *,
+        deadline: float,
+        timeout: float,
+        poll_interval: float,
+        headers: RequestHeaders,
+    ) -> Sandbox:
+        """Poll until a sandbox is ready, failed, or past ``deadline`` (``time.monotonic()``).
+
+        ``timeout`` is only reported in the error.
+        """
+        import time
+
         while True:
             status = self.get_sandbox_status(name, headers=headers)
             if status.status == "ready":
@@ -1124,18 +1146,31 @@ class SandboxClient:
             ResourceTimeoutError: If sandbox doesn't become ready within timeout.
             SandboxClientError: For other errors.
         """
+        import time
+
         self._trace_sandbox(name)
         url = _box_url(self._base_url, name, "start")
 
+        # The server responds only once the sandbox has booted, so the request
+        # gets the caller's ready timeout rather than the client default. One
+        # deadline covers the request and the readiness poll after it.
+        deadline = time.monotonic() + timeout
         try:
-            response = self._http.post(url, json={}, headers=self._request_headers(headers))
+            response = self._http.post(url, json={}, timeout=timeout, headers=self._request_headers(headers))
             response.raise_for_status()
+        except httpx.TimeoutException as e:
+            raise ResourceTimeoutError(
+                f"Sandbox '{name}' not ready after {timeout}s",
+                resource_type="sandbox",
+            ) from e
         except httpx.HTTPStatusError as e:
             if e.response.status_code == 404:
                 raise ResourceNotFoundError(f"Sandbox '{name}' not found", resource_type="sandbox") from e
             handle_client_http_error(e)
 
-        return self.wait_for_sandbox(name, timeout=timeout, headers=headers)
+        return self._wait_for_sandbox_until(
+            name, deadline=deadline, timeout=timeout, poll_interval=1.0, headers=headers
+        )
 
     def stop_sandbox(self, name: str, *, headers: RequestHeaders = None) -> None:
         """Stop a running sandbox (preserves sandbox files for later restart).
