@@ -28,6 +28,8 @@ from typing import TYPE_CHECKING, Any, Optional
 from langsmith.run_helpers import get_current_run_tree
 from langsmith.run_trees import RunTree
 
+from ._config import get_tracing_config
+
 from ._tools import get_parent_run_tree
 
 if TYPE_CHECKING:
@@ -80,8 +82,42 @@ class SessionState:
     # on the first hook that fires (every hook inherits this field).
     main_transcript_path: Optional[str] = None
 
+    # Same file, from the latest `UserPromptSubmit`. Kept across responses: the
+    # hook of a queued prompt can fire before the previous response is cleaned up.
+    prompt_transcript_path: Optional[str] = None
+
+    # (path, start): where the next read of the main transcript for hook
+    # outputs starts (see ``scan_hook_outputs``), so a long session is not
+    # read from the top at every turn. Kept across responses.
+    hook_scan_start: Optional[tuple[str, Any]] = None
+
+    # (path, byte offset) the read at each turn has reached in the main
+    # transcript, and the tool hook outputs it found whose tool run is not
+    # released yet. Kept across responses, like ``hook_scan_start``.
+    tool_hook_scan: Optional[tuple[str, int]] = None
+    # Tool runs that already waited one turn for their hooks to be saved.
+    deferred_tool_runs: set[str] = field(default_factory=set)
+    pending_tool_hooks: list[dict[str, Any]] = field(default_factory=list)
+
+    # Subagent transcript path → hook outputs already read from it. Kept
+    # across responses, like ``hook_scan_start``.
+    subagent_hooks_read: dict[str, int] = field(default_factory=dict)
+
     # Root LangSmith run used for parenting root-level hook spans.
     root_run: Optional[RunTree] = None
+
+    # Key: tool_use_id → ended tool run, not patched yet.
+    # Filled only with ``capture_hook_outputs``; patched once the transcript
+    # has been read for hook outputs.
+    held_tool_runs: dict[str, RunTree] = field(default_factory=dict)
+
+    # Key: tool_use_id → number of hook outputs its run was patched with
+    # before the end of the response.
+    released_tool_hooks: dict[str, int] = field(default_factory=dict)
+
+    # Ids of the main agent's messages in the current response. They tell its
+    # prompt from a later one in the transcript.
+    response_message_ids: set[str] = field(default_factory=set)
 
     # Set when the conversation was cancelled (``CancelledError`` reached the
     # traced stream). Runs left open at cleanup are then ``cancelled`` rather
@@ -177,7 +213,41 @@ def get_subagent_run_by_tool_id(tool_use_id: str) -> Optional[RunTree]:
     return session.ended_subagent_runs.get(tool_use_id)
 
 
+def patch_or_hold_tool_run(session: SessionState, tool_use_id: str, tool_run: RunTree) -> None:
+    """Patch an ended tool run, or hold it until its hook text can be read.
+
+    With ``capture_hook_outputs`` the hook text comes from the transcript,
+    which has it once the agent's next turn starts. The server keeps the
+    outputs of the first patch that ends a run, so the patch waits for it.
+    Outside a traced response nothing would release a held run, so it is
+    patched right away.
+    """
+    if get_tracing_config().get("capture_hook_outputs") and session.root_run is not None:
+        session.held_tool_runs[tool_use_id] = tool_run
+    else:
+        tool_run.patch()
+
+
 # ── Hook functions ────────────────────────────────────────────────────────────
+
+
+async def user_prompt_submit_hook(
+    input_data: "HookInput",
+    tool_use_id: Optional[str],
+    context: "HookContext",
+) -> "HookJSONOutput":
+    """Record the transcript path as soon as a prompt is submitted.
+
+    Injected only with ``capture_hook_outputs``, so hook outputs are found on
+    responses that call no tool.
+    """
+    session = _session_for_hook()
+    transcript_path = dict(input_data).get("transcript_path")
+    if transcript_path:
+        session.prompt_transcript_path = str(transcript_path)
+        if session.main_transcript_path is None:
+            session.main_transcript_path = str(transcript_path)
+    return {}
 
 
 async def pre_tool_use_hook(
@@ -298,7 +368,7 @@ async def post_tool_use_hook(
         )
 
         try:
-            tool_run.patch()
+            patch_or_hold_tool_run(session, tool_use_id, tool_run)
         except Exception as e:
             logger.warning(f"Failed to patch tool run for {tool_name}: {e}")
 
@@ -366,7 +436,7 @@ async def post_tool_use_failure_hook(
         )
 
         try:
-            tool_run.patch()
+            patch_or_hold_tool_run(session, tool_use_id, tool_run)
         except Exception as e:
             logger.warning(f"Failed to patch failed tool run for {tool_name}: {e}")
 
@@ -558,8 +628,19 @@ def clear_active_tool_runs(session: Optional[SessionState] = None) -> None:
         except Exception as e:
             logger.debug(f"Failed to clean up orphaned tool run {tool_use_id}: {e}")
 
-    # 4. Reset session state
+    # 4. Patch tool runs still held for hook outputs
+    for tool_use_id, tool_run in session.held_tool_runs.items():
+        try:
+            tool_run.patch()
+        except Exception as e:
+            logger.debug(f"Failed to patch held tool run {tool_use_id}: {e}")
+
+    # 5. Reset session state
     session.active_tool_runs.clear()
+    session.held_tool_runs.clear()
+    session.released_tool_hooks.clear()
+    session.response_message_ids.clear()
+    session.deferred_tool_runs.clear()
     session.subagent_runs.clear()
     session.pending_agent_tools.clear()
     session.agent_to_tool_mapping.clear()
