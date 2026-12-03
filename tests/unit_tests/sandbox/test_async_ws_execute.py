@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import AsyncIterator
 from typing import Any
@@ -211,27 +212,46 @@ class TestAsyncCommandHandle:
         mock_sleep.assert_called_once_with(0.5)
 
     @pytest.mark.asyncio
-    async def test_kill(self):
-        ctrl = _AsyncWSStreamControl()
+    @pytest.mark.parametrize("sends_exit", [True, False])
+    @pytest.mark.parametrize("reconnect", [True, False])
+    async def test_result_after_kill(self, monkeypatch, sends_exit, reconnect):
+        from websockets.exceptions import ConnectionClosedError
+        from websockets.frames import Close
+
+        closed = asyncio.Event()
         ws = MagicMock()
+        ws.send = AsyncMock()
+        ws.close = AsyncMock(side_effect=lambda *args: closed.set())
 
-        async def mock_send(data):
-            pass
+        async def frames(_):
+            yield json.dumps(_started_msg())
+            if sends_exit:
+                yield json.dumps(_stdout_msg("final output"))
+                yield json.dumps(_exit_msg(137))
+            else:
+                await asyncio.wait_for(closed.wait(), 2)
+                raise ConnectionClosedError(None, Close(*ws.close.call_args.args))
 
-        ws.send = mock_send
-        ctrl._bind(ws)
-
-        stream = _make_async_stream(
-            [
-                _started_msg(),
-                _exit_msg(0),
-            ]
-        )
-        sandbox = self._make_sandbox_mock()
-        handle = AsyncCommandHandle(stream, ctrl, sandbox)
-        await handle._ensure_started()
-        await handle.kill()
-        assert ctrl.killed is True
+        ws.__aiter__ = frames
+        monkeypatch.setattr("langsmith.sandbox._ws_execute._KILL_EXIT_TIMEOUT", 0.01 if not sends_exit else 10)
+        with patch("langsmith.sandbox._ws_execute._ws_connect_async") as connect:
+            connect.return_value.__aenter__.return_value = ws
+            if reconnect:
+                stream, control = await reconnect_ws_stream_async("https://sb.example.com", None, "cmd-123")
+                handle = AsyncCommandHandle(stream, control, self._make_sandbox_mock(), command_id="cmd-123")
+            else:
+                stream, control = await run_ws_stream_async("https://sb.example.com", None, "cmd")
+                handle = AsyncCommandHandle(stream, control, self._make_sandbox_mock())
+                await handle._ensure_started()
+            await handle.kill()
+            if sends_exit:
+                result = await handle.result
+                assert result.exit_code == 137
+                assert result.stdout == "final output"
+            else:
+                with pytest.raises(SandboxConnectionError, match="Timed out waiting for the exit frame after kill"):
+                    _ = await handle.result
+            ws.send.assert_awaited_with(json.dumps({"type": "kill"}))
 
     @pytest.mark.asyncio
     async def test_send_input(self):
@@ -704,6 +724,7 @@ class TestAsyncWSStreamControl:
     async def test_send_kill(self):
         ctrl = _AsyncWSStreamControl()
         ws = MagicMock()
+        ws.close = AsyncMock()
         sent: list[str] = []
 
         async def mock_send(data: str) -> None:
@@ -714,6 +735,8 @@ class TestAsyncWSStreamControl:
         await ctrl.send_kill()
         assert ctrl.killed is True
         assert json.loads(sent[0]) == {"type": "kill"}
+        ws.close.assert_not_awaited()
+        ctrl._unbind()
 
     @pytest.mark.asyncio
     async def test_send_kill_when_closed(self):

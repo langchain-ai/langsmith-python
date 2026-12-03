@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import math
 import random
+import threading
 import time
 from collections.abc import AsyncIterator, Iterator, Mapping
 from typing import Any, Callable, Optional
@@ -66,6 +68,12 @@ WS_CLOSE_TIMEOUT = _env_timeout("SANDBOX_WS_TIMEOUT_CLOSE", 0.01)
 # Ceiling on the whole connect phase. Without it, retrying a blackholed handshake
 # costs MAX_AUTO_RECONNECTS + 1 full open timeouts plus backoff.
 WS_CONNECT_BUDGET = _env_timeout("SANDBOX_WS_TIMEOUT_CONNECT_BUDGET", 120)
+
+
+# The daemon may still be draining output after the command has been killed.
+_KILL_EXIT_TIMEOUT = 10.0
+_KILL_CLOSE_CODE = 4000
+_KILL_CLOSE_REASON = "Timed out waiting for the exit frame after kill"
 
 
 def connect_deadline() -> Optional[float]:
@@ -138,17 +146,22 @@ class _WSStreamControl:
         self._ws: Any = None
         self._closed = False
         self._killed = False
+        self._kill_timer: Optional[threading.Timer] = None
         self._close_stdin_pending = False
 
     def _bind(self, ws: Any) -> None:
         """Bind to the active WebSocket. Called inside the generator."""
         self._ws = ws
+        if self._killed:
+            self.send_kill()
         if self._close_stdin_pending:
             self._close_stdin_pending = False
             self.send_close_stdin()
 
     def _unbind(self) -> None:
         """Mark as closed. Called when the generator exits."""
+        if self._kill_timer is not None:
+            self._kill_timer.cancel()
         self._closed = True
         self._ws = None
 
@@ -163,16 +176,16 @@ class _WSStreamControl:
         return False
 
     def send_kill(self) -> None:
-        """Send a kill message and immediately close the WebSocket."""
+        """Send a kill message while keeping the socket open for the exit frame."""
         self._killed = True
-        if self._ws and not self._closed:
+        ws = self._ws
+        if ws and not self._closed and self._kill_timer is None:
+            timer = threading.Timer(_KILL_EXIT_TIMEOUT, ws.close, args=(_KILL_CLOSE_CODE, _KILL_CLOSE_REASON))
+            timer.daemon = True
+            self._kill_timer = timer
+            timer.start()
             try:
-                self._ws.send(json.dumps({"type": "kill"}))
-            except Exception:
-                pass
-            try:
-                self._ws.close_timeout = 0
-                self._ws.close()
+                ws.send(json.dumps({"type": "kill"}))
             except Exception:
                 pass
 
@@ -203,6 +216,7 @@ class _AsyncWSStreamControl:
         self._ws: Any = None
         self._closed = False
         self._killed = False
+        self._kill_timer: Optional[asyncio.Task[None]] = None
         self._close_stdin_pending = False
 
     def _bind(self, ws: Any) -> None:
@@ -210,11 +224,15 @@ class _AsyncWSStreamControl:
 
     async def _flush_pending(self) -> None:
         """Send anything queued while no socket was bound."""
+        if self._killed:
+            await self.send_kill()
         if self._close_stdin_pending:
             self._close_stdin_pending = False
             await self.send_close_stdin()
 
     def _unbind(self) -> None:
+        if self._kill_timer is not None:
+            self._kill_timer.cancel()
         self._closed = True
         self._ws = None
 
@@ -228,14 +246,16 @@ class _AsyncWSStreamControl:
 
     async def send_kill(self) -> None:
         self._killed = True
-        if self._ws and not self._closed:
+        ws = self._ws
+        if ws and not self._closed and self._kill_timer is None:
+
+            async def close_after_timeout() -> None:
+                await asyncio.sleep(_KILL_EXIT_TIMEOUT)
+                await ws.close(_KILL_CLOSE_CODE, _KILL_CLOSE_REASON)
+
+            self._kill_timer = asyncio.create_task(close_after_timeout())
             try:
-                await self._ws.send(json.dumps({"type": "kill"}))
-            except Exception:
-                pass
-            try:
-                self._ws.close_timeout = 0
-                await self._ws.close()
+                await ws.send(json.dumps({"type": "kill"}))
             except Exception:
                 pass
 
@@ -423,8 +443,6 @@ def run_ws_stream(
                 ping_interval=WS_PING_INTERVAL,
                 ping_timeout=WS_PING_TIMEOUT,
             ) as ws:
-                control._bind(ws)
-
                 # Send execute request
                 payload: dict[str, Any] = {
                     "type": "execute",
@@ -448,6 +466,8 @@ def run_ws_stream(
                 if pty:
                     payload["pty"] = True
                 ws.send(json.dumps(payload))
+
+                control._bind(ws)
 
                 # Read messages until exit or error
                 for raw_msg in ws:
@@ -526,8 +546,6 @@ def reconnect_ws_stream(
                 ping_interval=WS_PING_INTERVAL,
                 ping_timeout=WS_PING_TIMEOUT,
             ) as ws:
-                control._bind(ws)
-
                 # Send reconnect request
                 ws.send(
                     json.dumps(
@@ -539,6 +557,8 @@ def reconnect_ws_stream(
                         }
                     )
                 )
+
+                control._bind(ws)
 
                 # Read messages until exit or error
                 for raw_msg in ws:
@@ -614,9 +634,6 @@ async def run_ws_stream_async(
                 ping_interval=WS_PING_INTERVAL,
                 ping_timeout=WS_PING_TIMEOUT,
             ) as ws:
-                control._bind(ws)
-                await control._flush_pending()
-
                 payload: dict[str, Any] = {
                     "type": "execute",
                     "command": command,
@@ -639,6 +656,9 @@ async def run_ws_stream_async(
                 if pty:
                     payload["pty"] = True
                 await ws.send(json.dumps(payload))
+
+                control._bind(ws)
+                await control._flush_pending()
 
                 async for raw_msg in ws:
                     msg = json.loads(raw_msg)
@@ -699,9 +719,6 @@ async def reconnect_ws_stream_async(
                 ping_interval=WS_PING_INTERVAL,
                 ping_timeout=WS_PING_TIMEOUT,
             ) as ws:
-                control._bind(ws)
-                await control._flush_pending()
-
                 await ws.send(
                     json.dumps(
                         {
@@ -712,6 +729,9 @@ async def reconnect_ws_stream_async(
                         }
                     )
                 )
+
+                control._bind(ws)
+                await control._flush_pending()
 
                 async for raw_msg in ws:
                     msg = json.loads(raw_msg)

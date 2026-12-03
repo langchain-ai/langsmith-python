@@ -1163,8 +1163,9 @@ class CommandHandle:
     def kill(self) -> None:
         """Send a kill signal to the running command (SIGKILL).
 
-        The server kills the entire process group. The stream will
-        subsequently yield an exit message with a non-zero exit code.
+        The server kills the process group. If the WebSocket receives no exit
+        frame within 10 seconds after the kill request, reading the result
+        raises SandboxConnectionError.
 
         Has no effect if the command has already exited or the
         WebSocket connection is closed.
@@ -1462,7 +1463,11 @@ class AsyncCommandHandle:
                 self._exhausted = False
 
     async def kill(self) -> None:
-        """Send a kill signal to the running command."""
+        """Send a kill signal to the running command.
+
+        If the WebSocket receives no exit frame within 10 seconds after the
+        kill request, awaiting the result raises SandboxConnectionError.
+        """
         add_sandbox_metadata(self._sandbox.id)
         if self._control:
             await self._control.send_kill()

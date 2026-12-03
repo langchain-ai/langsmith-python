@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import threading
 from typing import Any, Iterator
 from unittest.mock import ANY, MagicMock, patch
 
@@ -115,6 +116,8 @@ class TestWSStreamControl:
         ctrl.send_kill()
         assert ctrl.killed is True
         ws.send.assert_called_once_with(json.dumps({"type": "kill"}))
+        ws.close.assert_not_called()
+        ctrl._unbind()
 
     def test_send_kill_when_closed(self):
         ctrl = _WSStreamControl()
@@ -307,15 +310,43 @@ class TestCommandHandle:
         )
         mock_sleep.assert_called_once_with(0.5)
 
-    def test_kill(self):
-        ctrl = _WSStreamControl()
+    @pytest.mark.parametrize("sends_exit", [True, False])
+    @pytest.mark.parametrize("reconnect", [True, False])
+    def test_result_after_kill(self, monkeypatch, sends_exit, reconnect):
+        from websockets.exceptions import ConnectionClosedError
+        from websockets.frames import Close
+
+        closed = threading.Event()
         ws = MagicMock()
-        ctrl._bind(ws)
-        stream = _make_stream([_started_msg(), _exit_msg(0)])
-        sandbox = self._make_sandbox_mock()
-        handle = CommandHandle(stream, ctrl, sandbox)
-        handle.kill()
-        ws.send.assert_called_once_with(json.dumps({"type": "kill"}))
+        ws.close.side_effect = lambda *args: closed.set()
+
+        def frames():
+            yield json.dumps(_started_msg())
+            if sends_exit:
+                yield json.dumps(_stdout_msg("final output"))
+                yield json.dumps(_exit_msg(137))
+            else:
+                assert closed.wait(2), "WebSocket remained open after kill"
+                raise ConnectionClosedError(None, Close(*ws.close.call_args.args))
+
+        ws.__iter__.side_effect = frames
+        monkeypatch.setattr("langsmith.sandbox._ws_execute._KILL_EXIT_TIMEOUT", 0.01 if not sends_exit else 10)
+        with patch("langsmith.sandbox._ws_execute._ws_connect_sync") as connect:
+            connect.return_value.__enter__.return_value = ws
+            if reconnect:
+                stream, control = reconnect_ws_stream("https://sb.example.com", None, "cmd-123")
+                handle = CommandHandle(stream, control, self._make_sandbox_mock(), command_id="cmd-123")
+            else:
+                stream, control = run_ws_stream("https://sb.example.com", None, "cmd")
+                handle = CommandHandle(stream, control, self._make_sandbox_mock())
+            handle.kill()
+            if sends_exit:
+                assert handle.result.exit_code == 137
+                assert handle.result.stdout == "final output"
+            else:
+                with pytest.raises(SandboxConnectionError, match="Timed out waiting for the exit frame after kill"):
+                    _ = handle.result
+            ws.send.assert_called_with(json.dumps({"type": "kill"}))
 
     def test_send_input(self):
         ctrl = _WSStreamControl()
