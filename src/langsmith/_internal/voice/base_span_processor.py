@@ -36,11 +36,13 @@ __all__ = ["BaseLangSmithSpanProcessor", "TranslatedSpan"]
 
 logger = logging.getLogger(__name__)
 
-# Default cap (bytes) on raw audio before base64 encoding. The LangSmith
-# ingester accepts attachments up to ~200MB; base64 inflates by ~1.33x, so a
-# 150MB raw cap encodes to ~200MB — right at that ceiling. Override per
-# processor via ``audio_size_limit_bytes`` (or ``None`` to disable the cap).
-DEFAULT_AUDIO_SIZE_LIMIT = 150_000_000
+# Default cap (bytes) on raw audio before base64 encoding. The OTLP HTTP
+# exporter drops any export request over 64 MiB (``max_request_size``) as a
+# whole, taking every span in the batch with it. Base64 inflates by ~1.33x, so
+# a 45MB raw cap encodes to 60MB and leaves room for the rest of the batch.
+# Override per processor via ``audio_size_limit_bytes``, keeping it under the
+# exporter's ``max_request_size``, or ``None`` to disable the cap.
+DEFAULT_AUDIO_SIZE_LIMIT = 45_000_000
 
 # Hard ceiling on the per-trace thread-id cache (see ``_remember_thread_id``).
 # Entries are tiny strings and are normally freed at conversation end via
@@ -80,7 +82,9 @@ class BaseLangSmithSpanProcessor(SpanProcessor):
             endpoint: full OTLP traces URL for the default exporter. Defaults to
                 ``{LANGSMITH_ENDPOINT}/otel/v1/traces``.
             audio_size_limit_bytes: skip attaching audio larger than this; set
-                ``None`` to disable the cap.
+                ``None`` to disable the cap. The encoded audio must fit in the
+                exporter's ``max_request_size`` (64 MiB by default), or the
+                whole export batch is dropped.
             metadata: static ``langsmith.metadata.*`` stamped on every span.
         """
         super().__init__()

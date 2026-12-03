@@ -23,7 +23,6 @@ from langsmith._internal._beta_decorator import LangSmithBetaWarning, _warn_once
 from langsmith._internal.voice import audio as audio_utils
 from langsmith._internal.voice import set_thread_id, thread_id_from_context
 from langsmith._internal.voice.base_span_processor import (
-    DEFAULT_AUDIO_SIZE_LIMIT,
     BaseLangSmithSpanProcessor,
     TranslatedSpan,
 )
@@ -653,9 +652,25 @@ class TestBaseProcessorHelpers:
         assert base.force_flush(5000) is True
         base.downstream.force_flush.assert_called_once_with(5000)
 
-    def test_default_audio_size_limit_constant(self):
+    def test_default_size_audio_fits_one_otlp_request(self):
+        from opentelemetry.sdk.trace import TracerProvider
+        from opentelemetry.sdk.trace.export import SpanExportResult
+
+        from langsmith.integrations.otel.processor import OtelExporter
+
         base = self._base()
-        assert base.audio_size_limit_bytes == DEFAULT_AUDIO_SIZE_LIMIT
+        with TracerProvider().get_tracer("test").start_as_current_span("conversation") as span:
+            pass
+        tspan = TranslatedSpan.of(span)
+        assert base._attach_audio(tspan, name="a.wav", data=bytes(base.audio_size_limit_bytes), mime_type="audio/wav")
+
+        exporter = OtelExporter(api_key="lsv2_pt_test123")
+        with patch.object(exporter, "_client") as client:
+            client.export.return_value = SimpleNamespace(success=True)
+            result = exporter.export([tspan.finalize()])
+
+        assert result is SpanExportResult.SUCCESS
+        client.export.assert_called_once()
 
 
 class TestVoiceAudioUtils:
