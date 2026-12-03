@@ -7,6 +7,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from threading import Lock
 from typing import TYPE_CHECKING, Any, Literal, Optional, Protocol, Union
 
 from langsmith._httpx import httpx
@@ -71,6 +72,7 @@ _STDIN_CLOSED_MESSAGE = (
     "default so a command that reads it sees EOF instead of hanging; pass "
     "close_input=False to run() to stream input into it."
 )
+_ACTIVE_SSE_READ_MESSAGE = "Stop reading the SSE command stream before closing its handle."
 
 
 def _acknowledges_reconnect(msg: dict, command_id: Optional[str]) -> bool:
@@ -997,6 +999,8 @@ class CommandHandle:
         self._stdout_parts: list[str] = []
         self._stderr_parts: list[str] = []
         self._exhausted = False
+        self._closed = False
+        self._close_lock = Lock()
         self._last_stdout_offset = stdout_offset
         self._last_stderr_offset = stderr_offset
         self._reconnect_attempts = 0
@@ -1062,9 +1066,11 @@ class CommandHandle:
 
     def _iter_stream(self) -> Iterator[OutputChunk]:
         """Iterate over output chunks from the current stream (no reconnect)."""
-        if self._exhausted:
+        if self._closed or self._exhausted:
             return
         for msg in self._stream:
+            if self._closed:
+                return
             msg_type = msg.get("type")
             if msg_type == "started":
                 if _acknowledges_reconnect(msg, self._command_id):
@@ -1090,7 +1096,8 @@ class CommandHandle:
                 # Finish the generator now so the WebSocket closes here, not at GC.
                 next(self._stream, None)
                 return
-        raise SandboxConnectionError("Command stream ended without exit message")
+        if not self._closed:
+            raise SandboxConnectionError("Command stream ended without exit message")
 
     def __iter__(self) -> Iterator[OutputChunk]:
         """Iterate over output chunks, auto-reconnecting on transient errors.
@@ -1103,8 +1110,26 @@ class CommandHandle:
         add_sandbox_metadata(self._sandbox.id)
 
         self._reconnect_attempts = 0
-        while True:
+        needs_reconnect = False
+        while not self._closed:
             try:
+                if needs_reconnect:
+                    assert self._command_id is not None
+                    new_handle = self._sandbox.reconnect(
+                        self._command_id,
+                        stdout_offset=self._last_stdout_offset,
+                        stderr_offset=self._last_stderr_offset,
+                    )
+                    with self._close_lock:
+                        closed = self._closed
+                        if not closed:
+                            self._stream = new_handle._stream
+                            self._control = new_handle._control
+                            self._exhausted = False
+                    if closed:
+                        new_handle.close()
+                        return
+                    needs_reconnect = False
                 for chunk in self._iter_stream():
                     self._reconnect_attempts = 0  # Reset on successful data
                     if chunk.stream == "stdout":
@@ -1121,7 +1146,7 @@ class CommandHandle:
                 return  # Stream ended normally (exit message received)
 
             except SandboxConnectionError as e:
-                if self._control and (self._control.killed or self._control.resumes_itself):
+                if self._closed or (self._control and (self._control.killed or self._control.resumes_itself)):
                     raise
 
                 self._reconnect_attempts += 1
@@ -1150,15 +1175,7 @@ class CommandHandle:
                 if delay:
                     time.sleep(delay)
 
-                assert self._command_id is not None
-                new_handle = self._sandbox.reconnect(
-                    self._command_id,
-                    stdout_offset=self._last_stdout_offset,
-                    stderr_offset=self._last_stderr_offset,
-                )
-                self._stream = new_handle._stream
-                self._control = new_handle._control
-                self._exhausted = False
+                needs_reconnect = True
 
     def kill(self) -> None:
         """Send a kill signal to the running command (SIGKILL).
@@ -1207,6 +1224,38 @@ class CommandHandle:
         self._stdin_closed = True
         if self._control:
             self._control.send_close_stdin()
+
+    def close(self) -> None:
+        """Close the command stream connection without killing the command.
+
+        Raises SandboxOperationError if an SSE read is in progress.
+        """
+        with self._close_lock:
+            stream, control = self._stream, self._control
+            close_stream = getattr(stream, "close", None)
+            if control and control.resumes_itself and close_stream is not None:
+                try:
+                    close_stream()
+                except ValueError as exc:
+                    if str(exc) != "generator already executing":
+                        raise
+                    raise SandboxOperationError(_ACTIVE_SSE_READ_MESSAGE, operation="close") from exc
+            self._closed = True
+        close_control = getattr(control, "close", None)
+        if close_control is not None:
+            close_control()
+        if close_stream is not None:
+            try:
+                close_stream()
+            except ValueError as exc:
+                if str(exc) != "generator already executing":
+                    raise
+
+    def __enter__(self) -> CommandHandle:
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        self.close()
 
     @property
     def last_stdout_offset(self) -> int:
@@ -1306,6 +1355,7 @@ class AsyncCommandHandle:
         self._stdout_parts: list[str] = []
         self._stderr_parts: list[str] = []
         self._exhausted = False
+        self._closed = False
         self._last_stdout_offset = stdout_offset
         self._last_stderr_offset = stderr_offset
         self._reconnect_attempts = 0
@@ -1366,9 +1416,11 @@ class AsyncCommandHandle:
     async def _aiter_stream(self) -> AsyncIterator[OutputChunk]:
         """Iterate over output chunks from the current stream (no reconnect)."""
         await self._ensure_started()
-        if self._exhausted:
+        if self._closed or self._exhausted:
             return
         async for msg in self._stream:
+            if self._closed:
+                return
             msg_type = msg.get("type")
             if msg_type == "started":
                 if _acknowledges_reconnect(msg, self._command_id):
@@ -1397,7 +1449,8 @@ class AsyncCommandHandle:
                 except StopAsyncIteration:
                     pass
                 return
-        raise SandboxConnectionError("Command stream ended without exit message")
+        if not self._closed:
+            raise SandboxConnectionError("Command stream ended without exit message")
 
     async def __aiter__(self) -> AsyncIterator[OutputChunk]:
         """Async iterate with auto-reconnect on transient errors."""
@@ -1405,8 +1458,23 @@ class AsyncCommandHandle:
         import asyncio
 
         self._reconnect_attempts = 0
-        while True:
+        needs_reconnect = False
+        while not self._closed:
             try:
+                if needs_reconnect:
+                    assert self._command_id is not None
+                    new_handle = await self._sandbox.reconnect(
+                        self._command_id,
+                        stdout_offset=self._last_stdout_offset,
+                        stderr_offset=self._last_stderr_offset,
+                    )
+                    if self._closed:
+                        await new_handle.aclose()
+                        return
+                    self._stream = new_handle._stream
+                    self._control = new_handle._control
+                    self._exhausted = False
+                    needs_reconnect = False
                 async for chunk in self._aiter_stream():
                     self._reconnect_attempts = 0
                     if chunk.stream == "stdout":
@@ -1423,7 +1491,7 @@ class AsyncCommandHandle:
                 return  # Stream ended normally
 
             except SandboxConnectionError as e:
-                if self._control and (self._control.killed or self._control.resumes_itself):
+                if self._closed or (self._control and (self._control.killed or self._control.resumes_itself)):
                     raise
 
                 self._reconnect_attempts += 1
@@ -1452,15 +1520,7 @@ class AsyncCommandHandle:
                 if delay:
                     await asyncio.sleep(delay)
 
-                assert self._command_id is not None
-                new_handle = await self._sandbox.reconnect(
-                    self._command_id,
-                    stdout_offset=self._last_stdout_offset,
-                    stderr_offset=self._last_stderr_offset,
-                )
-                self._stream = new_handle._stream
-                self._control = new_handle._control
-                self._exhausted = False
+                needs_reconnect = True
 
     async def kill(self) -> None:
         """Send a kill signal to the running command.
@@ -1499,6 +1559,29 @@ class AsyncCommandHandle:
         self._stdin_closed = True
         if self._control:
             await self._control.send_close_stdin()
+
+    async def aclose(self) -> None:
+        """Close the command stream connection without killing the command.
+
+        Raises SandboxOperationError if an SSE read is in progress.
+        """
+        running = getattr(self._stream, "ag_running", False)
+        if running and self._control and self._control.resumes_itself:
+            raise SandboxOperationError(_ACTIVE_SSE_READ_MESSAGE, operation="aclose")
+        self._closed = True
+        aclose_stream = getattr(self._stream, "aclose", None)
+        if aclose_stream is not None and not running:
+            await aclose_stream()
+        if self._control is not None:
+            aclose_control = getattr(self._control, "aclose", None)
+            if aclose_control is not None:
+                await aclose_control()
+
+    async def __aenter__(self) -> AsyncCommandHandle:
+        return self
+
+    async def __aexit__(self, *args: object) -> None:
+        await self.aclose()
 
     @property
     def last_stdout_offset(self) -> int:

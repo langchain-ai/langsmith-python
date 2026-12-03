@@ -4,7 +4,10 @@ Requests are served through httpx's MockTransport rather than pytest-httpx so
 the tests hold whichever HTTPX backend the SDK selected.
 """
 
+import asyncio
 import json
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 
 import pytest
 
@@ -133,6 +136,30 @@ class TestChunkDecoder:
 
 
 class TestRun:
+    def test_close_requires_active_reader_to_stop(self, server: Server, sandbox):
+        reading, release = Event(), Event()
+
+        class Stream(httpx.SyncByteStream):
+            def __iter__(self):
+                reading.set()
+                assert release.wait(5)
+                yield sse_bytes(started(), ("exit", {"exit_code": 0}))
+
+        response = httpx.Response(200, stream=Stream(), headers=SSE_HEADERS)
+        server.on(RESUME_PATH, response)
+        handle = sandbox.reconnect("cmd-1")
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pending = pool.submit(lambda: handle.result)
+            try:
+                assert reading.wait(5)
+                with pytest.raises(SandboxOperationError, match="Stop reading"):
+                    handle.close()
+            finally:
+                release.set()
+            assert pending.result(timeout=5).exit_code == 0
+        handle.close()
+        assert response.is_closed
+
     def test_streams_output_and_exit(self, server: Server, sandbox):
         server.on(
             START_PATH,
@@ -369,6 +396,31 @@ class TestReconnect:
 
 
 class TestAsyncRun:
+    @pytest.mark.asyncio
+    async def test_close_requires_active_reader_to_stop(self, server: Server, async_sandbox):
+        reading, release = asyncio.Event(), asyncio.Event()
+
+        class Stream(httpx.AsyncByteStream):
+            async def __aiter__(self):
+                reading.set()
+                await asyncio.wait_for(release.wait(), timeout=5)
+                yield sse_bytes(started(), ("exit", {"exit_code": 0}))
+
+        response = httpx.Response(200, stream=Stream(), headers=SSE_HEADERS)
+        server.on(RESUME_PATH, response)
+        handle = await async_sandbox.reconnect("cmd-1")
+        pending = asyncio.create_task(handle.result)
+        try:
+            await asyncio.wait_for(reading.wait(), timeout=5)
+            with pytest.raises(SandboxOperationError, match="Stop reading"):
+                await handle.aclose()
+        finally:
+            release.set()
+            result = await asyncio.wait_for(pending, timeout=5)
+        assert result.exit_code == 0
+        await handle.aclose()
+        assert response.is_closed
+
     @pytest.mark.asyncio
     async def test_streams_output_and_resumes(self, server: Server, async_sandbox):
         server.on(

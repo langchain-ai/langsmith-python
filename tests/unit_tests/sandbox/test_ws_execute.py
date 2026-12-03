@@ -187,6 +187,28 @@ class TestCommandHandle:
         sandbox = MagicMock()
         return sandbox
 
+    @pytest.mark.parametrize("during_dial", [False, True])
+    def test_close_stops_reconnecting(self, during_dial):
+        sandbox = self._make_sandbox_mock()
+        handle = CommandHandle(_make_stream([]), None, sandbox, command_id="cmd-123")
+        socket = MagicMock()
+        control = _WSStreamControl()
+        control._bind(socket)
+        replacement = CommandHandle(_make_stream([_exit_msg()]), control, sandbox, command_id="cmd-123")
+
+        def reconnect(*args, **kwargs):
+            handle.close()
+            return replacement
+
+        sandbox.reconnect.side_effect = reconnect
+        with patch(
+            "langsmith.sandbox._models.time.sleep", side_effect=None if during_dial else lambda _: handle.close()
+        ):
+            assert list(handle) == []
+
+        assert sandbox.reconnect.call_count == int(during_dial)
+        assert socket.close.call_count == int(during_dial)
+
     def test_basic_flow(self):
         """started -> stdout -> stderr -> exit, with offset tracking."""
         stream = _make_stream(
@@ -1220,6 +1242,31 @@ class TestReconnectStreamFrames:
             msg_stream, _ = reconnect_ws_stream("https://sb.example.com", "key", "cmd-123", stdout_offset=10)
             assert list(msg_stream) == frames
 
+    def test_reconnect_binds_socket_eagerly_for_kill_and_close(self):
+        frames = [
+            {"type": "started", "command_id": "cmd-123", "pid": 42},
+            {"type": "exit", "exit_code": 137},
+        ]
+        ws = MagicMock()
+        ws.__iter__.return_value = iter([json.dumps(frame) for frame in frames])
+        with patch("langsmith.sandbox._ws_execute._ws_connect_sync") as mock_connect:
+            mock_connect.return_value.__enter__.return_value = ws
+            msg_stream, ctrl = reconnect_ws_stream("https://sb.example.com", "key", "cmd-123")
+            handle = CommandHandle(msg_stream, ctrl, MagicMock(), command_id="cmd-123")
+            handle.kill()
+            assert [json.loads(call.args[0])["type"] for call in ws.send.call_args_list] == ["reconnect", "kill"]
+            assert handle.result.exit_code == 137
+            mock_connect.return_value.__exit__.assert_called_once()
+
+    def test_close_uniterated_reconnected_handle_closes_socket(self):
+        ws = MagicMock()
+        with patch("langsmith.sandbox._ws_execute._ws_connect_sync") as mock_connect:
+            mock_connect.return_value.__enter__.return_value = ws
+            msg_stream, ctrl = reconnect_ws_stream("https://sb.example.com", "key", "cmd-123")
+            with CommandHandle(msg_stream, ctrl, MagicMock(), command_id="cmd-123"):
+                pass
+            mock_connect.return_value.__exit__.assert_called_once()
+
 
 class TestHandshakeFailureWrapping:
     """A non-HTTP handshake response (InvalidMessage) must surface as the SDK's
@@ -1240,9 +1287,8 @@ class TestHandshakeFailureWrapping:
     def test_reconnect_ws_stream_wraps_invalid_message(self):
         with patch("langsmith.sandbox._ws_execute._ws_connect_sync") as mock_connect:
             mock_connect.side_effect = self._invalid_message()
-            msg_stream, _ = reconnect_ws_stream("https://sb.example.com", "key", "cmd-123")
             with pytest.raises(SandboxConnectionError, match="no valid HTTP response"):
-                list(msg_stream)
+                reconnect_ws_stream("https://sb.example.com", "key", "cmd-123")
 
     def test_abrupt_execute_close_is_retryable(self):
         from websockets.exceptions import ConnectionClosedError, InvalidHandshake

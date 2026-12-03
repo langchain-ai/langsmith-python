@@ -165,6 +165,16 @@ class _WSStreamControl:
         self._closed = True
         self._ws = None
 
+    def close(self) -> None:
+        """Close the bound WebSocket without killing the remote command."""
+        ws = self._ws
+        self._unbind()
+        try:
+            if ws is not None:
+                ws.close()
+        except Exception:
+            pass
+
     @property
     def killed(self) -> bool:
         """True if kill() has been called on this stream."""
@@ -235,6 +245,16 @@ class _AsyncWSStreamControl:
             self._kill_timer.cancel()
         self._closed = True
         self._ws = None
+
+    async def aclose(self) -> None:
+        """Close the bound WebSocket without killing the remote command."""
+        ws = self._ws
+        self._unbind()
+        try:
+            if ws is not None:
+                await ws.close()
+        except Exception:
+            pass
 
     @property
     def killed(self) -> bool:
@@ -559,6 +579,7 @@ def reconnect_ws_stream(
                 )
 
                 control._bind(ws)
+                yield {}
 
                 # Read messages until exit or error
                 for raw_msg in ws:
@@ -586,7 +607,9 @@ def reconnect_ws_stream(
         finally:
             control._unbind()
 
-    return _stream(), control
+    msg_stream = _stream()
+    next(msg_stream)
+    return msg_stream, control
 
 
 # =============================================================================
@@ -732,6 +755,7 @@ async def reconnect_ws_stream_async(
 
                 control._bind(ws)
                 await control._flush_pending()
+                yield {}
 
                 async for raw_msg in ws:
                     msg = json.loads(raw_msg)
@@ -756,4 +780,6 @@ async def reconnect_ws_stream_async(
         finally:
             control._unbind()
 
-    return _stream(), control
+    msg_stream = _stream()
+    await msg_stream.__anext__()
+    return msg_stream, control
