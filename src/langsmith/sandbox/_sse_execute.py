@@ -52,6 +52,11 @@ _STDERR = "stderr"
 # is several missed beats rather than a guess at how long a command runs.
 _READ_TIMEOUT_DEFAULT = 60.0
 
+# Bounds the TCP/TLS connect of each start or resume request. A connect that is
+# never answered is retried on the resume budget, so a lower value trades a
+# spurious retry on a slow network for a shorter stall on a dropped SYN.
+_CONNECT_TIMEOUT_DEFAULT = 30.0
+
 # A resume that follows a broken connection is retried on this budget. An
 # ack_required resume is the protocol working as designed and does not spend it.
 _MAX_RESUME_ATTEMPTS = 5
@@ -100,21 +105,27 @@ def require_sse_supports(*, pty: bool, close_stdin: bool, kill_on_disconnect: bo
         )
 
 
-def read_timeout() -> Optional[float]:
-    """Per-event read timeout, in seconds. ``<= 0`` disables it."""
-    raw = ls_utils.get_env_var("SANDBOX_SSE_TIMEOUT_READ")
+def _env_timeout(name: str, default: float) -> Optional[float]:
+    """Seconds from ``LANGSMITH_<name>``, else ``default``. ``<= 0`` disables it."""
+    raw = ls_utils.get_env_var(name)
     if raw is None:
-        return _READ_TIMEOUT_DEFAULT
+        return default
     try:
         value = float(raw)
     except ValueError:
-        logger.warning(
-            "Ignoring invalid LANGSMITH_SANDBOX_SSE_TIMEOUT_READ=%r, using %s",
-            raw,
-            _READ_TIMEOUT_DEFAULT,
-        )
-        return _READ_TIMEOUT_DEFAULT
+        logger.warning("Ignoring invalid LANGSMITH_%s=%r, using %s", name, raw, default)
+        return default
     return value if value > 0 else None
+
+
+def read_timeout() -> Optional[float]:
+    """Per-event read timeout, in seconds. ``<= 0`` disables it."""
+    return _env_timeout("SANDBOX_SSE_TIMEOUT_READ", _READ_TIMEOUT_DEFAULT)
+
+
+def connect_timeout() -> Optional[float]:
+    """Per-request connect timeout, in seconds. ``<= 0`` disables it."""
+    return _env_timeout("SANDBOX_SSE_TIMEOUT_CONNECT", _CONNECT_TIMEOUT_DEFAULT)
 
 
 def start_payload(
@@ -473,7 +484,7 @@ def _exhausted(attempt: int, reason: object) -> SandboxConnectionError:
 
 
 def _stream_kwargs(payload: dict[str, Any], headers: Optional[Mapping[str, str]]) -> dict[str, Any]:
-    timeout = httpx.Timeout(read_timeout(), connect=30.0)
+    timeout = httpx.Timeout(read_timeout(), connect=connect_timeout())
     kwargs: dict[str, Any] = {"json": payload, "timeout": timeout}
     if headers:
         kwargs["headers"] = dict(headers)
