@@ -111,7 +111,8 @@ class AsyncClient:
         headers = {**self._custom_headers}
         # Required headers that should not be overridden
         headers["Content-Type"] = "application/json"
-        headers["User-Agent"] = f"langsmith-py/{langsmith.__version__}-{httpx.__name__}"
+        # `-async` tells AsyncClient traffic apart; parsers only read `langsmith-py/<major.minor>`.
+        headers["User-Agent"] = f"langsmith-py/{langsmith.__version__}-{httpx.__name__}-async"
         if self._api_key:
             headers[ls_client.X_API_KEY] = self._api_key
         elif self._profile_auth_headers:

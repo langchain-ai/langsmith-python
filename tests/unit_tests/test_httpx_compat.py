@@ -14,7 +14,7 @@ def test_user_agent_names_the_backend() -> None:
 
     suffix = f"-{httpx.__name__}"
     assert Client(api_key="test")._compute_headers()["User-Agent"].endswith(suffix)
-    assert AsyncClient(api_key="test")._compute_headers()["User-Agent"].endswith(suffix)
+    assert AsyncClient(api_key="test")._compute_headers()["User-Agent"].endswith(f"{suffix}-async")
 
 
 def test_prefers_httpx2_for_sync_requests() -> None:

@@ -58,6 +58,22 @@ def test_async_client_custom_headers(mock_client_cls: mock.Mock) -> None:
 
 
 @mock.patch("langsmith.async_client.httpx.AsyncClient")
+def test_async_client_user_agent(mock_client_cls: mock.Mock) -> None:
+    import langsmith
+    from langsmith import Client
+    from langsmith._httpx import httpx as ls_httpx
+
+    mock_client_cls.return_value = mock.Mock(headers=httpx.Headers())
+    AsyncClient(api_url="http://localhost:1984", api_key="test-api-key")
+    sync = Client(api_url="http://localhost:1984", api_key="test-api-key")
+
+    base = f"langsmith-py/{langsmith.__version__}-{ls_httpx.__name__}"
+    passed_headers = mock_client_cls.call_args.kwargs["headers"]
+    assert passed_headers["User-Agent"] == f"{base}-async"
+    assert sync._headers["User-Agent"] == base
+
+
+@mock.patch("langsmith.async_client.httpx.AsyncClient")
 def test_async_client_headers_dont_override_required(
     mock_client_cls: mock.Mock,
 ) -> None:
