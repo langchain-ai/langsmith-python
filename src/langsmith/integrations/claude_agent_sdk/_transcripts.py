@@ -25,9 +25,14 @@ import os
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Optional
 
+from ._config import get_tracing_config
 from ._hooks import SessionState, _current_session_or_default
 from ._usage import (
     extract_usage_metadata,
+    read_hook_outputs_from_transcript,
+    ScanStart,
+    read_new_tool_hooks,
+    scan_hook_outputs,
     read_llm_turns_from_transcript,
     read_usage_and_stop_reasons_from_transcript,
 )
@@ -38,6 +43,42 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 LLM_RUN_NAME = "claude.assistant.turn"
+
+# Hook events tied to one tool call, and the side of its run they go on.
+# Every other event goes in the outputs of the root run.
+_TOOL_HOOK_FIELDS = {
+    "PreToolUse": "inputs",
+    "PermissionRequest": "inputs",
+    "Elicitation": "inputs",
+    "ElicitationResult": "inputs",
+    "PostToolUse": "outputs",
+    "PostToolUseFailure": "outputs",
+    "PermissionDenied": "outputs",
+}
+
+# Root run: these fire once the prompt is being handled or after it, so they go
+# in the outputs. Any other hook (`UserPromptSubmit`, `SessionStart`, ...) is
+# context given before the response and goes in the inputs.
+_ROOT_OUTPUT_HOOKS = frozenset(
+    {
+        "PostToolBatch",
+        "Notification",
+        "MessageDisplay",
+        "SubagentStop",
+        "TaskCompleted",
+        "Stop",
+        "StopFailure",
+        "TeammateIdle",
+        "ConfigChange",
+        "CwdChanged",
+        "DirectoryAdded",
+        "FileChanged",
+        "WorktreeRemove",
+        "PostCompact",
+        "SessionEnd",
+    }
+)
+
 
 # The CLI writes the final reply's transcript entry at about the moment it
 # sends ``ResultMessage``, so the entry is normally there on the first read or
@@ -93,7 +134,7 @@ def reconcile_from_transcripts(
 ) -> None:
     """Read transcripts and reconcile LLM runs.
 
-    This function does two things after the conversation ends:
+    This function does three things after the conversation ends:
 
     1. **Missing subagent LLM runs** — creates LLM runs for subagent
        turns whose ``message_id`` is not already in
@@ -103,6 +144,10 @@ def reconcile_from_transcripts(
        the Anthropic ``stop_reason`` from the JSONL transcripts onto all
        LLM runs (both streamed and synthetic).
 
+    3. **Hook outputs** — with ``capture_hook_outputs``, adds the text hooks
+       gave Claude to the tool and root runs, then patches the tool runs
+       still held for it.
+
     If *session* is omitted the current ContextVar-bound session (or the
     module-level default) is used. The caller in ``receive_response``
     passes the per-conversation session explicitly to stay safe under
@@ -110,8 +155,12 @@ def reconcile_from_transcripts(
     """
     if session is None:
         session = _current_session_or_default()
-    _create_missing_subagent_llm_runs(tracker, session)
-    _patch_llm_runs_from_transcripts(tracker, session)
+    try:
+        _create_missing_subagent_llm_runs(tracker, session)
+        _patch_llm_runs_from_transcripts(tracker, session)
+    finally:
+        # Held tool runs must be patched whatever happens above.
+        _attach_hook_outputs(session)
 
 
 # ── Step 1: synthetic subagent LLM runs ─────────────────────────────
@@ -233,6 +282,168 @@ def _patch_llm_runs_from_transcripts(
 
     if patched_usage or patched_stop:
         logger.debug(f"Patched {patched_usage} usage and {patched_stop} stop reason(s) onto LLM runs from transcripts")
+
+
+# ── Step 3: hook outputs ────────────────────────────────────────────
+
+
+def release_held_tool_runs(session: SessionState) -> None:
+    """Patch the main agent's held tool runs when its next turn starts.
+
+    A tool's hooks have run by then and the CLI has saved their text. Tool
+    runs of a subagent wait for the end of the response: its transcript path
+    is only known once it stops.
+    """
+    root_run = session.root_run
+    if not session.held_tool_runs or root_run is None or not session.main_transcript_path:
+        return
+    ready = {i: run for i, run in session.held_tool_runs.items() if run.parent_run_id == root_run.id}
+    if not ready:
+        return
+    try:
+        # Only the lines added since the last turn: a long response is not
+        # read again from its start at every turn.
+        path = session.main_transcript_path
+        scanned = session.tool_hook_scan
+        new_hooks, offset = read_new_tool_hooks(path, scanned[1] if scanned and scanned[0] == path else 0)
+        session.tool_hook_scan = (path, offset)
+        # Other hooks carry an id too; they belong to the end-of-response read.
+        session.pending_tool_hooks += [h for h in new_hooks if h["name"] in _TOOL_HOOK_FIELDS]
+    except Exception as e:
+        logger.warning(f"Failed to read hook outputs: {e}", exc_info=True)
+    # The CLI can save a tool's hooks a moment after the next turn starts. A
+    # run with no output hook read yet waits one more turn, once.
+    saved = {h["tool_use_id"] for h in session.pending_tool_hooks if _TOOL_HOOK_FIELDS[h["name"]] == "outputs"}
+    waiting = ready.keys() - saved - session.deferred_tool_runs
+    session.deferred_tool_runs |= waiting
+    ready = {i: run for i, run in ready.items() if i not in waiting}
+    hooks = [h for h in session.pending_tool_hooks if h["tool_use_id"] in ready]
+    # ponytail: hooks of tool calls this session never releases are kept;
+    # the cap bounds them, key them by response if that ever drops a live one.
+    session.pending_tool_hooks = [h for h in session.pending_tool_hooks if h["tool_use_id"] not in ready][-500:]
+    _, taken = _patch_with_hooks(ready, hooks)
+    for tool_use_id in ready:
+        del session.held_tool_runs[tool_use_id]
+        session.released_tool_hooks[tool_use_id] = taken.get(tool_use_id, 0)
+
+
+def _attach_hook_outputs(session: SessionState) -> None:
+    """Add hook outputs to the tool and root runs, then patch held tool runs.
+
+    A hook tied to a tool call goes on that tool run; any other hook, or one
+    whose tool run is not held, goes on the root run.
+    """
+    hooks: list[dict[str, Any]] = []
+    try:
+        if get_tracing_config().get("capture_hook_outputs"):
+            main_path = session.main_transcript_path or session.prompt_transcript_path
+            if main_path:
+                main_hooks, resume_at = scan_hook_outputs(
+                    main_path,
+                    last_prompt_only=True,
+                    message_ids=session.response_message_ids,
+                    start=_hook_scan_start(session, main_path),
+                )
+                hooks += main_hooks
+                # Moved only here, once the response is over: the next one
+                # starts at this prompt or later.
+                if resume_at is not None:
+                    session.hook_scan_start = (main_path, resume_at)
+            for path, _run in session.subagent_transcript_paths:
+                # A subagent resumed in a later response appends to the same
+                # file: only what was added since the last read is new.
+                subagent_hooks = read_hook_outputs_from_transcript(path)
+                hooks += subagent_hooks[session.subagent_hooks_read.get(path, 0) :]
+                session.subagent_hooks_read[path] = len(subagent_hooks)
+            hooks = [h for h in hooks if not _already_released(session, h)]
+    except Exception as e:
+        logger.warning(f"Failed to read hook outputs: {e}", exc_info=True)
+        hooks = []
+
+    # Held tool runs must be patched whatever happened above.
+    root_hooks, _ = _patch_with_hooks(session.held_tool_runs, hooks)
+    # The read above placed these tools' hooks; the turn-by-turn read is done with them.
+    done = session.held_tool_runs.keys() | session.released_tool_hooks.keys()
+    session.pending_tool_hooks = [h for h in session.pending_tool_hooks if h["tool_use_id"] not in done]
+    session.held_tool_runs.clear()
+    session.released_tool_hooks.clear()
+
+    root_run = session.root_run
+    if root_run is not None:
+        for hook in root_hooks:
+            entry = {"name": hook["name"], "output": hook["output"]}
+            side = _TOOL_HOOK_FIELDS.get(hook["name"]) or (
+                "outputs" if hook["name"] in _ROOT_OUTPUT_HOOKS else "inputs"
+            )
+            if side == "inputs":
+                root_run.inputs = _with_hook(root_run.inputs, entry)
+                # `trace()` patches the root run; make that patch carry the inputs.
+                root_run._patch_inputs = True
+            else:
+                root_run.outputs = _with_hook(root_run.outputs, entry)
+
+
+def _hook_scan_start(session: SessionState, path: str) -> Optional[ScanStart]:
+    """Where to start reading *path* for hook outputs, if a previous read left a mark for it."""
+    saved = session.hook_scan_start
+    return saved[1] if saved and saved[0] == path else None
+
+
+def _already_released(session: SessionState, hook: dict[str, Any]) -> bool:
+    """Whether :func:`release_held_tool_runs` already put this hook on its tool run."""
+    remaining = session.released_tool_hooks.get(hook["tool_use_id"], 0)
+    if hook["name"] not in _TOOL_HOOK_FIELDS or not remaining:
+        return False
+    session.released_tool_hooks[hook["tool_use_id"]] = remaining - 1
+    return True
+
+
+def _patch_with_hooks(
+    tool_runs: dict[str, Any], hooks: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """Add each tool hook to its run in ``tool_runs``, then patch every run.
+
+    Returns the hooks that found no tool run, and how many each run took.
+    """
+    leftover: list[dict[str, Any]] = []
+    taken: dict[str, int] = {}
+    with_input_hooks: set[str] = set()
+    try:
+        for hook in hooks:
+            tool_use_id = hook["tool_use_id"]
+            side = _TOOL_HOOK_FIELDS.get(hook["name"])
+            tool_run = tool_runs.get(tool_use_id) if side else None
+            if tool_run is None:
+                leftover.append(hook)
+                continue
+            entry = {"name": hook["name"], "output": hook["output"]}
+            if side == "inputs":
+                tool_run.inputs = _with_hook(tool_run.inputs, entry)
+                with_input_hooks.add(tool_use_id)
+            else:
+                tool_run.outputs = _with_hook(tool_run.outputs, entry)
+            taken[tool_use_id] = taken.get(tool_use_id, 0) + 1
+    except Exception as e:
+        logger.warning(f"Failed to attach hook outputs: {e}", exc_info=True)
+    finally:
+        for tool_use_id, tool_run in tool_runs.items():
+            try:
+                # Inputs are left out of a patch by default; send them when a
+                # hook was added there.
+                tool_run.patch(exclude_inputs=False if tool_use_id in with_input_hooks else None)
+            except Exception as e:
+                logger.warning(f"Failed to patch tool run {tool_use_id}: {e}")
+    return leftover, taken
+
+
+def _with_hook(payload: Optional[dict[str, Any]], entry: dict[str, str]) -> dict[str, Any]:
+    """Return a copy of *payload* with *entry* appended to its ``hooks`` list.
+
+    A copy, because run payloads can be the SDK's own message dicts.
+    """
+    payload = payload if isinstance(payload, dict) else {}
+    existing = payload.get("hooks")
+    return {**payload, "hooks": [*(existing if isinstance(existing, list) else []), entry]}
 
 
 # ── Helpers ─────────────────────────────────────────────────────────

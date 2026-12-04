@@ -487,6 +487,8 @@ class RunTree(ls_schemas.RunBase):
     )
 
     _cached_url: Optional[str] = PrivateAttr(default=None)
+    # Set when inputs changed after `post()`, so the next `patch()` sends them.
+    _patch_inputs: bool = PrivateAttr(default=False)
 
     model_config = ConfigDict(
         arbitrary_types_allowed=True,
@@ -1049,7 +1051,7 @@ class RunTree(ls_schemas.RunBase):
                 to override the environment for this call.
         """
         if exclude_inputs is None:
-            exclude_inputs = _exclude_inputs_on_patch()
+            exclude_inputs = not self._patch_inputs and _exclude_inputs_on_patch()
         if not self.end_time:
             self.end()
         attachments = {a: v for a, v in self.attachments.items() if isinstance(v, tuple)}

@@ -7,6 +7,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from langsmith.integrations.claude_agent_sdk import _hooks as _hooks_module
+from langsmith.integrations.claude_agent_sdk._config import set_tracing_config
 from langsmith.integrations.claude_agent_sdk._hooks import (
     clear_active_tool_runs,
     get_subagent_run_by_tool_id,
@@ -34,6 +35,8 @@ def _clear_state():
         _hooks_module._default_session.subagent_transcript_paths.clear()
         _hooks_module._default_session.main_transcript_path = None
         _hooks_module._default_session.root_run = None
+        _hooks_module._default_session.held_tool_runs.clear()
+        set_tracing_config()
 
     _reset()
     yield
@@ -527,6 +530,338 @@ class TestReadLLMTurnsFromTranscript:
         )
 
         assert read_llm_turns_from_transcript("/nonexistent/path.jsonl") == []
+
+
+def _hook_entry(event, text, tool_use_id=None, **attachment):
+    """A transcript entry as the Claude CLI saves a hook's additionalContext."""
+    return {
+        "type": "attachment",
+        "attachment": {
+            "type": "hook_additional_context",
+            "content": [text],
+            "hookEvent": event,
+            "toolUseID": tool_use_id or "hook-1",
+            **attachment,
+        },
+    }
+
+
+class TestReadHookOutputsFromTranscript:
+    def _read(self, tmp_path, entries, **kwargs):
+        from langsmith.integrations.claude_agent_sdk._usage import (
+            read_hook_outputs_from_transcript,
+        )
+
+        return read_hook_outputs_from_transcript(_write_transcript(tmp_path / "t.jsonl", entries), **kwargs)
+
+    def test_reads_each_hook_with_its_event_and_tool_call(self, tmp_path):
+        hooks = self._read(
+            tmp_path,
+            [
+                {"type": "user", "message": {"content": "hi"}},
+                _hook_entry("UserPromptSubmit", "answer in French"),
+                {"type": "assistant", "message": {"id": "m1", "content": []}},
+                # Older CLI versions only carry "hookName", as "<event>:<tool>".
+                {
+                    "type": "attachment",
+                    "attachment": {
+                        "type": "hook_additional_context",
+                        "content": "be careful",
+                        "hookName": "PreToolUse:Bash",
+                        "toolUseID": "toolu_1",
+                    },
+                },
+                {
+                    "type": "attachment",
+                    "attachment": {
+                        "type": "async_hook_response",
+                        "hookEvent": "PostToolUse",
+                        "hookName": "PostToolUse:Edit",
+                        "response": {"hookSpecificOutput": {"additionalContext": "lint passed"}},
+                    },
+                },
+                # A hook that blocked (exit code 2): Claude gets its message.
+                {
+                    "type": "attachment",
+                    "attachment": {
+                        "type": "hook_blocking_error",
+                        "hookEvent": "PostToolUse",
+                        "hookName": "PostToolUse:Bash",
+                        "toolUseID": "toolu_1",
+                        "blockingError": {"blockingError": "[lint.sh]: 2 errors\n", "command": "lint.sh"},
+                    },
+                },
+                # A hook that failed without blocking: Claude gets nothing.
+                {
+                    "type": "attachment",
+                    "attachment": {
+                        "type": "hook_non_blocking_error",
+                        "hookEvent": "PreToolUse",
+                        "toolUseID": "toolu_1",
+                        "stderr": "boom",
+                    },
+                },
+                # Not hook context: skipped, never raised on.
+                {"type": "attachment", "attachment": {"type": "hook_blocking_error", "hookEvent": "Stop"}},
+                {"type": "attachment", "attachment": {"type": "date", "date": "2026-01-01"}},
+                {"type": "attachment", "attachment": {"type": "hook_additional_context", "content": [3, ""]}},
+                {"type": "attachment", "attachment": "garbage"},
+                ["not", "an", "entry"],
+            ],
+        )
+
+        assert hooks == [
+            {"name": "UserPromptSubmit", "output": "answer in French", "tool_use_id": "hook-1"},
+            {"name": "PreToolUse", "output": "be careful", "tool_use_id": "toolu_1"},
+            # The CLI saves no tool call id on an async hook's answer.
+            {"name": "PostToolUse", "output": "lint passed", "tool_use_id": None},
+            {"name": "PostToolUse", "output": "[lint.sh]: 2 errors\n", "tool_use_id": "toolu_1"},
+        ]
+
+    def test_last_prompt_only_drops_earlier_prompts(self, tmp_path):
+        entries = [
+            _hook_entry("SessionStart", "on branch main"),
+            {"type": "user", "message": {"content": "first"}},
+            _hook_entry("UserPromptSubmit", "context 1"),
+            {"type": "user", "message": {"content": [{"type": "text", "text": "second"}]}},
+            _hook_entry("UserPromptSubmit", "context 2"),
+            # A tool result and a CLI-injected note are not new prompts.
+            {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "toolu_2"}]}},
+            {"type": "user", "isMeta": True, "message": {"content": "note"}},
+            _hook_entry("PostToolUse", "post 2", "toolu_2"),
+        ]
+
+        assert [h["output"] for h in self._read(tmp_path, entries, last_prompt_only=True)] == ["context 2", "post 2"]
+        assert len(self._read(tmp_path, entries)) == 4
+        # Hooks that ran before the first prompt belong to it.
+        assert [h["output"] for h in self._read(tmp_path, entries[:3], last_prompt_only=True)] == [
+            "on branch main",
+            "context 1",
+        ]
+
+    def test_notes_added_mid_turn_do_not_start_a_new_prompt(self, tmp_path):
+        # An interrupt marker and a compaction summary are `user` entries that
+        # look like prompts but carry the `promptId` of the turn they are in.
+        entries = [
+            {"type": "user", "promptId": "p1", "message": {"content": "first"}},
+            _hook_entry("UserPromptSubmit", "context 1"),
+            {"type": "assistant", "message": {"id": "m1", "content": []}},
+            _hook_entry("Stop", "stop 1"),
+            # A resumed session runs SessionStart again, ahead of the next prompt.
+            _hook_entry("SessionStart", "resumed"),
+            {"type": "user", "promptId": "p2", "message": {"content": "second"}},
+            _hook_entry("UserPromptSubmit", "context 2"),
+            {"type": "user", "promptId": "p2", "message": {"content": [{"type": "tool_result", "tool_use_id": "t"}]}},
+            _hook_entry("PostToolUse", "post 2", "t"),
+            {"type": "user", "promptId": "p2", "isCompactSummary": True, "message": {"content": "This session is..."}},
+            {
+                "type": "user",
+                "promptId": "p2",
+                "message": {"content": [{"type": "text", "text": "[Request interrupted by user]"}]},
+            },
+        ]
+
+        assert [h["output"] for h in self._read(tmp_path, entries, last_prompt_only=True)] == [
+            "resumed",
+            "context 2",
+            "post 2",
+        ]
+
+    def test_prompt_queued_while_a_tool_runs_does_not_split_the_response(self, tmp_path):
+        # query() was called again mid-tool: the tool result is saved with the
+        # id of the queued prompt, ahead of that prompt's own entry.
+        entries = [
+            {"type": "user", "promptId": "p1", "message": {"content": "first"}},
+            _hook_entry("UserPromptSubmit", "context 1"),
+            _hook_entry("PreToolUse", "pre 1", "t"),
+            {"type": "user", "promptId": "p2", "message": {"content": [{"type": "tool_result", "tool_use_id": "t"}]}},
+            _hook_entry("PostToolUse", "post 1", "t"),
+            {"type": "assistant", "message": {"id": "m1", "content": []}},
+        ]
+        queued = [
+            {"type": "user", "promptId": "p2", "message": {"content": "second"}},
+            _hook_entry("UserPromptSubmit", "context 2"),
+        ]
+
+        def outputs(transcript):
+            return [h["output"] for h in self._read(tmp_path, transcript, last_prompt_only=True)]
+
+        assert outputs(entries) == ["context 1", "pre 1", "post 1"]
+        assert outputs(entries + queued) == ["context 2"]
+
+        def of_response(transcript, *message_ids):
+            hooks = self._read(tmp_path, transcript, last_prompt_only=True, message_ids=set(message_ids))
+            return [h["output"] for h in hooks]
+
+        answered = queued + [{"type": "assistant", "message": {"id": "m2", "content": []}}, _hook_entry("Stop", "stop")]
+        # The queued prompt is answered by another response: not this one's.
+        assert of_response(entries + answered, "m1") == ["context 1", "pre 1", "post 1"]
+        # The CLI folded it into the same response: its hooks and the later ones are kept.
+        assert of_response(entries + answered, "m1", "m2") == ["context 1", "pre 1", "post 1", "context 2", "stop"]
+
+    def test_session_start_is_not_repeated_on_later_prompts(self, tmp_path):
+        # The usual layout: SessionStart is saved right after the first prompt.
+        entries = [
+            {"type": "user", "promptId": "p1", "message": {"content": "first"}},
+            _hook_entry("SessionStart", "on branch main"),
+            {"type": "assistant", "message": {"id": "m1", "content": []}},
+            {"type": "user", "promptId": "p2", "message": {"content": "second"}},
+            {"type": "assistant", "message": {"id": "m2", "content": []}},
+        ]
+
+        assert [h["output"] for h in self._read(tmp_path, entries[:3], last_prompt_only=True)] == ["on branch main"]
+        assert self._read(tmp_path, entries, last_prompt_only=True) == []
+
+    def test_missing_file(self):
+        from langsmith.integrations.claude_agent_sdk._usage import (
+            read_hook_outputs_from_transcript,
+        )
+
+        assert read_hook_outputs_from_transcript("/nonexistent/t.jsonl") == []
+
+    def test_reads_plain_text_blocks_saved_outside_attachments(self, tmp_path):
+        # Shell hooks that exit 2 with plain text, as Claude Code 2.1 saves them.
+        def refused(tool_use_id, text, **entry):
+            content = [{"type": "tool_result", "tool_use_id": tool_use_id, "is_error": True, "content": text}]
+            return {"type": "user", "promptId": "p1", "message": {"content": content}, **entry}
+
+        hook_decision = {"decision": "reject", "source": "hook", "reasonCode": "hook:PreToolUse"}
+        entries = [
+            {"type": "user", "promptId": "p1", "message": {"content": "prompt"}},
+            _hook_entry("UserPromptSubmit", "context"),
+            {"type": "assistant", "message": {"id": "m1", "content": []}},
+            # Older CLIs only set ``toolDenialKind``.
+            refused("t1", "PreToolUse:Bash hook error: [check.sh]: no", toolDenialKind="permission-rule"),
+            refused(
+                "t2",
+                "PreToolUse:Bash hook error: [check.sh]: never",
+                toolDenialKind="permission-rule",
+                permissionDecision=hook_decision,
+            ),
+            # Not refused by a hook: a rule, and a tool that failed with that text.
+            refused("t3", "Permission to use Bash has been denied.", toolDenialKind="permission-rule"),
+            refused("t4", "PreToolUse:Bash hook error: printed by the tool itself"),
+            # The note is part of the prompt: the hooks before it are kept.
+            {"type": "user", "isMeta": True, "message": {"content": "Stop hook feedback:\n[check.sh]: say more\n"}},
+            # Summaries also list hooks that failed without blocking.
+            {
+                "type": "system",
+                "subtype": "stop_hook_summary",
+                "hookErrors": ["[check.sh]: say more", "Failed with non-blocking status code: noise"],
+            },
+        ]
+
+        assert self._read(tmp_path, entries, last_prompt_only=True) == [
+            {"name": "UserPromptSubmit", "output": "context", "tool_use_id": "hook-1"},
+            {"name": "PreToolUse", "output": "PreToolUse:Bash hook error: [check.sh]: no", "tool_use_id": "t1"},
+            {"name": "PreToolUse", "output": "PreToolUse:Bash hook error: [check.sh]: never", "tool_use_id": "t2"},
+            {"name": "Stop", "output": "[check.sh]: say more\n", "tool_use_id": None},
+        ]
+
+    def test_read_new_tool_hooks_reads_each_line_once(self, tmp_path):
+        import json
+
+        from langsmith.integrations.claude_agent_sdk._usage import read_new_tool_hooks
+
+        def refused(tool_use_id):
+            content = [{"type": "tool_result", "tool_use_id": tool_use_id, "content": "PreToolUse:Bash hook error: no"}]
+            return {"type": "user", "message": {"content": content}, "toolDenialKind": "permission-rule"}
+
+        entries = [
+            {"type": "user", "promptId": "p1", "message": {"content": "prompt"}},
+            _hook_entry("UserPromptSubmit", "prompt context"),
+            {"type": "attachment", "attachment": {"type": "async_hook_response", "hookEvent": "PostToolUse"}},
+            {"type": "assistant", "message": {"id": "m1", "content": [{"type": "text", "text": "attachment"}]}},
+            _hook_entry("PreToolUse", "pre 1", "t1"),
+            _hook_entry("PostToolUse", "post 1", "t1"),
+            {"type": "user", "promptId": "p2", "message": {"content": "a later prompt changes nothing"}},
+            refused("t2"),
+            _hook_entry("PostToolUse", "post 3", "t3"),
+        ]
+        path = tmp_path / "t.jsonl"
+        offset, seen, reads = 0, [], []
+        # The file grows entry by entry; each read starts where the last one ended.
+        for n in range(1, len(entries) + 1):
+            _write_transcript(path, entries[:n])
+            hooks, offset = read_new_tool_hooks(str(path), offset)
+            reads.append(len(hooks))
+            seen += hooks
+
+        assert reads == [0, 1, 0, 0, 1, 1, 0, 1, 1]
+        assert [(h["name"], h["tool_use_id"]) for h in seen] == [
+            ("UserPromptSubmit", "hook-1"),
+            ("PreToolUse", "t1"),
+            ("PostToolUse", "t1"),
+            ("PreToolUse", "t2"),
+            ("PostToolUse", "t3"),
+        ]
+        assert offset == path.stat().st_size
+
+        # A line the CLI is still writing waits for the next read.
+        whole = json.dumps(_hook_entry("PreToolUse", "pre 4", "t4")) + "\n"
+        with open(path, "a") as f:
+            f.write(whole[:40])
+        assert read_new_tool_hooks(str(path), offset) == ([], offset)
+        with open(path, "a") as f:
+            f.write(whole[40:])
+        hooks, offset = read_new_tool_hooks(str(path), offset)
+        assert [h["output"] for h in hooks] == ["pre 4"]
+
+        # A file shorter than the offset is read from the start.
+        _write_transcript(path, entries[:5])
+        hooks, offset = read_new_tool_hooks(str(path), offset)
+        assert [h["output"] for h in hooks] == ["prompt context", "pre 1"]
+        assert offset == path.stat().st_size
+        assert read_new_tool_hooks("/nonexistent/t.jsonl", 7) == ([], 7)
+
+    def test_scan_from_a_saved_start_reads_the_same_hooks(self, tmp_path):
+        from langsmith.integrations.claude_agent_sdk._usage import scan_hook_outputs
+
+        entries = [_hook_entry("SessionStart", "before any prompt")]
+        for i in range(4):
+            entries += [
+                {"type": "user", "promptId": f"p{i}", "message": {"content": f"prompt {i}"}},
+                _hook_entry("UserPromptSubmit", f"prompt context {i}"),
+                {"type": "assistant", "message": {"id": f"m{i}", "content": []}},
+                _hook_entry("PreToolUse", f"pre {i}", f"tool_{i}"),
+                {"type": "user", "promptId": f"p{i}", "message": {"content": [{"type": "tool_result"}]}},
+                _hook_entry("PostToolUse", f"post {i}", f"tool_{i}"),
+                # Saved after the last message: belongs to the next prompt.
+                _hook_entry("SessionStart", f"resumed {i}"),
+            ]
+        path = tmp_path / "t.jsonl"
+        start = None
+        starts = []
+        # The file grows entry by entry; each read starts where the last one said.
+        for n in range(1, len(entries) + 1):
+            _write_transcript(path, entries[:n])
+            full, _ = scan_hook_outputs(str(path), last_prompt_only=True)
+            resumed, start = scan_hook_outputs(str(path), last_prompt_only=True, start=start)
+            assert resumed == full
+            starts.append(start)
+
+        assert starts[0] is None  # nothing to skip in the first prompt
+        assert starts[-1][0] > starts[len(entries) // 2][0] > 0  # it moves forward with the prompts
+
+        # A file rewritten with other content, same length: read from the top.
+        rewritten = [
+            _hook_entry("SessionStart", "top of the new file"),
+            {"type": "user", "promptId": "p9", "message": {"content": "x" * 5000}},
+            _hook_entry("UserPromptSubmit", "after a rewrite"),
+        ]
+        _write_transcript(path, rewritten)
+        assert path.stat().st_size > starts[-1][0]
+        assert [h["output"] for h in scan_hook_outputs(str(path), last_prompt_only=True, start=starts[-1])[0]] == [
+            "top of the new file",
+            "after a rewrite",
+        ]
+
+        # A file shorter than the saved start is read from the top.
+        _write_transcript(path, entries[:3])
+        assert scan_hook_outputs(str(path), last_prompt_only=True, start=starts[-1])[0] == [
+            {"name": "SessionStart", "output": "before any prompt", "tool_use_id": "hook-1"},
+            {"name": "UserPromptSubmit", "output": "prompt context 0", "tool_use_id": "hook-1"},
+        ]
 
 
 class TestMissingSubagentLLMRuns:
@@ -1393,6 +1728,535 @@ class TestReceiveMessagesInstrumented:
             assert len(tools) == 1
             assert tools[0].end_time is not None
             assert tools[0].error is None
+
+    @pytest.mark.parametrize("capture", [True, False])
+    def test_hook_outputs_attach_to_their_runs(self, root_runs, tmp_path, monkeypatch, capture):
+        from langsmith import Client
+        from langsmith.integrations.claude_agent_sdk._client import (
+            instrument_claude_client,
+        )
+
+        set_tracing_config(capture_hook_outputs=capture)
+        transcript = tmp_path / "main.jsonl"
+        entries = []
+        patches = []
+        real_update_run = Client.update_run
+
+        def recording_update_run(self, *args, **kwargs):
+            patches.append(kwargs)
+            return real_update_run(self, *args, **kwargs)
+
+        monkeypatch.setattr(Client, "update_run", recording_update_run)
+
+        class WithUserHooks(FakeSDKClient):
+            async def receive_messages(self):
+                for i in range(2):
+                    # The CLI has saved this much by the time the response ends.
+                    entries.extend(
+                        [
+                            {"type": "user", "message": {"content": f"prompt {i}"}},
+                            _hook_entry("UserPromptSubmit", f"prompt context {i}"),
+                            _hook_entry("PreToolUse", f"pre {i}", f"tool_{i}"),
+                            _hook_entry("PostToolUse", f"post {i}", f"tool_{i}"),
+                            _hook_entry("Stop", f"stop {i}"),
+                        ]
+                    )
+                    _write_transcript(transcript, entries)
+                    yield AssistantMessage("calling tool", f"msg_{i}")
+                    await pre_tool_use_hook(
+                        {
+                            "tool_name": "Bash",
+                            "tool_input": {"command": "echo hi"},
+                            "transcript_path": str(transcript),
+                        },
+                        f"tool_{i}",
+                        MagicMock(),
+                    )
+                    await post_tool_use_hook(
+                        {"tool_name": "Bash", "tool_response": {"stdout": "hi"}},
+                        f"tool_{i}",
+                        MagicMock(),
+                    )
+                    yield ResultMessage()
+
+        instrument_claude_client(WithUserHooks)
+
+        async def main():
+            client = WithUserHooks()
+            await client.query("prompt 0")
+            async for msg in client.receive_messages():
+                if isinstance(msg, ResultMessage):
+                    await client.query("prompt 1")
+
+        self._run(main())
+
+        assert len(root_runs) == 2
+        for i, root in enumerate(root_runs):
+            (tool,) = [child for child in root.child_runs if child.run_type == "tool"]
+            tool_patches = [p for p in patches if p["run_id"] == tool.id]
+            # One patch per tool run either way: a second one would not land.
+            assert len(tool_patches) == 1
+            assert tool_patches[0]["outputs"] == tool.outputs
+            assert tool.end_time is not None
+            (root_patch,) = [p for p in patches if p["run_id"] == root.id]
+
+            if not capture:
+                assert tool.inputs == {"input": {"command": "echo hi"}}
+                assert tool.outputs == {"stdout": "hi"}
+                assert "hooks" not in root.outputs
+                assert "hooks" not in root.inputs
+                # Unchanged: the root run is patched without its inputs.
+                assert root_patch.get("inputs") is None
+                continue
+
+            # Each response only gets the hooks of its own prompt.
+            assert root.inputs["hooks"] == [{"name": "UserPromptSubmit", "output": f"prompt context {i}"}]
+            assert root.inputs["prompt"] == f"prompt {i}"
+            assert root.outputs["hooks"] == [{"name": "Stop", "output": f"stop {i}"}]
+            # The inputs changed after the run was posted, so the patch carries them.
+            assert root_patch["inputs"] == root.inputs
+            assert root.outputs["role"] == "assistant"
+            assert tool.inputs == {
+                "input": {"command": "echo hi"},
+                "hooks": [{"name": "PreToolUse", "output": f"pre {i}"}],
+            }
+            assert tool.outputs == {
+                "stdout": "hi",
+                "hooks": [{"name": "PostToolUse", "output": f"post {i}"}],
+            }
+            # The inputs changed after the run was posted, so the patch carries them.
+            assert tool_patches[0]["inputs"] == tool.inputs
+
+    def test_tool_run_is_patched_with_its_hooks_when_the_next_turn_starts(self, root_runs, tmp_path, monkeypatch):
+        from langsmith import Client
+        from langsmith.integrations.claude_agent_sdk._client import (
+            instrument_claude_client,
+        )
+
+        set_tracing_config(capture_hook_outputs=True)
+        transcript = tmp_path / "main.jsonl"
+        entries = [{"type": "user", "message": {"content": "prompt"}}]
+        patches = []
+        patched_at_turn = []
+        real_update_run = Client.update_run
+
+        def recording_update_run(self, *args, **kwargs):
+            patches.append(kwargs)
+            return real_update_run(self, *args, **kwargs)
+
+        monkeypatch.setattr(Client, "update_run", recording_update_run)
+
+        class TwoToolTurns(FakeSDKClient):
+            async def receive_messages(self):
+                for i in range(2):
+                    yield AssistantMessage("calling tool", f"msg_{i}")
+                    await pre_tool_use_hook(
+                        {"tool_name": "Bash", "tool_input": {"command": "echo hi"}, "transcript_path": str(transcript)},
+                        f"tool_{i}",
+                        MagicMock(),
+                    )
+                    await post_tool_use_hook(
+                        {"tool_name": "Bash", "tool_response": {"stdout": "hi"}}, f"tool_{i}", MagicMock()
+                    )
+                    entries.extend(
+                        [
+                            _hook_entry("PreToolUse", f"pre {i}", f"tool_{i}"),
+                            _hook_entry("PostToolUse", f"post {i}", f"tool_{i}"),
+                        ]
+                    )
+                    _write_transcript(transcript, entries)
+                yield AssistantMessage("done", "msg_2")
+                yield ResultMessage()
+
+        instrument_claude_client(TwoToolTurns)
+
+        async def main():
+            client = TwoToolTurns()
+            await client.query("prompt")
+            async for _ in client.receive_messages():
+                patched_at_turn.append(len({p["run_id"] for p in patches if "hooks" in (p.get("outputs") or {})}))
+
+        self._run(main())
+
+        # Messages: turn 0, turn 1, turn 2, result. A tool run is closed by
+        # the turn that follows it, not by the end of the response.
+        assert patched_at_turn[:3] == [0, 1, 2]
+        (root,) = root_runs
+        tools = [child for child in root.child_runs if child.run_type == "tool"]
+        for i, tool in enumerate(tools):
+            assert len([p for p in patches if p["run_id"] == tool.id]) == 1
+            assert tool.inputs["hooks"] == [{"name": "PreToolUse", "output": f"pre {i}"}]
+            assert tool.outputs["hooks"] == [{"name": "PostToolUse", "output": f"post {i}"}]
+        # Hooks already on a tool run are not repeated on the root run.
+        assert "hooks" not in root.outputs
+
+    def test_tool_hook_saved_before_its_tool_ends_still_lands_on_the_tool_run(self, root_runs, tmp_path):
+        from langsmith.integrations.claude_agent_sdk._client import (
+            instrument_claude_client,
+        )
+
+        set_tracing_config(capture_hook_outputs=True)
+        transcript = tmp_path / "main.jsonl"
+        entries = [{"type": "user", "promptId": "p1", "message": {"content": "prompt"}}]
+        reads = []
+
+        class ToolStartsEarly(FakeSDKClient):
+            async def tool(self, i, entries_before_post):
+                await pre_tool_use_hook(
+                    {"tool_name": "Bash", "tool_input": {"command": "echo hi"}, "transcript_path": str(transcript)},
+                    f"tool_{i}",
+                    MagicMock(),
+                )
+                entries.extend(entries_before_post)
+                await post_tool_use_hook(
+                    {"tool_name": "Bash", "tool_response": {"stdout": "hi"}}, f"tool_{i}", MagicMock()
+                )
+                entries.append(_hook_entry("PostToolUse", f"post {i}", f"tool_{i}"))
+                _write_transcript(transcript, entries)
+
+            async def receive_messages(self):
+                yield AssistantMessage("calling tool", "msg_0")
+                # The CLI already saved the next tool's PreToolUse hook: this
+                # turn's read sees it one turn before that tool run is ready.
+                await self.tool(
+                    0, [_hook_entry("PreToolUse", "pre 0", "tool_0"), _hook_entry("PreToolUse", "pre 1", "tool_1")]
+                )
+                yield AssistantMessage("calling tool", "msg_1")
+                await self.tool(1, [])
+                yield AssistantMessage("calling tool", "msg_2")
+                await self.tool(2, [_hook_entry("PreToolUse", "pre 2", "tool_2")])
+                yield AssistantMessage("done", "msg_3")
+                yield ResultMessage()
+
+        instrument_claude_client(ToolStartsEarly)
+
+        async def main():
+            client = ToolStartsEarly()
+            await client.query("prompt")
+            async for _ in client.receive_messages():
+                reads.append(client._ls_session.tool_hook_scan)
+
+        self._run(main())
+
+        (root,) = root_runs
+        tools = [child for child in root.child_runs if child.run_type == "tool"]
+        assert len(tools) == 3
+        for i, tool in enumerate(tools):
+            assert tool.inputs["hooks"] == [{"name": "PreToolUse", "output": f"pre {i}"}]
+            assert tool.outputs["hooks"] == [{"name": "PostToolUse", "output": f"post {i}"}]
+        assert "hooks" not in root.outputs
+        # Each turn read on from where the previous one stopped.
+        offsets = [scan[1] for scan in reads[1:4]]
+        assert offsets == sorted(set(offsets)) and offsets[0] > 0
+
+    def test_tool_hooks_saved_after_the_next_turn_starts_still_land_on_the_tool_run(
+        self, root_runs, tmp_path, monkeypatch
+    ):
+        from langsmith import Client
+        from langsmith.integrations.claude_agent_sdk._client import (
+            instrument_claude_client,
+        )
+
+        set_tracing_config(capture_hook_outputs=True)
+        transcript = tmp_path / "main.jsonl"
+        entries = [{"type": "user", "promptId": "p1", "message": {"content": "prompt"}}]
+        _write_transcript(transcript, entries)
+        patches = []
+        patched_at_turn = []
+        real_update_run = Client.update_run
+
+        def recording_update_run(self, *args, **kwargs):
+            patches.append(kwargs)
+            return real_update_run(self, *args, **kwargs)
+
+        monkeypatch.setattr(Client, "update_run", recording_update_run)
+
+        class SavesHooksLate(FakeSDKClient):
+            async def receive_messages(self):
+                for i in range(2):
+                    yield AssistantMessage("calling tool", f"msg_{i}")
+                    await pre_tool_use_hook(
+                        {"tool_name": "Bash", "tool_input": {"command": "echo hi"}, "transcript_path": str(transcript)},
+                        f"tool_{i}",
+                        MagicMock(),
+                    )
+                    await post_tool_use_hook(
+                        {"tool_name": "Bash", "tool_response": {"stdout": "hi"}}, f"tool_{i}", MagicMock()
+                    )
+                # Tool 0's hooks reach the file one turn late, tool 1's only
+                # before the end: neither run is patched without its hooks.
+                entries.extend(
+                    [_hook_entry("PreToolUse", "pre 0", "tool_0"), _hook_entry("PostToolUse", "post 0", "tool_0")]
+                )
+                _write_transcript(transcript, entries)
+                yield AssistantMessage("done", "msg_2")
+                entries.extend(
+                    [_hook_entry("PreToolUse", "pre 1", "tool_1"), _hook_entry("PostToolUse", "post 1", "tool_1")]
+                )
+                _write_transcript(transcript, entries)
+                yield ResultMessage()
+
+        instrument_claude_client(SavesHooksLate)
+
+        async def main():
+            client = SavesHooksLate()
+            await client.query("prompt")
+            async for _ in client.receive_messages():
+                patched_at_turn.append(len({p["run_id"] for p in patches if "hooks" in (p.get("outputs") or {})}))
+
+        self._run(main())
+
+        # Messages: turn 0, turn 1, turn 2, result. Tool 0 waited one turn.
+        assert patched_at_turn[:3] == [0, 0, 1]
+        (root,) = root_runs
+        tools = [child for child in root.child_runs if child.run_type == "tool"]
+        for i, tool in enumerate(tools):
+            assert len([p for p in patches if p["run_id"] == tool.id]) == 1
+            assert tool.inputs["hooks"] == [{"name": "PreToolUse", "output": f"pre {i}"}]
+            assert tool.outputs["hooks"] == [{"name": "PostToolUse", "output": f"post {i}"}]
+        assert "hooks" not in root.inputs
+        assert "hooks" not in root.outputs
+
+    def test_prompt_queued_mid_response_keeps_tool_hooks_on_the_tool_run(self, root_runs, tmp_path):
+        from langsmith.integrations.claude_agent_sdk._client import (
+            instrument_claude_client,
+        )
+
+        set_tracing_config(capture_hook_outputs=True)
+        transcript = tmp_path / "main.jsonl"
+        entries = [{"type": "user", "promptId": "p1", "message": {"content": "prompt"}}]
+
+        class QueuedWhileToolRuns(FakeSDKClient):
+            async def receive_messages(self):
+                entries.append({"type": "assistant", "message": {"id": "msg_0", "content": []}})
+                yield AssistantMessage("calling tool", "msg_0")
+                await pre_tool_use_hook(
+                    {"tool_name": "Bash", "tool_input": {"command": "echo hi"}, "transcript_path": str(transcript)},
+                    "tool_0",
+                    MagicMock(),
+                )
+                await post_tool_use_hook(
+                    {"tool_name": "Bash", "tool_response": {"stdout": "hi"}}, "tool_0", MagicMock()
+                )
+                entries.extend(
+                    [
+                        _hook_entry("PreToolUse", "pre", "tool_0"),
+                        _hook_entry("PostToolUse", "post", "tool_0"),
+                        # Saved by the CLI before the next turn starts.
+                        {"type": "user", "promptId": "p2", "message": {"content": "queued"}},
+                    ]
+                )
+                _write_transcript(transcript, entries)
+                yield AssistantMessage("done", "msg_1")
+                yield ResultMessage()
+
+        instrument_claude_client(QueuedWhileToolRuns)
+
+        async def main():
+            client = QueuedWhileToolRuns()
+            await client.query("prompt")
+            async for _ in client.receive_messages():
+                pass
+
+        self._run(main())
+
+        (root,) = root_runs
+        (tool,) = [child for child in root.child_runs if child.run_type == "tool"]
+        assert tool.inputs["hooks"] == [{"name": "PreToolUse", "output": "pre"}]
+        assert tool.outputs["hooks"] == [{"name": "PostToolUse", "output": "post"}]
+        assert "hooks" not in root.inputs
+        assert "hooks" not in root.outputs
+
+    def test_resumed_subagent_hooks_are_not_repeated_on_the_next_response(self, tmp_path):
+        from types import SimpleNamespace
+
+        from langsmith.integrations.claude_agent_sdk._hooks import SessionState
+        from langsmith.integrations.claude_agent_sdk._transcripts import _attach_hook_outputs
+
+        set_tracing_config(capture_hook_outputs=True)
+        transcript = tmp_path / "agent.jsonl"
+        session = SessionState()
+        entries = []
+        seen = []
+        for i in range(2):
+            # The resumed subagent appends to the same transcript.
+            entries.append(_hook_entry("SubagentStop", f"stop {i}"))
+            _write_transcript(transcript, entries)
+            session.root_run = SimpleNamespace(inputs={}, outputs={})
+            session.subagent_transcript_paths.append((str(transcript), MagicMock()))
+            _attach_hook_outputs(session)
+            seen.append(session.root_run.outputs.get("hooks"))
+            session.subagent_transcript_paths.clear()  # as the end-of-response cleanup does
+
+        assert seen == [[{"name": "SubagentStop", "output": "stop 0"}], [{"name": "SubagentStop", "output": "stop 1"}]]
+
+    def test_subagent_message_inside_a_turn_does_not_release_its_tool_runs(self, root_runs, tmp_path):
+        from langsmith.integrations.claude_agent_sdk._client import (
+            instrument_claude_client,
+        )
+
+        set_tracing_config(capture_hook_outputs=True)
+        transcript = tmp_path / "main.jsonl"
+        entries = [{"type": "user", "message": {"content": "prompt"}}]
+        _write_transcript(transcript, entries)
+
+        class SubagentSpeaksMidTurn(FakeSDKClient):
+            async def receive_messages(self):
+                yield AssistantMessage("calling tools", "msg_0")
+                await pre_tool_use_hook(
+                    {"tool_name": "Bash", "tool_input": {"command": "echo hi"}, "transcript_path": str(transcript)},
+                    "tool_0",
+                    MagicMock(),
+                )
+                await post_tool_use_hook(
+                    {"tool_name": "Bash", "tool_response": {"stdout": "hi"}}, "tool_0", MagicMock()
+                )
+                from_subagent = AssistantMessage("working", "sub_0")
+                from_subagent.parent_tool_use_id = "agent_tool"
+                yield from_subagent
+                # Same main turn: the CLI has not saved the tool's hooks yet.
+                yield AssistantMessage("one more block", "msg_0")
+                entries.extend(
+                    [_hook_entry("PreToolUse", "pre", "tool_0"), _hook_entry("PostToolUse", "post", "tool_0")]
+                )
+                _write_transcript(transcript, entries)
+                yield AssistantMessage("done", "msg_1")
+                yield ResultMessage()
+
+        instrument_claude_client(SubagentSpeaksMidTurn)
+
+        async def main():
+            client = SubagentSpeaksMidTurn()
+            await client.query("prompt")
+            async for _ in client.receive_messages():
+                pass
+
+        self._run(main())
+
+        (root,) = root_runs
+        (tool,) = [child for child in root.child_runs if child.run_type == "tool"]
+        assert tool.inputs["hooks"] == [{"name": "PreToolUse", "output": "pre"}]
+        assert tool.outputs["hooks"] == [{"name": "PostToolUse", "output": "post"}]
+        assert "hooks" not in root.inputs
+        assert "hooks" not in root.outputs
+
+    def test_prompt_hook_fired_before_the_previous_response_ended_keeps_its_hooks(self, root_runs, tmp_path):
+        from langsmith.integrations.claude_agent_sdk._client import (
+            instrument_claude_client,
+        )
+        from langsmith.integrations.claude_agent_sdk._hooks import user_prompt_submit_hook
+
+        set_tracing_config(capture_hook_outputs=True)
+        transcript = tmp_path / "main.jsonl"
+        entries = []
+
+        async def prompt_hook(i):
+            entries.extend(
+                [
+                    {"type": "user", "message": {"content": f"prompt {i}"}},
+                    _hook_entry("UserPromptSubmit", f"prompt context {i}"),
+                ]
+            )
+            _write_transcript(transcript, entries)
+            await user_prompt_submit_hook({"transcript_path": str(transcript)}, None, MagicMock())
+
+        class QueuedPrompt(FakeSDKClient):
+            async def receive_messages(self):
+                await prompt_hook(0)
+                entries.append({"type": "assistant", "message": {"id": "msg_0", "content": []}})
+                yield AssistantMessage("answer 0", "msg_0")
+                # The CLI moved on to the queued prompt; this response is
+                # only cleaned up once its ResultMessage is read.
+                await prompt_hook(1)
+                yield ResultMessage()
+                yield AssistantMessage("answer 1", "msg_1")
+                yield ResultMessage()
+
+        instrument_claude_client(QueuedPrompt)
+
+        async def main():
+            client = QueuedPrompt()
+            await client.query("prompt 0")
+            async for msg in client.receive_messages():
+                if isinstance(msg, ResultMessage):
+                    await client.query("prompt 1")
+
+        self._run(main())
+
+        assert len(root_runs) == 2
+        # The first response does not take the hooks of the prompt saved after it.
+        assert root_runs[0].inputs["hooks"] == [{"name": "UserPromptSubmit", "output": "prompt context 0"}]
+        assert root_runs[1].inputs["hooks"] == [{"name": "UserPromptSubmit", "output": "prompt context 1"}]
+
+    def test_held_tool_runs_are_patched_without_a_transcript(self, root_runs, monkeypatch):
+        from langsmith import Client
+        from langsmith.integrations.claude_agent_sdk._client import (
+            instrument_claude_client,
+        )
+
+        set_tracing_config(capture_hook_outputs=True)
+        patched = []
+        real_update_run = Client.update_run
+
+        def recording_update_run(self, *args, **kwargs):
+            patched.append(kwargs["run_id"])
+            return real_update_run(self, *args, **kwargs)
+
+        monkeypatch.setattr(Client, "update_run", recording_update_run)
+
+        class NoTranscript(FakeSDKClient):
+            async def receive_messages(self):
+                yield AssistantMessage("calling tool", "msg_1")
+                await pre_tool_use_hook(
+                    {
+                        "tool_name": "Bash",
+                        "tool_input": {"command": "echo hi"},
+                        "transcript_path": "/nonexistent.jsonl",
+                    },
+                    "tool_1",
+                    MagicMock(),
+                )
+                await post_tool_use_failure_hook({"tool_name": "Bash", "error": ERROR_MSG}, "tool_1", MagicMock())
+                raise RuntimeError("transport died")
+
+        instrument_claude_client(NoTranscript)
+
+        async def main():
+            client = NoTranscript()
+            await client.query("hi")
+            with pytest.raises(RuntimeError, match="transport died"):
+                async for _ in client.receive_messages():
+                    pass
+
+        self._run(main())
+
+        (tool,) = [child for child in root_runs[0].child_runs if child.run_type == "tool"]
+        assert patched.count(tool.id) == 1
+        assert tool.error == ERROR_MSG
+        assert "hooks" not in tool.outputs
+
+    def test_capture_injects_a_prompt_hook_for_the_transcript_path(self, monkeypatch):
+        from langsmith.integrations.claude_agent_sdk._client import (
+            _inject_tracing_hooks,
+        )
+
+        fake_sdk = MagicMock()
+        fake_sdk.HookMatcher = lambda matcher, hooks: MagicMock(hooks=hooks)
+        monkeypatch.setitem(sys.modules, "claude_agent_sdk", fake_sdk)
+        session = _hooks_module.SessionState()
+
+        def inject(capture):
+            set_tracing_config(capture_hook_outputs=capture)
+            options = MagicMock()
+            options.hooks = None
+            _inject_tracing_hooks(options, session)
+            return options.hooks
+
+        assert "UserPromptSubmit" not in inject(False)
+        (matcher,) = inject(True)["UserPromptSubmit"]
+        # A response with no tool call still finds its transcript.
+        asyncio.run(matcher.hooks[0]({"transcript_path": "/tmp/t.jsonl"}, None, MagicMock()))
+        assert session.main_transcript_path == "/tmp/t.jsonl"
 
     @pytest.mark.parametrize("ending", ["result", "exhaust", "error", "close"])
     def test_caller_can_change_context_between_messages(self, root_runs, ending):

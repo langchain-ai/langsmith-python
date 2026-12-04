@@ -12,6 +12,7 @@ from threading import Event
 import pytest
 
 from langsmith import _features
+from langsmith import utils as ls_utils
 from langsmith._httpx import httpx
 from langsmith.sandbox import (
     CommandTimeoutError,
@@ -22,7 +23,7 @@ from langsmith.sandbox import (
 from langsmith.sandbox._async_client import AsyncSandboxClient
 from langsmith.sandbox._async_sandbox import AsyncSandbox
 from langsmith.sandbox._sandbox import Sandbox
-from langsmith.sandbox._sse_execute import _ChunkDecoder, _iter_sse
+from langsmith.sandbox._sse_execute import _ChunkDecoder, _iter_sse, _stream_kwargs, connect_timeout, read_timeout
 
 from ._sse_fixtures import SSE_HEADERS, out, sse_bytes, started
 
@@ -499,3 +500,37 @@ class TestFeatureFlags:
 
         assert _features.enabled(_features.SANDBOX_SSE_EXEC)
         assert "not_a_feature" in caplog.text
+
+
+class TestTimeouts:
+    @pytest.fixture(autouse=True)
+    def _fresh_env(self, monkeypatch: pytest.MonkeyPatch):
+        for name in ("SANDBOX_SSE_TIMEOUT_READ", "SANDBOX_SSE_TIMEOUT_CONNECT"):
+            monkeypatch.delenv(f"LANGSMITH_{name}", raising=False)
+            monkeypatch.delenv(f"LANGCHAIN_{name}", raising=False)
+        ls_utils.get_env_var.cache_clear()
+        yield
+        ls_utils.get_env_var.cache_clear()
+
+    def test_defaults(self):
+        assert read_timeout() == 60.0
+        assert connect_timeout() == 30.0
+
+    def test_connect_override_reaches_the_request(self, monkeypatch: pytest.MonkeyPatch):
+        monkeypatch.setenv("LANGSMITH_SANDBOX_SSE_TIMEOUT_CONNECT", "5")
+
+        timeout = _stream_kwargs({}, None)["timeout"]
+
+        assert timeout.connect == 5.0
+        assert timeout.read == 60.0
+
+    @pytest.mark.parametrize("value", ["0", "-1"])
+    def test_non_positive_disables(self, monkeypatch: pytest.MonkeyPatch, value):
+        monkeypatch.setenv("LANGSMITH_SANDBOX_SSE_TIMEOUT_CONNECT", value)
+        assert connect_timeout() is None
+
+    def test_invalid_value_warns_and_uses_default(self, monkeypatch: pytest.MonkeyPatch, caplog):
+        monkeypatch.setenv("LANGSMITH_SANDBOX_SSE_TIMEOUT_CONNECT", "soon")
+
+        assert connect_timeout() == 30.0
+        assert "LANGSMITH_SANDBOX_SSE_TIMEOUT_CONNECT" in caplog.text

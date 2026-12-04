@@ -27,6 +27,7 @@ def configure_claude_agent_sdk(
     metadata: Optional[dict] = None,
     tags: Optional[list[str]] = None,
     address: Optional[AgentAddress] = None,
+    capture_hook_outputs: bool = False,
 ) -> bool:
     """Enable LangSmith tracing for the Claude Agent SDK by patching entry points.
 
@@ -48,6 +49,17 @@ def configure_claude_agent_sdk(
             cannot be combined with `project_name`.
         metadata: Metadata to associate with all traces.
         tags: Tags to associate with all traces.
+        capture_hook_outputs: Add the text your own hooks give Claude
+            (`additionalContext`, or the message of a hook that blocks) to
+            the trace, as a `hooks` list of `{"name", "output"}`. Hooks tied to a tool call go on its tool
+            run, `PreToolUse` in the inputs and `PostToolUse` in the
+            outputs. The others go on the root run: in the inputs when they
+            fire before the response (`UserPromptSubmit`, `SessionStart`,
+            ...), in the outputs otherwise (`Stop`, ...). The text
+            is read from the session transcript, so a tool run is then
+            uploaded when the agent's next turn starts instead of as the tool
+            finishes (at the end of the response for a subagent's tools).
+            Off by default.
 
     Returns:
         `True` if configuration was successful, `False` otherwise.
@@ -75,6 +87,7 @@ def configure_claude_agent_sdk(
         address=address,
         metadata=metadata,
         tags=tags,
+        capture_hook_outputs=capture_hook_outputs,
     )
 
     instrument_claude_client(claude_agent_sdk.ClaudeSDKClient)

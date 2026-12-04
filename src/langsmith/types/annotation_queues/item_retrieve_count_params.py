@@ -30,10 +30,9 @@ class ItemRetrieveCountParams(TypedDict, total=False):
 
     has_unresolved_keys: bool
     """
-    Count only completed items that do (true) or do not (false) still have a
-    disagreed rubric key with no final answer. Items with no agreement result match
-    neither value. Returns 501 unless multi-reviewer queues are on for the
-    workspace. Requires status=archived
+    true: count only completed items with a disagreed rubric key that has no final
+    answer. false: count every other completed item. Returns 501 unless
+    multi-reviewer queues are on for the workspace. Requires status=archived
     """
 
     max_start_time: Annotated[Union[str, datetime], PropertyInfo(format="iso8601")]

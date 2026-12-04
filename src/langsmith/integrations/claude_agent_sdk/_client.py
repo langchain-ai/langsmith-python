@@ -28,11 +28,13 @@ from ._hooks import (
     _unregister_session,
     clear_active_tool_runs,
     get_subagent_run_by_tool_id,
+    patch_or_hold_tool_run,
     post_tool_use_failure_hook,
     post_tool_use_hook,
     pre_tool_use_hook,
     subagent_start_hook,
     subagent_stop_hook,
+    user_prompt_submit_hook,
 )
 from ._messages import (
     build_llm_input,
@@ -47,6 +49,7 @@ from ._tools import (
 from ._transcripts import (
     LLM_RUN_NAME,
     reconcile_from_transcripts,
+    release_held_tool_runs,
     wait_for_final_transcript_entry,
 )
 from ._usage import extract_usage_metadata
@@ -328,6 +331,11 @@ def _inject_tracing_hooks(options: Any, session: Optional[SessionState] = None) 
         options.hooks["PostToolUseFailure"].insert(0, langsmith_failure_matcher)
         options.hooks["SubagentStart"].insert(0, langsmith_subagent_start_matcher)
         options.hooks["SubagentStop"].insert(0, langsmith_subagent_stop_matcher)
+        if get_tracing_config().get("capture_hook_outputs"):
+            options.hooks.setdefault("UserPromptSubmit", []).insert(
+                0,
+                HookMatcher(matcher=None, hooks=[_bind_hook_to_session(user_prompt_submit_hook, session)]),
+            )
 
         logger.debug("Injected LangSmith tracing hooks into ClaudeAgentOptions")
     except ImportError:
@@ -621,6 +629,8 @@ def instrument_claude_client(original_class: Any) -> None:
             _set_session_root(session, run)
             parent_token = set_parent_run_tree(run)
             tracker = TurnLifecycle(self._ls_start_time)
+            # Not `tracker.current_message_id`: a subagent's message moves it.
+            main_message_id: Optional[str] = None
             collected_by_ctx: dict[Optional[str], list[dict[str, Any]]] = {None: []}
 
             prompt_for_llm: Any = self._ls_prompt
@@ -647,6 +657,14 @@ def instrument_claude_client(original_class: Any) -> None:
                     if msg_type == "AssistantMessage":
                         parent_tool_use_id = getattr(msg, "parent_tool_use_id", None)
                         llm_parent = get_subagent_run_by_tool_id(parent_tool_use_id) if parent_tool_use_id else None
+                        message_id = getattr(msg, "message_id", None)
+                        if parent_tool_use_id is None and message_id and message_id != main_message_id:
+                            # A new turn: the tools of the previous one are
+                            # done, hooks included. Later messages of the same
+                            # turn can arrive while its own tools run.
+                            main_message_id = message_id
+                            session.response_message_ids.add(message_id)
+                            release_held_tool_runs(session)
 
                         ctx_key = parent_tool_use_id
                         ctx_history = collected_by_ctx.setdefault(ctx_key, [])
@@ -691,7 +709,7 @@ def instrument_claude_client(original_class: Any) -> None:
                                             error=str(result_content) if is_error else None,
                                         )
                                         try:
-                                            tool_run.patch()
+                                            patch_or_hold_tool_run(session, tool_use_id, tool_run)
                                         except Exception as e:
                                             logger.warning(f"Failed to patch orphaned tool run: {e}")
                             else:

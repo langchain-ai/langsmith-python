@@ -11,6 +11,7 @@ _tracing_config: dict[str, Any] = {
     "address": None,
     "metadata": None,
     "tags": None,
+    "capture_hook_outputs": False,
 }
 
 
@@ -20,6 +21,7 @@ def set_tracing_config(
     metadata: Optional[dict] = None,
     tags: Optional[list[str]] = None,
     address: Optional[AgentAddress] = None,
+    capture_hook_outputs: bool = False,
 ) -> None:
     """Set the global tracing configuration for Claude Agent SDK.
 
@@ -30,6 +32,8 @@ def set_tracing_config(
             cannot be combined with `project_name`.
         metadata: Metadata to associate with all traces.
         tags: Tags to associate with all traces.
+        capture_hook_outputs: Whether to add the text your own hooks give
+            Claude to the run it belongs to.
     """
     global _tracing_config
     _tracing_config = {
@@ -38,6 +42,7 @@ def set_tracing_config(
         "address": address,
         "metadata": metadata,
         "tags": tags,
+        "capture_hook_outputs": capture_hook_outputs,
     }
 
 

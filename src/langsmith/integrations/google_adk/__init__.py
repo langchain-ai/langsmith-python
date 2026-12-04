@@ -55,6 +55,7 @@ def configure_google_adk(
 
     from ._client import (
         wrap_agent_run_async,
+        wrap_call_tool_async,
         wrap_flow_call_llm_async,
         wrap_runner_run,
         wrap_runner_run_async,
@@ -97,6 +98,11 @@ def configure_google_adk(
             "McpTool.run_async",
             wrap_tool_run_async,
         ),
+        (
+            "google.adk.tools.agent_tool",
+            "AgentTool.run_async",
+            wrap_tool_run_async,
+        ),
     ]
 
     for module, name, wrapper in _wraps:
@@ -104,6 +110,20 @@ def configure_google_adk(
             wrap_function_wrapper(module, name, wrapper)
         except Exception as e:
             logger.warning(f"Failed to wrap {name}: {e}")
+
+    # Every tool implementation ADK executes passes through one of these dispatch
+    # functions, including tools that override run_async. They moved to
+    # tools._caller in google-adk 2.10. Tools a before_tool_callback answers are
+    # never executed, so they get no span.
+    for module, name in (
+        ("google.adk.flows.llm_flows.tools._caller", "_call_tool_async"),
+        ("google.adk.flows.llm_flows.functions", "__call_tool_async"),
+        ("google.adk.flows.llm_flows.functions", "_call_tool_in_thread_pool"),
+    ):
+        try:
+            wrap_function_wrapper(module, name, wrap_call_tool_async)
+        except Exception as e:
+            logger.debug(f"Tool dispatch {module}.{name} not wrapped: {e}")
 
     _patched = True
     return True

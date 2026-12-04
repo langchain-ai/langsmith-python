@@ -1673,11 +1673,30 @@ class TestStartStopOperations:
             },
         )
 
-        sandbox = client.start_sandbox("my-vm")
+        sandbox = client.start_sandbox("my-vm", timeout=60)
 
         assert sandbox.name == "my-vm"
         assert sandbox.status == "ready"
         assert sandbox.dataplane_url == "https://dp.example.com/my-vm"
+        # The server answers the start request only after the boot, so a boot
+        # slower than the client's 10s default must not time out the request.
+        start = httpx_mock.get_request(method="POST")
+        assert start.extensions["timeout"]["read"] == 60
+
+    def test_start_sandbox_times_out_when_the_boot_outlasts_the_timeout(
+        self, client: SandboxClient, httpx_mock: HTTPXMock
+    ):
+        """A boot response later than the ready timeout is a ready timeout."""
+        import httpx
+
+        httpx_mock.add_exception(
+            httpx.ReadTimeout("timed out"),
+            method="POST",
+            url="http://test-server:8080/boxes/my-vm/start",
+        )
+
+        with pytest.raises(ResourceTimeoutError, match="not ready after 10s"):
+            client.start_sandbox("my-vm", timeout=10)
 
     def test_start_sandbox_not_found(self, client: SandboxClient, httpx_mock: HTTPXMock):
         """Test starting a non-existent sandbox."""

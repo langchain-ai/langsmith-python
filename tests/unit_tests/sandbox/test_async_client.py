@@ -1112,6 +1112,46 @@ class TestAsyncSandboxOperations:
         assert sandbox_mock.call_args.kwargs["vcpus"] == 2
         assert sandbox_mock.call_args.kwargs["mem_bytes"] == 8589934592
 
+    async def test_start_sandbox_waits_for_the_boot(self, client: AsyncSandboxClient, httpx_mock: HTTPXMock):
+        """The start request's timeout follows the ready timeout, not 10s."""
+        httpx_mock.add_response(
+            method="POST",
+            url="http://test-server:8080/boxes/my-vm/start",
+            json={},
+            status_code=202,
+        )
+        httpx_mock.add_response(
+            method="GET",
+            url="http://test-server:8080/boxes/my-vm/status",
+            json={"status": "ready"},
+        )
+        httpx_mock.add_response(
+            method="GET",
+            url="http://test-server:8080/boxes/my-vm",
+            json={"name": "my-vm", "status": "ready"},
+        )
+
+        sandbox = await client.start_sandbox("my-vm", timeout=60)
+
+        assert sandbox.status == "ready"
+        start = httpx_mock.get_request(method="POST")
+        assert start.extensions["timeout"]["read"] == 60
+
+    async def test_start_sandbox_times_out_when_the_boot_outlasts_the_timeout(
+        self, client: AsyncSandboxClient, httpx_mock: HTTPXMock
+    ):
+        """A boot response later than the ready timeout is a ready timeout."""
+        import httpx
+
+        httpx_mock.add_exception(
+            httpx.ReadTimeout("timed out"),
+            method="POST",
+            url="http://test-server:8080/boxes/my-vm/start",
+        )
+
+        with pytest.raises(ResourceTimeoutError, match="not ready after 10s"):
+            await client.start_sandbox("my-vm", timeout=10)
+
 
 class TestAsyncSnapshotTags:
     """The async client mirrors the sync tag surface."""
