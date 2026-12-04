@@ -121,7 +121,8 @@ class EvaluatorsResource(SyncAPIResource):
         model: Optional[str] | Omit = omit,
         model_headers: Optional[Dict[str, str]] | Omit = omit,
         playground_settings_id: Optional[str] | Omit = omit,
-        provider: Literal["typesafe", "typesafe_compatible", "openai_decisions"] | Omit = omit,
+        provider: Literal["typesafe", "typesafe_compatible", "openai_decisions", "azure_openai_decisions"]
+        | Omit = omit,
         sampling_rate: float | Omit = omit,
         session_id: Optional[str] | Omit = omit,
         template_format: Literal["mustache", "f-string"] | Omit = omit,
@@ -148,7 +149,8 @@ class EvaluatorsResource(SyncAPIResource):
 
           base_url: Call this endpoint directly instead of through the LangSmith gateway, with the
               workspace's TYPESAFE_API_KEY or OPENAI_API_KEY secret. Required for
-              typesafe_compatible.
+              typesafe_compatible. For azure_openai_decisions, the Azure OpenAI resource
+              endpoint (required), called with the AZURE_OPENAI_API_KEY secret.
 
           dataset_id: The dataset whose experiments to evaluate.
 
@@ -157,10 +159,12 @@ class EvaluatorsResource(SyncAPIResource):
           group_by: Set to thread_id to evaluate each thread once it goes idle, instead of each run.
               Requires session_id. Decision models don't support trajectory_id.
 
-          max_retries: How many times to retry a failed model call. openai_decisions only.
+          max_retries: How many times to retry a failed model call. openai_decisions and
+              azure_openai_decisions only.
 
           model: Defaults to jev-latest for typesafe and gpt-6-luna for openai_decisions. Use
-              semif-qwen3.5-4b for SemIf.
+              semif-qwen3.5-4b for SemIf. For azure_openai_decisions, the deployment name
+              (required).
 
           model_headers: Headers sent with each model call. They are saved in the evaluator's prompt as
               given, so do not put API keys here.
@@ -169,13 +173,15 @@ class EvaluatorsResource(SyncAPIResource):
               apply unless set here.
 
           provider: typesafe for Jev and SemIf, typesafe_compatible for a TypeSafe-compatible
-              endpoint, or openai_decisions.
+              endpoint, openai_decisions, or azure_openai_decisions for the Decisions API on
+              an Azure OpenAI resource.
 
           sampling_rate: The fraction of runs to evaluate.
 
           session_id: The tracing project to evaluate.
 
-          timeout_seconds: Seconds to wait for each model call. openai_decisions only.
+          timeout_seconds: Seconds to wait for each model call. openai_decisions and azure_openai_decisions
+              only.
 
           variable_mapping: Maps the prompt's variables to run fields.
 
@@ -394,7 +400,8 @@ class AsyncEvaluatorsResource(AsyncAPIResource):
         model: Optional[str] | Omit = omit,
         model_headers: Optional[Dict[str, str]] | Omit = omit,
         playground_settings_id: Optional[str] | Omit = omit,
-        provider: Literal["typesafe", "typesafe_compatible", "openai_decisions"] | Omit = omit,
+        provider: Literal["typesafe", "typesafe_compatible", "openai_decisions", "azure_openai_decisions"]
+        | Omit = omit,
         sampling_rate: float | Omit = omit,
         session_id: Optional[str] | Omit = omit,
         template_format: Literal["mustache", "f-string"] | Omit = omit,
@@ -421,7 +428,8 @@ class AsyncEvaluatorsResource(AsyncAPIResource):
 
           base_url: Call this endpoint directly instead of through the LangSmith gateway, with the
               workspace's TYPESAFE_API_KEY or OPENAI_API_KEY secret. Required for
-              typesafe_compatible.
+              typesafe_compatible. For azure_openai_decisions, the Azure OpenAI resource
+              endpoint (required), called with the AZURE_OPENAI_API_KEY secret.
 
           dataset_id: The dataset whose experiments to evaluate.
 
@@ -430,10 +438,12 @@ class AsyncEvaluatorsResource(AsyncAPIResource):
           group_by: Set to thread_id to evaluate each thread once it goes idle, instead of each run.
               Requires session_id. Decision models don't support trajectory_id.
 
-          max_retries: How many times to retry a failed model call. openai_decisions only.
+          max_retries: How many times to retry a failed model call. openai_decisions and
+              azure_openai_decisions only.
 
           model: Defaults to jev-latest for typesafe and gpt-6-luna for openai_decisions. Use
-              semif-qwen3.5-4b for SemIf.
+              semif-qwen3.5-4b for SemIf. For azure_openai_decisions, the deployment name
+              (required).
 
           model_headers: Headers sent with each model call. They are saved in the evaluator's prompt as
               given, so do not put API keys here.
@@ -442,13 +452,15 @@ class AsyncEvaluatorsResource(AsyncAPIResource):
               apply unless set here.
 
           provider: typesafe for Jev and SemIf, typesafe_compatible for a TypeSafe-compatible
-              endpoint, or openai_decisions.
+              endpoint, openai_decisions, or azure_openai_decisions for the Decisions API on
+              an Azure OpenAI resource.
 
           sampling_rate: The fraction of runs to evaluate.
 
           session_id: The tracing project to evaluate.
 
-          timeout_seconds: Seconds to wait for each model call. openai_decisions only.
+          timeout_seconds: Seconds to wait for each model call. openai_decisions and azure_openai_decisions
+              only.
 
           variable_mapping: Maps the prompt's variables to run fields.
 

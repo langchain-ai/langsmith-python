@@ -24,7 +24,8 @@ class EvaluatorCreateDecisionModelParams(TypedDict, total=False):
     """
     Call this endpoint directly instead of through the LangSmith gateway, with the
     workspace's TYPESAFE_API_KEY or OPENAI_API_KEY secret. Required for
-    typesafe_compatible.
+    typesafe_compatible. For azure_openai_decisions, the Azure OpenAI resource
+    endpoint (required), called with the AZURE_OPENAI_API_KEY secret.
     """
 
     dataset_id: Optional[str]
@@ -40,12 +41,16 @@ class EvaluatorCreateDecisionModelParams(TypedDict, total=False):
     """
 
     max_retries: Optional[int]
-    """How many times to retry a failed model call. openai_decisions only."""
+    """How many times to retry a failed model call.
+
+    openai_decisions and azure_openai_decisions only.
+    """
 
     model: Optional[str]
     """Defaults to jev-latest for typesafe and gpt-6-luna for openai_decisions.
 
-    Use semif-qwen3.5-4b for SemIf.
+    Use semif-qwen3.5-4b for SemIf. For azure_openai_decisions, the deployment name
+    (required).
     """
 
     model_headers: Optional[Dict[str, str]]
@@ -60,10 +65,11 @@ class EvaluatorCreateDecisionModelParams(TypedDict, total=False):
     apply unless set here.
     """
 
-    provider: Literal["typesafe", "typesafe_compatible", "openai_decisions"]
+    provider: Literal["typesafe", "typesafe_compatible", "openai_decisions", "azure_openai_decisions"]
     """
     typesafe for Jev and SemIf, typesafe_compatible for a TypeSafe-compatible
-    endpoint, or openai_decisions.
+    endpoint, openai_decisions, or azure_openai_decisions for the Decisions API on
+    an Azure OpenAI resource.
     """
 
     sampling_rate: float
@@ -75,7 +81,10 @@ class EvaluatorCreateDecisionModelParams(TypedDict, total=False):
     template_format: Literal["mustache", "f-string"]
 
     timeout_seconds: Optional[int]
-    """Seconds to wait for each model call. openai_decisions only."""
+    """Seconds to wait for each model call.
+
+    openai_decisions and azure_openai_decisions only.
+    """
 
     variable_mapping: Optional[Dict[str, str]]
     """Maps the prompt's variables to run fields."""
