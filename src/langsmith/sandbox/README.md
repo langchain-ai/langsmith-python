@@ -962,6 +962,8 @@ with client.sandbox(snapshot="my-python-env") as sb:
     print(result.stdout)
 ```
 
+Pass `architecture="arm64"` (or `"amd64"`) to `create_snapshot` or `create_sandbox` to pick the CPU architecture; omitted, a snapshot uses the deployment's default and a sandbox runs on its snapshot's.
+
 ### Capture a Running Sandbox
 
 Install packages or prepare files on a running sandbox, then capture the

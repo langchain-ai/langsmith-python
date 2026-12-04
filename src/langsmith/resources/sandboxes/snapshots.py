@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Dict
+from typing_extensions import Literal
 
 from ..._httpx import httpx
 from ..._types import Body, Omit, Query, Headers, NoneType, NotGiven, SequenceNotStr, omit, not_given
@@ -50,6 +51,7 @@ class SnapshotsResource(SyncAPIResource):
         docker_image: str,
         fs_capacity_bytes: int,
         name: str,
+        architecture: Literal["amd64", "arm64"] | Omit = omit,
         description: str | Omit = omit,
         labels: Dict[str, str] | Omit = omit,
         nested_virtualization: bool | Omit = omit,
@@ -70,6 +72,12 @@ class SnapshotsResource(SyncAPIResource):
         system/ namespace is read-only.
 
         Args:
+          architecture: Architecture is the CPU architecture to build the snapshot for: amd64 (x86-64)
+              or arm64. The image must have a build for it, and sandboxes created from the
+              snapshot run on it. Omitted, the snapshot is built for the deployment's default
+              architecture. A deployment with no hosts of the architecture rejects the
+              request.
+
           description: Description says what this snapshot's image can do, so a caller can hand it to
               an agent as a capability summary. At most 1024 characters.
 
@@ -102,6 +110,7 @@ class SnapshotsResource(SyncAPIResource):
                     "docker_image": docker_image,
                     "fs_capacity_bytes": fs_capacity_bytes,
                     "name": name,
+                    "architecture": architecture,
                     "description": description,
                     "labels": labels,
                     "nested_virtualization": nested_virtualization,
@@ -339,6 +348,7 @@ class AsyncSnapshotsResource(AsyncAPIResource):
         docker_image: str,
         fs_capacity_bytes: int,
         name: str,
+        architecture: Literal["amd64", "arm64"] | Omit = omit,
         description: str | Omit = omit,
         labels: Dict[str, str] | Omit = omit,
         nested_virtualization: bool | Omit = omit,
@@ -359,6 +369,12 @@ class AsyncSnapshotsResource(AsyncAPIResource):
         system/ namespace is read-only.
 
         Args:
+          architecture: Architecture is the CPU architecture to build the snapshot for: amd64 (x86-64)
+              or arm64. The image must have a build for it, and sandboxes created from the
+              snapshot run on it. Omitted, the snapshot is built for the deployment's default
+              architecture. A deployment with no hosts of the architecture rejects the
+              request.
+
           description: Description says what this snapshot's image can do, so a caller can hand it to
               an agent as a capability summary. At most 1024 characters.
 
@@ -391,6 +407,7 @@ class AsyncSnapshotsResource(AsyncAPIResource):
                     "docker_image": docker_image,
                     "fs_capacity_bytes": fs_capacity_bytes,
                     "name": name,
+                    "architecture": architecture,
                     "description": description,
                     "labels": labels,
                     "nested_virtualization": nested_virtualization,

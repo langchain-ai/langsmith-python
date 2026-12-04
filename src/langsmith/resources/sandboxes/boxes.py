@@ -66,6 +66,7 @@ class BoxesResource(SyncAPIResource):
         self,
         *,
         access_delegation: box_create_params.AccessDelegation | Omit = omit,
+        architecture: Literal["amd64", "arm64"] | Omit = omit,
         cpu_millicores: int | Omit = omit,
         delete_after_stop_seconds: int | Omit = omit,
         env_vars: Dict[str, str] | Omit = omit,
@@ -104,6 +105,13 @@ class BoxesResource(SyncAPIResource):
         Args:
           access_delegation: AccessDelegation lets code inside the sandbox call the LangSmith API as you,
               with at most the permissions granted here. Omit for no access.
+
+          architecture: Architecture is the CPU architecture to run the sandbox on: amd64 (x86-64) or
+              arm64. With no snapshot named, or a system/ snapshot, the sandbox boots that
+              architecture's build of it; any other snapshot must be built for it. Omitted,
+              the sandbox runs on the architecture of its snapshot, or the deployment's
+              default for a system snapshot. A deployment with no hosts of the architecture
+              rejects the request.
 
           cpu_millicores: CPUMillicores optionally requests CPU at millicore granularity (e.g. 500 = 0.5
               vCPU); takes precedence over VCPUs. Fractional (sub-vCPU) values are not
@@ -177,6 +185,7 @@ class BoxesResource(SyncAPIResource):
             body=maybe_transform(
                 {
                     "access_delegation": access_delegation,
+                    "architecture": architecture,
                     "cpu_millicores": cpu_millicores,
                     "delete_after_stop_seconds": delete_after_stop_seconds,
                     "env_vars": env_vars,
@@ -967,6 +976,7 @@ class AsyncBoxesResource(AsyncAPIResource):
         self,
         *,
         access_delegation: box_create_params.AccessDelegation | Omit = omit,
+        architecture: Literal["amd64", "arm64"] | Omit = omit,
         cpu_millicores: int | Omit = omit,
         delete_after_stop_seconds: int | Omit = omit,
         env_vars: Dict[str, str] | Omit = omit,
@@ -1005,6 +1015,13 @@ class AsyncBoxesResource(AsyncAPIResource):
         Args:
           access_delegation: AccessDelegation lets code inside the sandbox call the LangSmith API as you,
               with at most the permissions granted here. Omit for no access.
+
+          architecture: Architecture is the CPU architecture to run the sandbox on: amd64 (x86-64) or
+              arm64. With no snapshot named, or a system/ snapshot, the sandbox boots that
+              architecture's build of it; any other snapshot must be built for it. Omitted,
+              the sandbox runs on the architecture of its snapshot, or the deployment's
+              default for a system snapshot. A deployment with no hosts of the architecture
+              rejects the request.
 
           cpu_millicores: CPUMillicores optionally requests CPU at millicore granularity (e.g. 500 = 0.5
               vCPU); takes precedence over VCPUs. Fractional (sub-vCPU) values are not
@@ -1078,6 +1095,7 @@ class AsyncBoxesResource(AsyncAPIResource):
             body=await async_maybe_transform(
                 {
                     "access_delegation": access_delegation,
+                    "architecture": architecture,
                     "cpu_millicores": cpu_millicores,
                     "delete_after_stop_seconds": delete_after_stop_seconds,
                     "env_vars": env_vars,

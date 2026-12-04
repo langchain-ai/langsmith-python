@@ -41,6 +41,7 @@ from langsmith.sandbox._models import (
     DownloadURL,
     ResourceStatus,
     RunConfig,
+    SandboxArchitecture,
     ServiceAccess,
     ServiceLoginURL,
     ServiceURL,
@@ -407,6 +408,7 @@ class SandboxClient:
         idle_ttl_seconds: Optional[int] = None,
         delete_after_stop_seconds: Optional[int] = None,
         persistent: Optional[bool] = None,
+        architecture: Optional[SandboxArchitecture] = None,
         vcpus: Optional[int] = None,
         mem_bytes: Optional[int] = None,
         fs_capacity_bytes: Optional[int] = None,
@@ -452,6 +454,13 @@ class SandboxClient:
                 omitted (``None``), the server applies its configured default.
             persistent: Whether filesystem writes survive stops; false discards them on stop.
                 Omit to use the server default.
+            architecture: CPU architecture to run the sandbox on, ``"amd64"``
+                or ``"arm64"``. With no snapshot, or a ``system/`` snapshot,
+                the sandbox boots that architecture's build; any other
+                snapshot must be built for it. Omit to use the snapshot's
+                architecture, or the deployment's default for a system
+                snapshot. Rejected if the deployment has no hosts of that
+                architecture.
             vcpus: Number of vCPUs.
             mem_bytes: Memory in bytes.
             fs_capacity_bytes: Root filesystem capacity in bytes.
@@ -493,6 +502,7 @@ class SandboxClient:
             idle_ttl_seconds=idle_ttl_seconds,
             delete_after_stop_seconds=delete_after_stop_seconds,
             persistent=persistent,
+            architecture=architecture,
             vcpus=vcpus,
             mem_bytes=mem_bytes,
             fs_capacity_bytes=fs_capacity_bytes,
@@ -518,6 +528,7 @@ class SandboxClient:
         persistent: Optional[bool] = None,
         preserve_memory_on_stop: Optional[bool] = None,
         restore_memory: Optional[bool] = None,
+        architecture: Optional[SandboxArchitecture] = None,
         vcpus: Optional[int] = None,
         mem_bytes: Optional[int] = None,
         fs_capacity_bytes: Optional[int] = None,
@@ -569,6 +580,13 @@ class SandboxClient:
                 for this create only. True always resumes from it (rejected if
                 the snapshot has none), False always cold-boots. Omit to
                 resume when the snapshot has memory and cold-boot otherwise.
+            architecture: CPU architecture to run the sandbox on, ``"amd64"``
+                or ``"arm64"``. With no snapshot, or a ``system/`` snapshot,
+                the sandbox boots that architecture's build; any other
+                snapshot must be built for it. Omit to use the snapshot's
+                architecture, or the deployment's default for a system
+                snapshot. Rejected if the deployment has no hosts of that
+                architecture.
             vcpus: Number of vCPUs.
             mem_bytes: Memory in bytes.
             fs_capacity_bytes: Root filesystem capacity in bytes.
@@ -650,6 +668,8 @@ class SandboxClient:
             payload["preserve_memory_on_stop"] = preserve_memory_on_stop
         if restore_memory is not None:
             payload["restore_memory"] = restore_memory
+        if architecture is not None:
+            payload["architecture"] = architecture
         if vcpus is not None:
             payload["vcpus"] = vcpus
         if mem_bytes is not None:
@@ -1206,6 +1226,7 @@ class SandboxClient:
         tag: Optional[str] = None,
         registry_id: Optional[str] = None,
         run_config: Optional[Union[RunConfig, dict[str, Any]]] = None,
+        architecture: Optional[SandboxArchitecture] = None,
         timeout: int = 60,
         headers: RequestHeaders = None,
     ) -> Snapshot:
@@ -1228,6 +1249,10 @@ class SandboxClient:
                 key by key. Omitting it adopts the image's own configuration.
                 Pass ``{"user": "0"}`` to keep the pre-``run_config``
                 behaviour of running as root.
+            architecture: CPU architecture to build the snapshot for,
+                ``"amd64"`` or ``"arm64"``; sandboxes created from it run on
+                it. The Docker image must have a build for it. Omit for the
+                deployment's default.
             timeout: Timeout in seconds when waiting for ready.
 
         Returns:
@@ -1251,6 +1276,8 @@ class SandboxClient:
             payload["registry_id"] = registry_id
         if run_config is not None:
             payload["run_config"] = _run_config_payload(run_config)
+        if architecture is not None:
+            payload["architecture"] = architecture
 
         try:
             response = self._http.post(url, json=payload, headers=self._request_headers(headers))
@@ -1274,6 +1301,7 @@ class SandboxClient:
         on_build_log: Optional[Callable[[str], Any]] = None,
         vcpus: Optional[int] = None,
         mem_bytes: Optional[int] = None,
+        architecture: Optional[SandboxArchitecture] = None,
         timeout: int = 60,
         headers: RequestHeaders = None,
     ) -> Snapshot:
@@ -1284,6 +1312,9 @@ class SandboxClient:
         build runs BuildKit plus the native snapshotter's layer copies inside
         it, which contend for a single core by default, so giving the builder
         an extra vCPU can cut a cold build's wall time substantially.
+        ``architecture`` is the CPU architecture to build the snapshot for
+        (``"amd64"`` or ``"arm64"``); the builder sandbox runs on it. Omit
+        for the deployment's default.
         """
         context_path, dockerfile_rel = _resolve_dockerfile_context(dockerfile, context)
 
@@ -1306,6 +1337,7 @@ class SandboxClient:
             vcpus=vcpus,
             mem_bytes=mem_bytes,
             fs_capacity_bytes=fs_capacity_bytes,
+            architecture=architecture,
             headers=headers,
         ) as sandbox:
             sandbox.write(

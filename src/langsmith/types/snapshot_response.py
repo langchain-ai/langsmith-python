@@ -27,6 +27,13 @@ class RunConfig(BaseModel):
 class SnapshotResponse(BaseModel):
     id: Optional[str] = None
 
+    architecture: Optional[Literal["amd64", "arm64"]] = None
+    """
+    Architecture is the CPU architecture the snapshot is built for, which sandboxes
+    created from it run on. A snapshot captured from a sandbox takes that sandbox's.
+    Absent on snapshots that predate recording it.
+    """
+
     created_at: Optional[str] = None
 
     created_by: Optional[str] = None

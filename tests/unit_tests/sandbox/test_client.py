@@ -379,7 +379,7 @@ class TestSandboxOperations:
             status_code=204,
         )
 
-        with client.sandbox(snapshot_id="snap-1", persistent=False) as sandbox:
+        with client.sandbox(snapshot_id="snap-1", persistent=False, architecture="arm64") as sandbox:
             assert sandbox.name == "test-sandbox"
 
         # Verify delete was called
@@ -387,6 +387,7 @@ class TestSandboxOperations:
 
         requests = httpx_mock.get_requests()
         assert json.loads(requests[0].content)["persistent"] is False
+        assert json.loads(requests[0].content)["architecture"] == "arm64"
         assert any(r.method == "DELETE" for r in requests)
 
     def test_sandbox_timeout(self, client: SandboxClient, httpx_mock: HTTPXMock):
@@ -729,8 +730,8 @@ class TestSandboxOperations:
         assert "idle_ttl_seconds" not in payload
         assert "delete_after_stop_seconds" not in payload
 
-    def test_create_sandbox_memory_and_labels(self, client: SandboxClient, httpx_mock: HTTPXMock):
-        """Memory and label options are sent only when set and read back from the response."""
+    def test_create_sandbox_memory_labels_and_architecture(self, client: SandboxClient, httpx_mock: HTTPXMock):
+        """Memory, label and architecture options are sent only when set and read back from the response."""
         httpx_mock.add_response(
             method="POST",
             url="http://test-server:8080/boxes",
@@ -739,6 +740,7 @@ class TestSandboxOperations:
                 "dataplane_url": "https://sandbox-router.example.com/sb-123",
                 "preserve_memory_on_stop": True,
                 "labels": {"env": "prod", "team": "agents"},
+                "architecture": "arm64",
             },
             status_code=201,
         )
@@ -758,6 +760,7 @@ class TestSandboxOperations:
             preserve_memory_on_stop=True,
             restore_memory=False,
             labels={"team": "agents"},
+            architecture="arm64",
         )
         client.create_sandbox(snapshot_id="snap-1")
 
@@ -767,10 +770,12 @@ class TestSandboxOperations:
         assert set_payload["preserve_memory_on_stop"] is True
         assert set_payload["restore_memory"] is False
         assert set_payload["labels"] == {"team": "agents"}
-        for key in ("preserve_memory_on_stop", "restore_memory", "labels"):
+        assert set_payload["architecture"] == "arm64"
+        for key in ("preserve_memory_on_stop", "restore_memory", "labels", "architecture"):
             assert key not in unset_payload
         assert sandbox.preserve_memory_on_stop is True
         assert sandbox.labels == {"env": "prod", "team": "agents"}
+        assert sandbox.architecture == "arm64"
 
     def test_create_sandbox_tag_value_ids(self, client: SandboxClient, httpx_mock: HTTPXMock):
         """Tag value IDs are sent only when set, as a list."""
@@ -1141,7 +1146,8 @@ class TestService:
 class TestSnapshotOperations:
     """Tests for snapshot operations."""
 
-    def test_create_snapshot(self, client: SandboxClient, httpx_mock: HTTPXMock):
+    @pytest.mark.parametrize("architecture", [None, "arm64"])
+    def test_create_snapshot(self, client: SandboxClient, httpx_mock: HTTPXMock, architecture):
         """Test building a snapshot from a Docker image."""
         # First response: POST /snapshots returns building snapshot
         httpx_mock.add_response(
@@ -1166,22 +1172,29 @@ class TestSnapshotOperations:
                 "status": "ready",
                 "fs_capacity_bytes": 4294967296,
                 "docker_image": "python:3.12-slim",
+                "architecture": architecture or "amd64",
             },
         )
 
         import json
 
-        snapshot = client.create_snapshot("my-env", "python:3.12-slim", 4294967296, registry_id="reg-1")
+        snapshot = client.create_snapshot(
+            "my-env", "python:3.12-slim", 4294967296, registry_id="reg-1", architecture=architecture
+        )
 
         assert snapshot.id == "snap-1"
         assert snapshot.status == "ready"
+        assert snapshot.architecture == (architecture or "amd64")
         request = httpx_mock.get_requests()[0]
-        assert json.loads(request.content) == {
+        expected = {
             "name": "my-env",
             "docker_image": "python:3.12-slim",
             "fs_capacity_bytes": 4294967296,
             "registry_id": "reg-1",
         }
+        if architecture is not None:
+            expected["architecture"] = architecture
+        assert json.loads(request.content) == expected
 
     def test_capture_snapshot(self, client: SandboxClient, httpx_mock: HTTPXMock):
         """Test capturing a snapshot from a running sandbox."""
@@ -1442,7 +1455,7 @@ class TestSnapshotOperations:
         assert kwargs["fs_capacity_bytes"] is None
 
     def test_create_snapshot_from_dockerfile_forwards_builder_size(self, client: SandboxClient, tmp_path):
-        """vcpus/mem_bytes are forwarded to the builder sandbox."""
+        """vcpus/mem_bytes/architecture are forwarded to the builder sandbox."""
         (tmp_path / "Dockerfile").write_text("FROM scratch\n")
 
         class FakeSandbox:
@@ -1484,10 +1497,12 @@ class TestSnapshotOperations:
                 context=tmp_path,
                 vcpus=2,
                 mem_bytes=8589934592,
+                architecture="arm64",
             )
 
         assert sandbox_mock.call_args.kwargs["vcpus"] == 2
         assert sandbox_mock.call_args.kwargs["mem_bytes"] == 8589934592
+        assert sandbox_mock.call_args.kwargs["architecture"] == "arm64"
 
     def test_capture_snapshot_not_found(self, client: SandboxClient, httpx_mock: HTTPXMock):
         """Test capturing from a non-existent sandbox."""

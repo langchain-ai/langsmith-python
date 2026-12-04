@@ -317,6 +317,7 @@ class TestSnapshot:
             "registry_id": "reg-123",
             "created_at": "2025-06-01T00:00:00Z",
             "updated_at": "2025-06-01T00:05:00Z",
+            "architecture": "arm64",
         }
         snap = Snapshot.from_dict(data)
 
@@ -331,6 +332,7 @@ class TestSnapshot:
         assert snap.registry_id == "reg-123"
         assert snap.created_at == "2025-06-01T00:00:00Z"
         assert snap.updated_at == "2025-06-01T00:05:00Z"
+        assert snap.architecture == "arm64"
 
     def test_from_dict_minimal(self):
         """Test creating from minimal dict with defaults."""
@@ -352,6 +354,7 @@ class TestSnapshot:
         assert snap.status_message is None
         assert snap.fs_used_bytes is None
         assert snap.created_by is None
+        assert snap.architecture is None
 
     def test_from_dict_capture_snapshot(self):
         """Test creating from a capture (has source_sandbox_id, no docker_image)."""

@@ -392,6 +392,10 @@ class FileChunk:
         return self.start + len(self.content)
 
 
+SandboxArchitecture = Literal["amd64", "arm64"]
+"""CPU architecture a sandbox runs on: ``"amd64"`` (x86-64) or ``"arm64"``."""
+
+
 @dataclass
 class Snapshot:
     """Represents a sandbox snapshot.
@@ -419,6 +423,9 @@ class Snapshot:
             from this snapshot boot with, resolved from the Docker image at
             build time. None on snapshots built before the server recorded it,
             which boot as root with no image environment.
+        architecture: CPU architecture the snapshot is built for, which
+            sandboxes created from it run on. None when the server does not
+            report it.
     """
 
     id: str
@@ -437,6 +444,7 @@ class Snapshot:
     # Appended last so existing positional constructions keep their meaning.
     tags: list[str] = field(default_factory=list)
     run_config: Optional[RunConfig] = None
+    architecture: Optional[SandboxArchitecture] = None
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Snapshot:
@@ -457,6 +465,7 @@ class Snapshot:
             updated_at=data.get("updated_at"),
             tags=list(data.get("tags") or []),
             run_config=_run_config_from_dict(data.get("run_config")),
+            architecture=data.get("architecture"),
         )
 
 

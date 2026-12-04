@@ -76,6 +76,7 @@ from langsmith.sandbox._models import (
     OutputChunk,
     ResourceStatus,
     RunConfig,
+    SandboxArchitecture,
     ServiceAccess,
     ServiceLoginURL,
     ServiceURL,
@@ -152,6 +153,7 @@ __all__ = [
     "ResourceStatus",
     "ExecutionResult",
     "RunConfig",
+    "SandboxArchitecture",
     "Snapshot",
     "SnapshotTag",
     # Filesystem models

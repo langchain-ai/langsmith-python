@@ -50,6 +50,7 @@ from langsmith.sandbox._models import (
     GlobResult,
     GrepResult,
     RunConfig,
+    SandboxArchitecture,
     Snapshot,
     _run_config_from_dict,
     _StreamEndedBeforeStarted,
@@ -125,6 +126,8 @@ class AsyncSandbox:
             None when the server response does not include it.
         labels: Key/value metadata stored with the sandbox, including labels
             inherited from its snapshot.
+        architecture: CPU architecture the sandbox runs on, ``"amd64"`` or
+            ``"arm64"``. None when the server response does not include it.
 
     Example:
         async with await client.sandbox(
@@ -153,6 +156,7 @@ class AsyncSandbox:
     access_delegation: Optional[AccessDelegation] = None
     preserve_memory_on_stop: Optional[bool] = None
     labels: Optional[dict[str, str]] = None
+    architecture: Optional[SandboxArchitecture] = None
 
     # Internal fields (not from API)
     _client: AsyncSandboxClient = field(repr=False, default=None)  # type: ignore
@@ -194,6 +198,7 @@ class AsyncSandbox:
             access_delegation=_access_delegation_from_dict(data.get("access_delegation")),
             preserve_memory_on_stop=data.get("preserve_memory_on_stop"),
             labels=data.get("labels"),
+            architecture=data.get("architecture"),
             _client=client,
             _auto_delete=auto_delete,
         )
@@ -234,6 +239,7 @@ class AsyncSandbox:
             access_delegation=self.access_delegation,
             preserve_memory_on_stop=self.preserve_memory_on_stop,
             labels=self.labels,
+            architecture=self.architecture,
             _client=client if client is not None else self._client.to_sync(),
             _auto_delete=False,
         )

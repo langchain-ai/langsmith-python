@@ -51,6 +51,13 @@ class SandboxResponse(BaseModel):
     it has none. It is reported exactly as it was requested at create.
     """
 
+    architecture: Optional[Literal["amd64", "arm64"]] = None
+    """
+    Architecture is the CPU architecture the sandbox runs on, that of the snapshot
+    it was created from. Absent when that snapshot predates recording its
+    architecture or no longer exists.
+    """
+
     cpu_millicores: Optional[int] = None
 
     created_at: Optional[str] = None

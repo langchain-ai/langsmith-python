@@ -31,6 +31,7 @@ SANDBOX_DATA = {
     "access_delegation": {"mode": "EXPLICIT", "permissions": ["datasets:read"]},
     "preserve_memory_on_stop": True,
     "labels": {"team": "agents"},
+    "architecture": "arm64",
 }
 
 DATA_FIELDS = list(SANDBOX_DATA)

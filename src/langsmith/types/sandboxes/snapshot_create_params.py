@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from typing import Dict
-from typing_extensions import Required, TypedDict
+from typing_extensions import Literal, Required, TypedDict
 
 __all__ = ["SnapshotCreateParams", "RunConfig"]
 
@@ -14,6 +14,15 @@ class SnapshotCreateParams(TypedDict, total=False):
     fs_capacity_bytes: Required[int]
 
     name: Required[str]
+
+    architecture: Literal["amd64", "arm64"]
+    """
+    Architecture is the CPU architecture to build the snapshot for: amd64 (x86-64)
+    or arm64. The image must have a build for it, and sandboxes created from the
+    snapshot run on it. Omitted, the snapshot is built for the deployment's default
+    architecture. A deployment with no hosts of the architecture rejects the
+    request.
+    """
 
     description: str
     """
