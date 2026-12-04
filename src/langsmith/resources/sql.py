@@ -52,12 +52,13 @@ class SqlResource(SyncAPIResource):
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
     ) -> SqlQueryResponse:
-        """
-        **Beta:** This endpoint is in active development and may change without notice.
+        """GET with body payload — no resources created.
 
-        GET with body payload — no resources created. Returns the rows matching the
+        Returns the rows matching the
         read-only SQL query passed as the request payload, limited to the given tracing
         projects. Results are limited to a configured number of rows, 1000 by default.
+
+        **Beta:** This endpoint is in active development and may change without notice.
 
         Args:
           project_ids: ProjectIDs are the tracing projects the query can read.
@@ -121,12 +122,13 @@ class AsyncSqlResource(AsyncAPIResource):
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
     ) -> SqlQueryResponse:
-        """
-        **Beta:** This endpoint is in active development and may change without notice.
+        """GET with body payload — no resources created.
 
-        GET with body payload — no resources created. Returns the rows matching the
+        Returns the rows matching the
         read-only SQL query passed as the request payload, limited to the given tracing
         projects. Results are limited to a configured number of rows, 1000 by default.
+
+        **Beta:** This endpoint is in active development and may change without notice.
 
         Args:
           project_ids: ProjectIDs are the tracing projects the query can read.
