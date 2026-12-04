@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.16.8](https://github.com/langchain-ai/langsmith-python/compare/v0.16.7...v0.16.8) (2026-12-04)
+
+
+### Features
+
+* **sql:** stream SQL query results on request ([1f335c8](https://github.com/langchain-ai/langsmith-python/commit/1f335c803ee909a67e84f1b9dca015545bca2624))
+
+
+### Bug Fixes
+
+* **sandbox:** verify proxy callbacks against LangSmith's sandbox callback keys, and refuse user tokens signed with them ([25ef57b](https://github.com/langchain-ai/langsmith-python/commit/25ef57b471e99cfd59ce1dc29894a0be3a35e8e7))
+* **sdk-py:** make Google ADK traces render correctly in Trajectory ([548b354](https://github.com/langchain-ai/langsmith-python/commit/548b354367e4a84dd0b86656eb75832afd7200d8))
+
+
+### Chores
+
+* **deps-dev:** bump types-psutil from 7.2.2.20260906 to 7.2.2.20261111 in /sdks/python ([2955b29](https://github.com/langchain-ai/langsmith-python/commit/2955b298dc6f91abafa70ae7e35dc5a4cd69099f))
+
 ## [0.16.7](https://github.com/langchain-ai/langsmith-python/compare/v0.16.6...v0.16.7) (2026-12-03)
 
 
