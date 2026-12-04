@@ -24,11 +24,13 @@ from langsmith.sandbox import (
 
 API_URL = "https://api.example.com/api/v1"
 JWKS_URL = "https://api.example.com/.well-known/jwks.json"
+SANDBOX_JWKS_URL = "https://api.example.com/api/v2/sandboxes/jwks.json"
 APP_URL = "https://app.example.com"
 SERVICE_HOST = "0190aaaa-0000-7000-8000-000000000001--8080.svc.example.com"
 CALLBACK_URL = "https://integrator.example.com/sandbox-callback"
 KID = "test-kid"
 RSA_KID = "rsa-kid"
+CALLBACK_KID = "sandbox-callback-test"
 
 
 @pytest.fixture(autouse=True)
@@ -36,6 +38,13 @@ def _fresh_env_cache():
     ls_utils.get_env_var.cache_clear()
     yield
     ls_utils.get_env_var.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def _sandbox_jwks_not_served(request, httpx_mock: HTTPXMock):
+    """Unless a test serves them, LangSmith predates the sandbox callback keys list."""
+    if "sandbox_jwks" not in request.fixturenames:
+        httpx_mock.add_response(url=SANDBOX_JWKS_URL, status_code=404, is_reusable=True, is_optional=True)
 
 
 def _jwk(key: Ed25519PrivateKey, kid: str) -> dict:
@@ -90,6 +99,17 @@ def mixed_jwks(httpx_mock: HTTPXMock, key, rsa_key, ec_key):
 @pytest.fixture
 def jwks(httpx_mock: HTTPXMock, key):
     httpx_mock.add_response(url=JWKS_URL, json={"keys": [_jwk(key, KID)]}, is_reusable=True)
+
+
+@pytest.fixture
+def callback_key():
+    return Ed25519PrivateKey.generate()
+
+
+@pytest.fixture
+def sandbox_jwks(httpx_mock: HTTPXMock, callback_key):
+    """LangSmith serves the sandbox callback keys on their own."""
+    httpx_mock.add_response(url=SANDBOX_JWKS_URL, json={"keys": [_jwk(callback_key, CALLBACK_KID)]}, is_reusable=True)
 
 
 def _sign(
@@ -227,16 +247,18 @@ class TestUserToken:
             verifier.verify_user_token(token, audience=SERVICE_HOST, issuer=APP_URL)
 
     def test_caches_jwks(self, httpx_mock: HTTPXMock, jwks, key, verifier):
-        for _ in range(3):
+        verifier.verify_user_token(_sign(key, _user_claims()), audience=SERVICE_HOST)
+        fetched = len(httpx_mock.get_requests())
+        for _ in range(2):
             verifier.verify_user_token(_sign(key, _user_claims()), audience=SERVICE_HOST)
-        assert len(httpx_mock.get_requests()) == 1
+        assert len(httpx_mock.get_requests()) == fetched
 
-    def test_refetches_on_rotated_key(self, httpx_mock: HTTPXMock, key, verifier):
+    def test_refetches_on_rotated_key(self, httpx_mock: HTTPXMock, sandbox_jwks, key, verifier):
         rotated = Ed25519PrivateKey.generate()
         httpx_mock.add_response(url=JWKS_URL, json={"keys": [_jwk(key, KID)]})
         httpx_mock.add_response(url=JWKS_URL, json={"keys": [_jwk(key, KID), _jwk(rotated, "new")]})
         verifier.verify_user_token(_sign(key, _user_claims()), audience=SERVICE_HOST)
-        verifier._fetched_at -= 60
+        verifier._platform._fetched_at -= 60
         user = verifier.verify_user_token(_sign(rotated, _user_claims(), kid="new"), audience=SERVICE_HOST)
         assert user.subject == "user-123"
 
@@ -246,7 +268,7 @@ class TestUserToken:
 
 
 class TestJWKSFetch:
-    def test_concurrent_misses_share_one_fetch(self, httpx_mock: HTTPXMock, key, verifier):
+    def test_concurrent_misses_share_one_fetch(self, httpx_mock: HTTPXMock, sandbox_jwks, key, verifier):
         def slow_jwks(request):
             time.sleep(0.2)
             return httpx.Response(200, json={"keys": [_jwk(key, KID)]})
@@ -261,9 +283,10 @@ class TestJWKSFetch:
                 )
             )
         assert {u.subject for u in users} == {"user-123"}
-        assert len(httpx_mock.get_requests()) == 1
+        assert len(httpx_mock.get_requests(url=JWKS_URL)) == 1
+        assert len(httpx_mock.get_requests(url=SANDBOX_JWKS_URL)) == 1
 
-    async def test_concurrent_async_misses_share_one_fetch(self, httpx_mock: HTTPXMock, key, verifier):
+    async def test_concurrent_async_misses_share_one_fetch(self, httpx_mock: HTTPXMock, sandbox_jwks, key, verifier):
         async def slow_jwks(request):
             await asyncio.sleep(0.2)
             return httpx.Response(200, json={"keys": [_jwk(key, KID)]})
@@ -275,7 +298,8 @@ class TestJWKSFetch:
             return_exceptions=True,
         )
         assert all(isinstance(r, SandboxTokenVerificationError) for r in results)
-        assert len(httpx_mock.get_requests()) == 1
+        assert len(httpx_mock.get_requests(url=JWKS_URL)) == 1
+        assert len(httpx_mock.get_requests(url=SANDBOX_JWKS_URL)) == 1
 
     @pytest.mark.parametrize("body", [None, {"keys": {}}, {"keys": [None, 1]}, [], "keys"])
     def test_malformed_jwks(self, httpx_mock: HTTPXMock, key, verifier, body):
@@ -421,6 +445,107 @@ def test_allow_insecure_jwks_opt_out():
 
 def test_default_jwks_url_uses_endpoint_origin(httpx_mock: HTTPXMock, key, monkeypatch):
     monkeypatch.setenv("LANGSMITH_ENDPOINT", "https://api.example.com/api/v1")
-    httpx_mock.add_response(url=JWKS_URL, json={"keys": [_jwk(key, KID)]})
+    httpx_mock.add_response(url=JWKS_URL, json={"keys": [_jwk(key, KID)]}, is_reusable=True)
     user = SandboxTokenVerifier().verify_user_token(_sign(key, _user_claims()), audience=SERVICE_HOST)
     assert user.subject == "user-123"
+
+
+class TestSandboxCallbackKeys:
+    """LangSmith serves the sandbox callback keys apart from its login keys."""
+
+    @pytest.fixture
+    def platform_jwks(self, httpx_mock: HTTPXMock, key, callback_key):
+        # While the date switch is off, LangSmith's JWKS lists the callback key too.
+        httpx_mock.add_response(
+            url=JWKS_URL,
+            json={"keys": [_jwk(key, KID), _jwk(callback_key, CALLBACK_KID)]},
+            is_reusable=True,
+            is_optional=True,
+        )
+
+    def test_callback_verifies_with_callback_key(self, sandbox_jwks, platform_jwks, callback_key, verifier):
+        body = _callback_body()
+        signature = _sign(callback_key, _callback_claims(body), kid=CALLBACK_KID)
+        cb = verifier.verify_callback(body=body, signature=signature, aud=CALLBACK_URL, issuer=APP_URL)
+        assert cb.host == "api.github.com"
+
+    async def test_async_callback_verifies_with_callback_key(self, sandbox_jwks, platform_jwks, callback_key, verifier):
+        body = _callback_body()
+        signature = _sign(callback_key, _callback_claims(body), kid=CALLBACK_KID)
+        cb = await verifier.averify_callback(body=body, signature=signature, aud=CALLBACK_URL)
+        assert cb.port == 443
+
+    def test_callback_refuses_login_key(self, sandbox_jwks, platform_jwks, key, verifier):
+        body = _callback_body()
+        with pytest.raises(SandboxTokenVerificationError, match="unknown signing key"):
+            verifier.verify_callback(body=body, signature=_sign(key, _callback_claims(body)), aud=CALLBACK_URL)
+
+    def test_user_token_refuses_callback_key(self, sandbox_jwks, platform_jwks, callback_key, verifier):
+        token = _sign(callback_key, _user_claims(), kid=CALLBACK_KID)
+        with pytest.raises(SandboxTokenVerificationError, match="sandbox callback key"):
+            verifier.verify_user_token(token, audience=SERVICE_HOST)
+
+    async def test_async_user_token_refuses_callback_key(self, sandbox_jwks, platform_jwks, callback_key, verifier):
+        token = _sign(callback_key, _user_claims(), kid=CALLBACK_KID)
+        with pytest.raises(SandboxTokenVerificationError, match="sandbox callback key"):
+            await verifier.averify_user_token(token, audience=SERVICE_HOST)
+
+    def test_user_token_verifies_with_login_key(self, sandbox_jwks, platform_jwks, key, verifier):
+        user = verifier.verify_user_token(_sign(key, _user_claims()), audience=SERVICE_HOST)
+        assert user.subject == "user-123"
+
+    @pytest.mark.parametrize("status", [401, 403, 404])
+    def test_falls_back_when_callback_keys_are_not_served(self, httpx_mock: HTTPXMock, key, callback_key, status):
+        # Older LangSmith versions answer 401: the path falls into their authenticated sandbox routes.
+        base = "https://older.example.com"
+        httpx_mock.add_response(url=f"{base}/api/v2/sandboxes/jwks.json", status_code=status, is_reusable=True)
+        httpx_mock.add_response(
+            url=f"{base}/.well-known/jwks.json",
+            json={"keys": [_jwk(key, KID), _jwk(callback_key, CALLBACK_KID)]},
+            is_reusable=True,
+        )
+        verifier = SandboxTokenVerifier(api_url=base)
+        body = _callback_body()
+        signature = _sign(callback_key, _callback_claims(body), kid=CALLBACK_KID)
+        assert verifier.verify_callback(body=body, signature=signature, aud=CALLBACK_URL).host == "api.github.com"
+        # LangSmith's JWKS does not tell callback keys apart, so no user token is refused for its key.
+        token = _sign(callback_key, _user_claims(), kid=CALLBACK_KID)
+        assert verifier.verify_user_token(token, audience=SERVICE_HOST).subject == "user-123"
+
+    def test_user_token_fails_closed_when_callback_keys_unavailable(self, httpx_mock: HTTPXMock, key):
+        httpx_mock.add_response(url="https://other.example.com/api/v2/sandboxes/jwks.json", status_code=503)
+        verifier = SandboxTokenVerifier(api_url="https://other.example.com")
+        with pytest.raises(SandboxTokenVerificationError, match="failed to fetch JWKS"):
+            verifier.verify_user_token(_sign(key, _user_claims()), audience=SERVICE_HOST)
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "callback_url"),
+    [
+        ({"api_url": "https://ls.example.com/api/v1"}, "https://ls.example.com/api/v2/sandboxes/jwks.json"),
+        ({"api_url": "https://ls.example.com"}, "https://ls.example.com/api/v2/sandboxes/jwks.json"),
+        (
+            {"jwks_url": "https://ls.example.com/.well-known/jwks.json"},
+            "https://ls.example.com/api/v2/sandboxes/jwks.json",
+        ),
+        (
+            {
+                "jwks_url": "https://ls.example.com/.well-known/jwks.json",
+                "callback_jwks_url": "https://cb.example.com/keys",
+            },
+            "https://cb.example.com/keys",
+        ),
+        ({"jwks_url": "https://ls.example.com/internal/keys"}, None),
+    ],
+)
+def test_callback_jwks_url(kwargs, callback_url):
+    verifier = SandboxTokenVerifier(**kwargs)
+    if callback_url is None:
+        assert verifier._callbacks is verifier._platform
+    else:
+        assert verifier._callbacks._url == callback_url
+
+
+def test_rejects_insecure_callback_jwks_url():
+    with pytest.raises(ValueError, match="https"):
+        SandboxTokenVerifier(api_url=API_URL, callback_jwks_url="http://langsmith.internal/keys")

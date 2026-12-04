@@ -878,11 +878,14 @@ async with await client.sandbox(snapshot_id=snapshot_id) as sb:
 ## Verifying Requests from LangSmith
 
 Install the extra: `pip install "langsmith[sandbox-auth]"`. `SandboxTokenVerifier`
-checks signatures against LangSmith's JWKS (derived from `LANGSMITH_ENDPOINT`,
-cached); user tokens may use any JOSE asymmetric algorithm (RS*, PS*, ES*,
-EdDSA), chosen by the JWKS key. The JWKS must be served over HTTPS (localhost
-is exempt); for a plain-HTTP self-hosted deployment on a trusted network, pass
-`allow_insecure_jwks=True`.
+checks user tokens against LangSmith's JWKS and proxy callbacks against the
+sandbox callback keys at `/api/v2/sandboxes/jwks.json`, both derived
+from `LANGSMITH_ENDPOINT` and cached. A user token signed with a callback key is
+refused. On a LangSmith version that does not serve the callback keys on their
+own (HTTP 401, 403 or 404), callbacks are checked against LangSmith's JWKS. User tokens may
+use any JOSE asymmetric algorithm (RS*, PS*, ES*, EdDSA), chosen by the JWKS
+key. The JWKS must be served over HTTPS (localhost is exempt); for a plain-HTTP
+self-hosted deployment on a trusted network, pass `allow_insecure_jwks=True`.
 
 ### Service URL Users
 

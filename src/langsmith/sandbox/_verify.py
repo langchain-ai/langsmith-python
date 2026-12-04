@@ -48,6 +48,12 @@ _USER_TOKEN_ALGORITHMS = [
 ]
 _CALLBACK_ALGORITHMS = ["EdDSA"]
 _JWKS_PATH = "/.well-known/jwks.json"
+# Serves only the sandbox callback keys, below the sandbox API base.
+_CALLBACK_JWKS_PATH = "/api/v2/sandboxes/jwks.json"
+# Statuses meaning a LangSmith does not serve a JWKS. Versions without the
+# sandbox callback JWKS answer 401: the path falls into their authenticated
+# sandbox routes.
+_NOT_SERVED_STATUSES = frozenset({401, 403, 404})
 _JWKS_TTL_SECONDS = 300.0
 # Bounds refetches when a token names a kid the cached set lacks.
 _JWKS_MIN_REFRESH_SECONDS = 30.0
@@ -114,10 +120,26 @@ def _import_jwt() -> Any:
     return jwt
 
 
-def _default_jwks_url() -> str:
-    base = ls_utils.get_env_var("ENDPOINT", default="https://api.smith.langchain.com")
-    parts = urlsplit(base)
+def _default_api_url() -> str:
+    return ls_utils.get_env_var("ENDPOINT", default="https://api.smith.langchain.com")
+
+
+def _origin_jwks_url(api_url: str) -> str:
+    parts = urlsplit(api_url)
     return f"{parts.scheme}://{parts.netloc}{_JWKS_PATH}"
+
+
+def _callback_jwks_url_for_api(api_url: str) -> str:
+    from langsmith.client import _get_openapi_base_url
+
+    return f"{_get_openapi_base_url(api_url)}{_CALLBACK_JWKS_PATH}"
+
+
+def _callback_jwks_url_for_jwks(jwks_url: str) -> Optional[str]:
+    parts = urlsplit(jwks_url)
+    if parts.path != _JWKS_PATH or parts.query or parts.fragment:
+        return None
+    return f"{parts.scheme}://{parts.netloc}{_CALLBACK_JWKS_PATH}"
 
 
 def _is_loopback(host: str) -> bool:
@@ -176,15 +198,27 @@ class SandboxTokenVerifier:
         *,
         api_url: Optional[str] = None,
         jwks_url: Optional[str] = None,
+        callback_jwks_url: Optional[str] = None,
         timeout: float = 10.0,
         allow_insecure_jwks: bool = False,
     ) -> None:
         """Initialize the verifier.
 
+        User tokens verify against LangSmith's JWKS. Callback signatures verify
+        against the sandbox callback keys, served at
+        ``/api/v2/sandboxes/jwks.json``; a user token signed with one
+        of those keys is refused. Against a LangSmith version that does not serve
+        that list yet (HTTP 401, 403 or 404), callbacks verify against
+        LangSmith's JWKS.
+
         Args:
-            api_url: LangSmith API URL whose origin serves the JWKS. Defaults to
-                LANGSMITH_ENDPOINT.
-            jwks_url: Full JWKS URL; overrides ``api_url``.
+            api_url: LangSmith API URL. Its origin serves the JWKS and its API
+                base the callback keys. Defaults to LANGSMITH_ENDPOINT.
+            jwks_url: Full JWKS URL; overrides ``api_url`` for user tokens. Without
+                ``api_url`` or ``callback_jwks_url``, the callback keys are read
+                from the same origin when this URL ends in
+                ``/.well-known/jwks.json``, and from this URL otherwise.
+            callback_jwks_url: Full URL of the sandbox callback keys.
             timeout: HTTP timeout in seconds for fetching the JWKS.
             allow_insecure_jwks: Allow fetching the JWKS over plain HTTP from a
                 non-loopback host. Anyone who can tamper with that traffic can
@@ -192,20 +226,25 @@ class SandboxTokenVerifier:
         """
         self._jwt = _import_jwt()
         if jwks_url:
-            self._jwks_url = jwks_url
-        elif api_url:
-            parts = urlsplit(api_url)
-            self._jwks_url = f"{parts.scheme}://{parts.netloc}{_JWKS_PATH}"
+            platform_url = jwks_url
         else:
-            self._jwks_url = _default_jwks_url()
-        _check_jwks_url(self._jwks_url, allow_insecure_jwks)
-        self._timeout = timeout
+            platform_url = _origin_jwks_url(api_url or _default_api_url())
+        if callback_jwks_url:
+            callback_url: Optional[str] = callback_jwks_url
+        elif api_url or not jwks_url:
+            callback_url = _callback_jwks_url_for_api(api_url or _default_api_url())
+        else:
+            callback_url = _callback_jwks_url_for_jwks(jwks_url)
+        _check_jwks_url(platform_url, allow_insecure_jwks)
+        self._jwks_url = platform_url
         self._lock = threading.Lock()
-        self._fetch_lock = threading.Lock()
-        self._afetch_lock: Optional[asyncio.Lock] = None
-        self._afetch_loop: Optional[asyncio.AbstractEventLoop] = None
-        self._keys: Optional[PyJWKSet] = None
-        self._fetched_at = 0.0
+        self._platform = _JWKSCache(self._jwt, platform_url, timeout, self._lock)
+        if callback_url is None:
+            # No separate list: callbacks verify against the same JWKS.
+            self._callbacks = self._platform
+        else:
+            _check_jwks_url(callback_url, allow_insecure_jwks)
+            self._callbacks = _JWKSCache(self._jwt, callback_url, timeout, self._lock, fallback_url=platform_url)
 
     def verify_user_token(self, token: str, *, audience: str, issuer: Optional[str] = None) -> SandboxUser:
         """Verify the ``X-Langsmith-User-Token`` header of a service URL request.
@@ -223,13 +262,18 @@ class SandboxTokenVerifier:
             issuer: If set, the LangSmith app URL the token must be issued by.
         """
         kid = self._kid(token, _USER_TOKEN_ALGORITHMS)
-        return self._decode_user_token(token, self._key_sync(kid), audience, issuer)
+        if self._callbacks is not self._platform:
+            _refuse_callback_key(*self._callbacks.key_sync(kid))
+        key, _ = self._platform.key_sync(kid)
+        return self._decode_user_token(token, _require_key(key, kid), audience, issuer)
 
     async def averify_user_token(self, token: str, *, audience: str, issuer: Optional[str] = None) -> SandboxUser:
         """Async version of :meth:`verify_user_token`."""
         kid = self._kid(token, _USER_TOKEN_ALGORITHMS)
-        key = await self._key_async(kid)
-        return self._decode_user_token(token, key, audience, issuer)
+        if self._callbacks is not self._platform:
+            _refuse_callback_key(*await self._callbacks.key_async(kid))
+        key, _ = await self._platform.key_async(kid)
+        return self._decode_user_token(token, _require_key(key, kid), audience, issuer)
 
     def verify_callback(
         self,
@@ -252,7 +296,8 @@ class SandboxTokenVerifier:
                 issued by.
         """
         kid = self._kid(signature, _CALLBACK_ALGORITHMS)
-        return self._decode_callback(signature, self._key_sync(kid), body, aud, issuer)
+        key, _ = self._callbacks.key_sync(kid)
+        return self._decode_callback(signature, _require_key(key, kid), body, aud, issuer)
 
     async def averify_callback(
         self,
@@ -264,8 +309,8 @@ class SandboxTokenVerifier:
     ) -> SandboxCallback:
         """Async version of :meth:`verify_callback`."""
         kid = self._kid(signature, _CALLBACK_ALGORITHMS)
-        key = await self._key_async(kid)
-        return self._decode_callback(signature, key, body, aud, issuer)
+        key, _ = await self._callbacks.key_async(kid)
+        return self._decode_callback(signature, _require_key(key, kid), body, aud, issuer)
 
     def _kid(self, token: str, algorithms: list[str]) -> str:
         if not token:
@@ -353,17 +398,50 @@ class SandboxTokenVerifier:
             raise SandboxTokenVerificationError("body does not match signature")
         return _parse_callback(raw)
 
-    def _cached_key(self, kid: str, now: float) -> tuple[Any, bool]:
+
+class _JWKSCache:
+    """Caches one JWKS by kid.
+
+    With a fallback URL, an HTTP 401, 403 or 404 from the URL reads the
+    fallback instead: a LangSmith version that does not serve the URL yet.
+    Those versions answer 401, because the path falls into their authenticated
+    sandbox routes.
+    """
+
+    def __init__(
+        self,
+        jwt: Any,
+        url: str,
+        timeout: float,
+        lock: threading.Lock,
+        *,
+        fallback_url: Optional[str] = None,
+    ) -> None:
+        self._jwt = jwt
+        self._url = url
+        self._fallback_url = fallback_url
+        self._timeout = timeout
+        self._lock = lock
+        self._fetch_lock = threading.Lock()
+        self._afetch_lock: Optional[asyncio.Lock] = None
+        self._afetch_loop: Optional[asyncio.AbstractEventLoop] = None
+        self._keys: Optional[PyJWKSet] = None
+        self._from_fallback = False
+        self._fetched_at = 0.0
+
+    def _cached_key(self, kid: str, now: float) -> tuple[Any, bool, bool]:
+        """Return the cached key, whether it came from the fallback, and whether to refetch."""
         with self._lock:
             keys = self._keys
+            from_fallback = self._from_fallback
             fresh = now - self._fetched_at < _JWKS_TTL_SECONDS
             may_refresh = now - self._fetched_at >= _JWKS_MIN_REFRESH_SECONDS
         key = _find_key(keys, kid) if keys is not None else None
         if key is not None and fresh:
-            return key, False
-        return key, keys is None or not fresh or may_refresh
+            return key, from_fallback, False
+        return key, from_fallback, keys is None or not fresh or may_refresh
 
-    def _store(self, data: Any, now: float) -> Any:
+    def _store(self, data: Any, from_fallback: bool, now: float) -> Any:
         if not isinstance(data, dict) or not isinstance(data.get("keys"), list):
             raise SandboxTokenVerificationError("invalid JWKS: expected an object with a keys array")
         usable = [k for k in data["keys"] if isinstance(k, dict)]
@@ -373,25 +451,42 @@ class SandboxTokenVerifier:
             raise SandboxTokenVerificationError(f"invalid JWKS: {e}") from e
         with self._lock:
             self._keys = keys
+            self._from_fallback = from_fallback
             self._fetched_at = now
         return keys
 
-    def _key_sync(self, kid: str) -> Any:
-        key, refresh = self._cached_key(kid, time.monotonic())
+    def _urls(self) -> list[tuple[str, bool]]:
+        urls = [(self._url, False)]
+        if self._fallback_url:
+            urls.append((self._fallback_url, True))
+        return urls
+
+    def _response(self, url: str, resp: Any, is_last: bool) -> Optional[Any]:
+        """Return the JWKS in resp, or None to try the fallback if it is not served."""
+        if resp.status_code in _NOT_SERVED_STATUSES and not is_last:
+            return None
+        resp.raise_for_status()
+        return resp.json()
+
+    def key_sync(self, kid: str) -> tuple[Any, bool]:
+        """Return the key for kid (None if absent) and whether it came from the fallback."""
+        key, from_fallback, refresh = self._cached_key(kid, time.monotonic())
         if refresh:
             # Serialized and re-checked so concurrent misses share one fetch.
             with self._fetch_lock:
                 now = time.monotonic()
-                key, refresh = self._cached_key(kid, now)
+                key, from_fallback, refresh = self._cached_key(kid, now)
                 if refresh:
-                    try:
-                        resp = httpx.get(self._jwks_url, timeout=self._timeout)
-                        resp.raise_for_status()
-                        data = resp.json()
-                    except (httpx.HTTPError, ValueError) as e:
-                        raise SandboxTokenVerificationError(f"failed to fetch JWKS from {self._jwks_url}: {e}") from e
-                    key = _find_key(self._store(data, now), kid)
-        return _require_key(key, kid)
+                    urls = self._urls()
+                    for i, (url, from_fallback) in enumerate(urls):
+                        try:
+                            data = self._response(url, httpx.get(url, timeout=self._timeout), i == len(urls) - 1)
+                        except (httpx.HTTPError, ValueError) as e:
+                            raise SandboxTokenVerificationError(f"failed to fetch JWKS from {url}: {e}") from e
+                        if data is not None:
+                            break
+                    key = _find_key(self._store(data, from_fallback, now), kid)
+        return key, from_fallback
 
     def _async_fetch_lock(self) -> asyncio.Lock:
         loop = asyncio.get_running_loop()
@@ -401,22 +496,34 @@ class SandboxTokenVerifier:
                 self._afetch_loop = loop
             return self._afetch_lock
 
-    async def _key_async(self, kid: str) -> Any:
-        key, refresh = self._cached_key(kid, time.monotonic())
+    async def key_async(self, kid: str) -> tuple[Any, bool]:
+        """Async version of :meth:`key_sync`."""
+        key, from_fallback, refresh = self._cached_key(kid, time.monotonic())
         if refresh:
             async with self._async_fetch_lock():
                 now = time.monotonic()
-                key, refresh = self._cached_key(kid, now)
+                key, from_fallback, refresh = self._cached_key(kid, now)
                 if refresh:
-                    try:
-                        async with httpx.AsyncClient(timeout=self._timeout) as client:
-                            resp = await client.get(self._jwks_url)
-                        resp.raise_for_status()
-                        data = resp.json()
-                    except (httpx.HTTPError, ValueError) as e:
-                        raise SandboxTokenVerificationError(f"failed to fetch JWKS from {self._jwks_url}: {e}") from e
-                    key = _find_key(self._store(data, now), kid)
-        return _require_key(key, kid)
+                    urls = self._urls()
+                    async with httpx.AsyncClient(timeout=self._timeout) as client:
+                        for i, (url, from_fallback) in enumerate(urls):
+                            try:
+                                data = self._response(url, await client.get(url), i == len(urls) - 1)
+                            except (httpx.HTTPError, ValueError) as e:
+                                raise SandboxTokenVerificationError(f"failed to fetch JWKS from {url}: {e}") from e
+                            if data is not None:
+                                break
+                    key = _find_key(self._store(data, from_fallback, now), kid)
+        return key, from_fallback
+
+
+def _refuse_callback_key(key: Any, from_fallback: bool) -> None:
+    """Refuse a user token whose kid is a sandbox callback key.
+
+    Keys read from the fallback are LangSmith's own JWKS, not callback keys.
+    """
+    if key is not None and not from_fallback:
+        raise SandboxTokenVerificationError("token is signed with a sandbox callback key")
 
 
 def _find_key(keys: Any, kid: str) -> Any:
