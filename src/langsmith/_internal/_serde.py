@@ -206,8 +206,9 @@ def _normalize_json_keys(obj: Any) -> Any:
     are covered here even though they're only ever *values*: orjson serializes
     them natively (as arrays) and therefore never routes them through the
     ``default`` hook, so a bad-keyed dict nested inside one would otherwise
-    slip past normalization. Cycles are handled downstream by
-    ``_serialize_json`` (which collapses them to ``str``), not here.
+    slip past normalization. Cycles are not handled here: ``dumps_json``
+    passes plain-container cycles through ``_bound_nesting`` first, and
+    ``_serialize_json`` collapses cycles through other objects to ``str``.
 
     JSON object keys must ultimately be ``str``/``int``/``float``/``bool``/
     ``None``; other key types are stringified via ``_simple_default`` so they
@@ -251,6 +252,58 @@ def _elide_surrogates(s: bytes) -> bytes:
     return _SURROGATE_RE.sub(b"", s)
 
 
+# Nesting kept when the fallback has to bound its input (see _bound_nesting).
+# Deeper than orjson's own limit of 254 levels gains nothing, and this leaves
+# stack room for the recursive walks that follow it.
+_FALLBACK_MAX_DEPTH = 128
+_CONTAINER_MARKERS: tuple[tuple[type, str], ...] = (
+    (dict, "{...}"),
+    (list, "[...]"),
+    (tuple, "(...)"),
+    (collections.deque, "deque([...])"),
+)
+
+
+def _container_marker(obj: Any) -> str | None:
+    for container_type, marker in _CONTAINER_MARKERS:
+        if isinstance(obj, container_type):
+            return marker
+    return None
+
+
+def _bound_nesting(obj: Any, max_depth: int, _depth: int = 0, _ancestors: set[int] | None = None) -> Any:
+    """Copy ``obj``'s plain containers, replacing cycles and over-deep nesting.
+
+    A ``dict``/``list``/``tuple``/``deque`` that contains itself, or that sits
+    deeper than ``max_depth``, is replaced with a marker string in the style of
+    Python's ``repr`` (``"{...}"``, ``"[...]"``, ...). The fallback walks in
+    ``dumps_json`` (``_redact_secrets``, ``_normalize_json_keys``, stdlib
+    ``json``) are recursive and handle the same container types, so this is
+    what keeps them from raising ``RecursionError``. Other objects are left
+    as they are: ``_serialize_json`` already collapses cycles through them.
+    """
+    marker = _container_marker(obj)
+    if marker is None:
+        return obj
+    if _ancestors is None:
+        _ancestors = set()
+    if _depth >= max_depth or id(obj) in _ancestors:
+        return marker
+    _ancestors.add(id(obj))
+    try:
+        child_depth = _depth + 1
+        if isinstance(obj, dict):
+            return {key: _bound_nesting(value, max_depth, child_depth, _ancestors) for key, value in obj.items()}
+        items = [_bound_nesting(value, max_depth, child_depth, _ancestors) for value in obj]
+        if isinstance(obj, list):
+            return items
+        if isinstance(obj, tuple):
+            return tuple(items)
+        return collections.deque(items)
+    finally:
+        _ancestors.discard(id(obj))
+
+
 def dumps_json(obj: Any) -> bytes:
     """Serialize an object to a JSON formatted string.
 
@@ -273,38 +326,50 @@ def dumps_json(obj: Any) -> bytes:
     except TypeError as e:
         # Usually caused by UTF surrogate characters or non-str dict keys
         logger.debug(f"Orjson serialization failed: {repr(e)}. Falling back to json.")
-        # OPT_NON_STR_KEYS makes orjson accept a `str` subclass key verbatim.
-        obj = _redact_secrets(obj)
-        try:
-            # Let orjson coerce non-str keys. Only stringify the ones it can't handle.
-            return _orjson.dumps(
-                obj,
-                default=_serialize_json_with_normalized_keys,
-                option=_ORJSON_OPTIONS,
-            )
-        except TypeError:
-            pass
-        normalized_obj = _normalize_json_keys(obj)
-        try:
-            return _orjson.dumps(
-                normalized_obj,
-                default=_serialize_json_with_normalized_keys,
-                option=_ORJSON_OPTIONS,
-            )
-        except TypeError as retry_e:
-            logger.debug(f"Orjson serialization with normalized keys failed: {repr(retry_e)}. Falling back to json.")
-        result = json.dumps(
+    try:
+        return _dumps_json_fallback(obj)
+    except RecursionError:
+        # A plain dict/list cycle (orjson reports "Recursion limit reached"),
+        # or nesting deeper than the stack allows: the fallback's recursive
+        # walks overflow. Retry on a copy with both replaced by markers.
+        logger.debug("JSON fallback hit the recursion limit. Retrying with cycles and deep nesting elided.")
+        return _dumps_json_fallback(_bound_nesting(obj, _FALLBACK_MAX_DEPTH))
+
+
+def _dumps_json_fallback(obj: Any) -> bytes:
+    """Serialize ``obj`` after the orjson fast path in ``dumps_json`` failed."""
+    # OPT_NON_STR_KEYS makes orjson accept a `str` subclass key verbatim.
+    obj = _redact_secrets(obj)
+    try:
+        # Let orjson coerce non-str keys. Only stringify the ones it can't handle.
+        return _orjson.dumps(
+            obj,
+            default=_serialize_json_with_normalized_keys,
+            option=_ORJSON_OPTIONS,
+        )
+    except TypeError:
+        pass
+    normalized_obj = _normalize_json_keys(obj)
+    try:
+        return _orjson.dumps(
             normalized_obj,
             default=_serialize_json_with_normalized_keys,
-            ensure_ascii=True,
-        ).encode("utf-8")
-        if _SURROGATE_RE.search(result):
-            # orjson.loads serves only to detect lone surrogates here (it
-            # rejects them, triggering the elision below). On success the
-            # stdlib bytes are kept as-is: re-dumping the parsed value through
-            # orjson would silently convert integers >= 2**64 to floats.
-            try:
-                _orjson.loads(result.decode("utf-8", errors="surrogateescape"))
-            except _orjson.JSONDecodeError:
-                result = _elide_surrogates(result)
-        return result
+            option=_ORJSON_OPTIONS,
+        )
+    except TypeError as retry_e:
+        logger.debug(f"Orjson serialization with normalized keys failed: {repr(retry_e)}. Falling back to json.")
+    result = json.dumps(
+        normalized_obj,
+        default=_serialize_json_with_normalized_keys,
+        ensure_ascii=True,
+    ).encode("utf-8")
+    if _SURROGATE_RE.search(result):
+        # orjson.loads serves only to detect lone surrogates here (it
+        # rejects them, triggering the elision below). On success the
+        # stdlib bytes are kept as-is: re-dumping the parsed value through
+        # orjson would silently convert integers >= 2**64 to floats.
+        try:
+            _orjson.loads(result.decode("utf-8", errors="surrogateescape"))
+        except _orjson.JSONDecodeError:
+            result = _elide_surrogates(result)
+    return result
