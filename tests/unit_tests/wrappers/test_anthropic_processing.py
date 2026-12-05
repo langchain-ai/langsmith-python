@@ -372,6 +372,80 @@ class TestWrapAnthropicCompletions:
         assert client.completions.create is not completions_create
 
 
+@pytest.fixture
+def text_stream_transport():
+    import httpx
+
+    events = [
+        {
+            "type": "message_start",
+            "message": {
+                "id": "msg_1",
+                "type": "message",
+                "role": "assistant",
+                "model": "test",
+                "content": [],
+                "usage": {"input_tokens": 1, "output_tokens": 0},
+            },
+        },
+        {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}},
+        {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "Hello"}},
+        {"type": "content_block_stop", "index": 0},
+        {
+            "type": "message_delta",
+            "delta": {"stop_reason": "end_turn", "stop_sequence": None},
+            "usage": {"output_tokens": 2},
+        },
+        {"type": "message_stop"},
+    ]
+    body = "".join(f"event: {event['type']}\ndata: {json.dumps(event)}\n\n" for event in events)
+    return httpx.MockTransport(lambda _: httpx.Response(200, text=body, headers={"Content-Type": "text/event-stream"}))
+
+
+@pytest.fixture(params=[False, "local"], ids=["tracing-off", "tracing-on"])
+def text_stream_trace(request):
+    pytest.importorskip("anthropic")
+    from langsmith import Client, tracing_context
+    from langsmith.run_trees import RunTree
+
+    parent = RunTree(name="parent", client=MagicMock(spec=Client)) if request.param else None
+    with tracing_context(enabled=request.param, parent=parent or False):
+        yield
+    if parent is not None:
+        (run,) = parent.child_runs
+        assert run.outputs is not None
+        assert run.outputs["content"][0]["text"] == "Hello"
+        assert run.metadata["usage_metadata"]["total_tokens"] == 3
+
+
+def test_text_stream(text_stream_transport, text_stream_trace):
+    import anthropic
+
+    from langsmith.wrappers import wrap_anthropic
+
+    http_client = anthropic.DefaultHttpxClient(transport=text_stream_transport)
+    with anthropic.Anthropic(base_url="https://example.test", api_key="test", http_client=http_client) as client:
+        with wrap_anthropic(client).messages.stream(
+            model="test", messages=[{"role": "user", "content": "Hi"}], max_tokens=8
+        ) as stream:
+            assert list(stream.text_stream) == ["Hello"]
+
+
+async def test_async_text_stream(text_stream_transport, text_stream_trace):
+    import anthropic
+
+    from langsmith.wrappers import wrap_anthropic
+
+    http_client = anthropic.DefaultAsyncHttpxClient(transport=text_stream_transport)
+    async with anthropic.AsyncAnthropic(
+        base_url="https://example.test", api_key="test", http_client=http_client
+    ) as client:
+        async with wrap_anthropic(client).messages.stream(
+            model="test", messages=[{"role": "user", "content": "Hi"}], max_tokens=8
+        ) as stream:
+            assert [text async for text in stream.text_stream] == ["Hello"]
+
+
 class TestReduceChatChunks:
     """_reduce_chat_chunks must work across Anthropic SDK accumulate_event signatures."""
 
