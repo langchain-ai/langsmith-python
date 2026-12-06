@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.16.9](https://github.com/langchain-ai/langsmith-python/compare/v0.16.8...v0.16.9) (2026-12-04)
+
+
+### Features
+
+* add Azure OpenAI as a decision-model provider ([bfe8852](https://github.com/langchain-ai/langsmith-python/commit/bfe8852fbd24c3314d6de3e6074392282d6b04e5))
+* **sandboxes:** publish the sandbox architecture field ([fa605ef](https://github.com/langchain-ai/langsmith-python/commit/fa605efc3c166031694c63b3fb743a5914efa75a))
+* **sdk:** distinct user agent for Python AsyncClient ([05167c5](https://github.com/langchain-ai/langsmith-python/commit/05167c5af756e530e39251aae16b2beaf1aba7e6))
+
+
+### Bug Fixes
+
+* **annotation-queues:** restore legacy single-review completion for service accounts ([f5fa94f](https://github.com/langchain-ai/langsmith-python/commit/f5fa94f69469f8c807e87df345895657894cbd53))
+
 ## [0.16.8](https://github.com/langchain-ai/langsmith-python/compare/v0.16.7...v0.16.8) (2026-12-04)
 
 
