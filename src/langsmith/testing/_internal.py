@@ -1046,7 +1046,7 @@ def _run_test(
     allow_hosts = langtest_extra.get("cached_hosts") or None
 
     with (
-        rh.tracing_context(**{**current_context, "metadata": metadata}),
+        rh.tracing_context(**{**current_context, "metadata": metadata, "enabled": True}),
         ls_utils.with_optional_cache(cache_path, ignore_hosts=ignore_hosts, allow_hosts=allow_hosts),
     ):
         _test()
@@ -1125,7 +1125,7 @@ async def _arun_test(
     allow_hosts = cached_hosts if cached_hosts else None
 
     with (
-        rh.tracing_context(**{**current_context, "metadata": metadata}),
+        rh.tracing_context(**{**current_context, "metadata": metadata, "enabled": True}),
         ls_utils.with_optional_cache(cache_path, ignore_hosts=ignore_hosts, allow_hosts=allow_hosts),
     ):
         await _test()
