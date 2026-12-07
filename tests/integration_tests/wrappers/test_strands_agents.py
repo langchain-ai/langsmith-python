@@ -10,7 +10,6 @@ from typing import Any
 import pytest
 
 pytest.importorskip("strands.telemetry", reason="strands-agents not installed")
-pytest.importorskip("strands_tools", reason="strands-agents-tools not installed")
 
 from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import (
@@ -20,7 +19,7 @@ from opentelemetry.sdk.trace.export import (
 )
 from strands import Agent
 from strands.models.bedrock import BedrockModel
-from strands_tools import file_read, file_write, journal, python_repl, shell
+from strands.vended_tools import file_editor
 
 from langsmith.integrations.otel.processor import OtelExporter
 from langsmith.integrations.strands_agents import LangSmithSpanExporter
@@ -128,7 +127,7 @@ def test_exporter_transforms_live_strands_agent_spans(tmp_path, monkeypatch):
     previous_tracer = _install_strands_tracer(provider)
     try:
         agent = Agent(
-            tools=[file_read, file_write, python_repl, shell, journal],
+            tools=[file_editor],
             system_prompt=SYSTEM_PROMPT,
             model=MODEL_ID,
         )
@@ -221,7 +220,7 @@ def test_exporter_transforms_thinking_blocks(tmp_path, monkeypatch):
         )
         agent = Agent(
             model=model,
-            tools=[file_read],
+            tools=[file_editor],
             system_prompt=SYSTEM_PROMPT,
         )
 

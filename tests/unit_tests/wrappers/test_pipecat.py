@@ -372,9 +372,29 @@ class TestPipecatRealtimeHistory:
         prompt = json.loads(_exported_attrs(proc)["gen_ai.prompt"])["messages"]
         assert [m["content"] for m in prompt] == ["q", "a"]
 
+    def test_cascade_conversation_preserves_final_tool_call_without_result(self):
+        proc = _processor()
+        user = {"role": "user", "content": "What's the weather?"}
+        tool_calls = [
+            {"id": "c1", "type": "function", "function": {"name": "get_weather", "arguments": '{"city":"SF"}'}}
+        ]
+        proc.on_end(
+            _make_span(
+                "llm",
+                {"input": json.dumps([user]), "output": json.dumps({"content": "", "tool_calls": tool_calls})},
+                start_time=100,
+            )
+        )
+        proc.on_end(_make_span("conversation"))
+
+        assert json.loads(_exported_attrs(proc)["gen_ai.prompt"])["messages"] == [
+            user,
+            {"role": "assistant", "content": "", "tool_calls": tool_calls},
+        ]
+
 
 class TestPipecatToolCalls:
-    """Realtime tool spans: ``llm_tool_call`` + ``llm_tool_result`` merge to one run."""
+    """Both realtime tool span formats export one run per call."""
 
     @staticmethod
     def _exported_spans(proc) -> list:
@@ -416,6 +436,126 @@ class TestPipecatToolCalls:
         assert attrs["langsmith.metadata.tool_result_status"] == "completed"
         assert span.end_time == 999  # stretched to the result's end
         assert not proc._tool_calls_by_trace
+
+    @pytest.mark.parametrize(
+        ("result", "outputs"),
+        [
+            ('{"temp": 68}', {"temp": 68}),
+            ('["rain", "wind"]', {"result": ["rain", "wind"]}),
+            ('"sunny"', {"result": "sunny"}),
+            ("42", {"result": 42}),
+            ("false", {"result": False}),
+            ("null", {"result": None}),
+            ('["rain", ...', '["rain", ...'),
+            (None, None),
+        ],
+    )
+    def test_single_tool_call_span_exports_immediately(self, result, outputs):
+        result_attributes = {"tool.cancelled": True} if result is None else {"gen_ai.tool.call.result": result}
+        proc = _processor()
+        call = _make_span(
+            "llm_tool_call",
+            {
+                "gen_ai.operation.name": "execute_tool",
+                "gen_ai.tool.name": "get_weather",
+                "gen_ai.tool.call.id": "c1",
+                "gen_ai.tool.call.arguments": '{"city": "SF"}',
+                **result_attributes,
+            },
+        )
+        call._end_time = 999
+
+        proc.on_end(call)
+
+        (span,) = self._exported_spans(proc)
+        attrs = dict(span.attributes)
+        assert attrs["langsmith.span.kind"] == "tool"
+        assert span.name == "get_weather"
+        assert span.end_time == 999
+        assert attrs["gen_ai.prompt"] == '{"city": "SF"}'
+        if isinstance(outputs, dict):
+            assert json.loads(attrs["gen_ai.completion"]) == outputs
+        else:
+            assert attrs.get("gen_ai.completion") == outputs
+        assert attrs["gen_ai.tool.call.id"] == "c1"
+        if result is None:
+            proc.on_end(_make_span("conversation"))
+            assistant, cancellation = json.loads(_exported_attrs(proc)["gen_ai.prompt"])["messages"]
+            assert [call["id"] for call in assistant["tool_calls"]] == ["c1"]
+            assert cancellation["role"] == "tool"
+            assert cancellation["tool_call_id"] == "c1"
+            assert json.loads(cancellation["content"]) == {"status": "cancelled"}
+
+    def test_single_tool_call_span_populates_only_later_prompts(self):
+        proc = _processor()
+        proc.on_end(_make_span("llm_response", {"output": "Ready."}, start_time=10))
+        call = _make_span(
+            "llm_tool_call",
+            {
+                "gen_ai.tool.name": "get_weather",
+                "gen_ai.tool.call.id": "c1",
+                "gen_ai.tool.call.arguments": '{"city": "SF"}',
+                "gen_ai.tool.call.result": '["rain", "wind"]',
+            },
+            start_time=100,
+        )
+        call._end_time = 175
+        proc.on_end(call)
+        proc.on_end(_make_span("llm_response", {"output": "Checking."}, start_time=50))
+        assert json.loads(_exported_attrs(proc)["gen_ai.prompt"])["messages"] == [
+            {"role": "assistant", "content": "Ready."}
+        ]
+        proc.on_end(_make_span("llm_response", start_time=150))
+        assert json.loads(_exported_attrs(proc)["gen_ai.prompt"])["messages"] == [
+            {"role": "assistant", "content": "Ready."},
+            {"role": "assistant", "content": "Checking."},
+        ]
+        proc.on_end(_make_span("llm_response", {"output": "Rain and wind."}, start_time=200))
+        response_prompt = json.loads(_exported_attrs(proc)["gen_ai.prompt"])["messages"]
+        assert response_prompt == [
+            {"role": "assistant", "content": "Ready."},
+            {"role": "assistant", "content": "Checking."},
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [
+                    {"id": "c1", "type": "function", "function": {"name": "get_weather", "arguments": '{"city": "SF"}'}}
+                ],
+            },
+            {"role": "tool", "tool_call_id": "c1", "content": '["rain", "wind"]'},
+        ]
+
+        proc.on_end(_make_span("conversation"))
+        assert json.loads(_exported_attrs(proc)["gen_ai.prompt"])["messages"] == [
+            *response_prompt,
+            {"role": "assistant", "content": "Rain and wind."},
+        ]
+
+    def test_parallel_single_span_tools_render_as_one_exchange(self):
+        proc = _processor()
+        for name, start, end in [("get_alerts", 120, 150), ("get_weather", 100, 180), ("get_wind", 190, 210)]:
+            call = _make_span(
+                "llm_tool_call",
+                {
+                    "gen_ai.tool.name": name,
+                    "gen_ai.tool.call.id": name,
+                    "gen_ai.tool.call.arguments": "{}",
+                    "gen_ai.tool.call.result": json.dumps({"source": name}),
+                },
+                start_time=start,
+            )
+            call._end_time = end
+            proc.on_end(call)
+
+        assert [span.name for span in self._exported_spans(proc)] == ["get_alerts", "get_weather", "get_wind"]
+        proc.on_end(_make_span("conversation"))
+        messages = json.loads(_exported_attrs(proc)["gen_ai.prompt"])["messages"]
+        assert [message["role"] for message in messages] == ["assistant", "tool", "tool", "assistant", "tool"]
+        assert [call["id"] for call in messages[0]["tool_calls"]] == ["get_weather", "get_alerts"]
+        assert [call["id"] for call in messages[3]["tool_calls"]] == ["get_wind"]
+        for message, name in zip((messages[1], messages[2], messages[4]), ("get_weather", "get_alerts", "get_wind")):
+            assert message["tool_call_id"] == name
+            assert json.loads(message["content"]) == {"source": name}
 
     def test_result_without_call_exported_standalone(self):
         # A result with no deferred call still surfaces as a tool run (output only).

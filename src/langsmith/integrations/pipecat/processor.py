@@ -28,14 +28,15 @@ nested runs exported separately (else the conversation double-counts).
 Speech-to-speech (realtime) services emit operation-named spans: ``llm_response``
 (→ ``llm`` run, usage + reply) and the ``llm_setup`` / ``llm_request`` wrappers.
 Call :meth:`PipecatLangSmithSpanProcessor.instrument_user_aggregator` to supply
-finalized user transcripts emitted outside those spans. A realtime tool call
-arrives as two sibling spans, ``llm_tool_call`` (args) then
-``llm_tool_result`` (output); the processor defers the call and merges the result
-onto it, so each call renders as one ``tool`` run spanning call → result.
+finalized user transcripts emitted outside those spans. Realtime tool calls
+render as one ``tool`` run each, from either a single ``llm_tool_call`` span
+with ``gen_ai.tool.*`` attributes or a legacy ``llm_tool_call`` and
+``llm_tool_result`` pair.
 """
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import MutableMapping
 from dataclasses import dataclass, field
@@ -47,6 +48,8 @@ from opentelemetry.sdk.trace import SpanProcessor
 from langsmith._internal._package_version import get_package_version
 from langsmith._internal.voice._helpers import (
     build_assistant_message,
+    build_assistant_tool_call_message,
+    build_tool_message,
     build_user_message,
 )
 from langsmith._internal.voice.audio import pcm_to_wav
@@ -86,6 +89,13 @@ DEFAULT_STATE_TTL_SECONDS = 3600.0
 DEFAULT_STATE_MAXSIZE = 100_000
 
 _WAV_HEADER_BYTES = 44
+
+
+@dataclass(frozen=True)
+class _TranscriptEntry:
+    sort_key: _SortKey
+    message: dict[str, Any]
+    cascade_snapshot: bool = False
 
 
 @dataclass
@@ -155,9 +165,7 @@ class PipecatLangSmithSpanProcessor(BaseLangSmithSpanProcessor):
         )
         self._llm_span_kind = llm_span_kind
         self._audio_mime_type = audio_mime_type
-        # trace_id -> the conversation the root renders, as ``(sort_key, message)``
-        # entries ordered by when each message occurred (see ``_SortKey``).
-        self._transcript_by_trace: MutableMapping[int, list[tuple[_SortKey, dict[str, Any]]]] = TTLCache(
+        self._transcript_by_trace: MutableMapping[int, list[_TranscriptEntry]] = TTLCache(
             maxsize=DEFAULT_STATE_MAXSIZE, ttl=state_ttl_seconds
         )
         # conversation id -> merged PCM from an AudioBufferProcessor.
@@ -235,7 +243,7 @@ class PipecatLangSmithSpanProcessor(BaseLangSmithSpanProcessor):
     def _append_transcript(self, trace_id: int, message: dict[str, Any], sort_key: _SortKey) -> None:
         """Add a message to the transcript the root renders, keyed for ordering."""
         conversation = self._transcript_by_trace.get(trace_id) or []
-        conversation.append((sort_key, message))
+        conversation.append(_TranscriptEntry(sort_key, message))
         # Re-assign (not just mutate) so each turn refreshes the cache TTL.
         self._transcript_by_trace[trace_id] = conversation
 
@@ -311,7 +319,7 @@ class PipecatLangSmithSpanProcessor(BaseLangSmithSpanProcessor):
             self._handle_llm_request(tspan, trace_id)
         elif name == "llm_setup":
             tspan.set_kind("chain")  # realtime wrapper
-        elif name == "llm_tool_call":  # realtime: defer, merge with its result
+        elif name == "llm_tool_call":
             return self._handle_tool_call(tspan, trace_id)
         elif name == "llm_tool_result":
             return self._handle_tool_result(tspan, trace_id)
@@ -367,7 +375,9 @@ class PipecatLangSmithSpanProcessor(BaseLangSmithSpanProcessor):
             transcript.append(build_completion_message(output_data))
         if transcript:
             base = tspan.span.start_time or 0
-            self._transcript_by_trace[trace_id] = [((base, i), message) for i, message in enumerate(transcript)]
+            self._transcript_by_trace[trace_id] = [
+                _TranscriptEntry((base, i), message, cascade_snapshot=True) for i, message in enumerate(transcript)
+            ]
 
     def _handle_tts(self, tspan: TranslatedSpan) -> None:
         """TTS span: text → audio. The voice is metadata, not content."""
@@ -385,7 +395,7 @@ class PipecatLangSmithSpanProcessor(BaseLangSmithSpanProcessor):
     def _handle_realtime_response(self, tspan: TranslatedSpan, trace_id: int) -> None:
         """``llm_response`` span: conversation so far → realtime reply."""
         tspan.set_kind(self._llm_span_kind)
-        conversation = self._render_messages(trace_id)
+        conversation = self._render_messages(trace_id, before=tspan.span.start_time)
         if conversation:
             tspan.set_messages(prompt=conversation)
 
@@ -410,7 +420,8 @@ class PipecatLangSmithSpanProcessor(BaseLangSmithSpanProcessor):
         """
         tspan.set_kind("chain")
         messages = parse_llm_messages(tspan.attributes.get("input", ""))
-        seen = {key for message in self._render_messages(trace_id) if (key := tool_message_key(message)) is not None}
+        entries = self._transcript_by_trace.get(trace_id, [])
+        seen = {key for entry in entries if (key := tool_message_key(entry.message)) is not None}
         base = tspan.span.start_time or 0
         added = 0
         for message in messages:
@@ -421,22 +432,84 @@ class PipecatLangSmithSpanProcessor(BaseLangSmithSpanProcessor):
             self._append_transcript(trace_id, message, (base, added))
             added += 1
 
-    def _render_messages(self, trace_id: int) -> list[dict[str, Any]]:
-        """Return the transcript as plain messages, ordered by sort key."""
-        entries = self._transcript_by_trace.get(trace_id, [])
-        return [message for _, message in sorted(entries, key=lambda e: e[0])]
+    def _render_messages(self, trace_id: int, *, before: Optional[int] = None) -> list[dict[str, Any]]:
+        """Preserve cascade snapshots and group complete realtime tool exchanges."""
+        entries = sorted(
+            (
+                entry
+                for entry in self._transcript_by_trace.get(trace_id, [])
+                if before is None or entry.sort_key[0] < before
+            ),
+            key=lambda entry: entry.sort_key,
+        )
+        results = {
+            str(entry.message.get("tool_call_id")): entry
+            for entry in entries
+            if not entry.cascade_snapshot and entry.message.get("role") == "tool"
+        }
+        blocks: list[list[dict[str, Any]]] = []
+        batch: list[dict[str, Any]] = []
+        batch_end = (0, 0)
+        for entry in entries:
+            key, message = entry.sort_key, entry.message
+            if entry.cascade_snapshot:
+                blocks.append([message])
+                continue
+            if message.get("role") == "tool":
+                continue
+            calls = message.get("tool_calls")
+            if not calls:
+                blocks.append([message])
+                continue
+            matched = [(call, results.pop(str(call.get("id")))) for call in calls if str(call.get("id")) in results]
+            if not matched:
+                if message.get("content"):
+                    blocks.append([{k: v for k, v in message.items() if k != "tool_calls"}])
+                continue
+            if not batch or key > batch_end or message.get("content"):
+                batch = [{**message, "tool_calls": []}]
+                blocks.append(batch)
+                batch_end = key
+            for call, result in matched:
+                batch[0]["tool_calls"].append(call)
+                batch.append(result.message)
+                batch_end = max(batch_end, result.sort_key)
+        return [message for block in blocks for message in block]
 
     def _handle_tool_call(self, tspan: TranslatedSpan, trace_id: int) -> bool:
-        """``llm_tool_call`` span: defer the call (args) until its result arrives."""
+        """Export single-span calls immediately; defer legacy calls until their result."""
         tspan.set_kind("tool")
-        function_name = tspan.attributes.get("tool.function_name")
+        single_span = "gen_ai.tool.call.id" in tspan.attributes
+        function_name = tspan.attributes.get("gen_ai.tool.name" if single_span else "tool.function_name")
         if function_name:
             tspan.set_name(str(function_name))
-        arguments = tspan.attributes.get("tool.arguments")
+        arguments = tspan.attributes.get("gen_ai.tool.call.arguments" if single_span else "tool.arguments")
         if arguments is not None:
             tspan.set_tool_input(arguments)
+        if single_span:
+            call_id = str(tspan.attributes["gen_ai.tool.call.id"])
+            start = tspan.span.start_time or 0
+            if isinstance(function_name, str) and isinstance(arguments, str):
+                self._append_transcript(
+                    trace_id, build_assistant_tool_call_message(call_id, function_name, arguments), (start, 0)
+                )
+            result = tspan.attributes.get("gen_ai.tool.call.result")
+            if isinstance(result, str):
+                try:
+                    decoded = json.loads(result)
+                except (ValueError, RecursionError):
+                    tspan.set_tool_output(result)
+                else:
+                    tspan.set_tool_output(result if isinstance(decoded, dict) else {"result": decoded})
+            elif result is None and tspan.attributes.get("tool.cancelled"):
+                result = '{"status":"cancelled"}'
+            if isinstance(result, str):
+                self._append_transcript(
+                    trace_id, build_tool_message(result, tool_call_id=call_id), (tspan.span.end_time or start, 1)
+                )
+            return True
         self._tool_calls_by_trace.setdefault(trace_id, []).append(tspan)
-        return False  # deferred; exported when its result arrives
+        return False
 
     def _handle_tool_result(self, tspan: TranslatedSpan, trace_id: int) -> bool:
         """``llm_tool_result`` span: merge the result onto its deferred call span.
