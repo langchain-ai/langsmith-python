@@ -54,7 +54,7 @@ class RunsResource(SyncAPIResource):
         return RunsResourceWithStreamingResponse(self)
 
     @typing_extensions.deprecated(
-        "Deprecated: use annotation_queues.items.create() instead. Will be removed after Jan 31, 2027."
+        "Deprecated: use annotation_queues.items.create() instead. Will be removed after Feb 15, 2027."
     )
     @overload
     def create(
@@ -85,7 +85,7 @@ class RunsResource(SyncAPIResource):
         ...
 
     @typing_extensions.deprecated(
-        "Deprecated: use annotation_queues.items.create() instead. Will be removed after Jan 31, 2027."
+        "Deprecated: use annotation_queues.items.create() instead. Will be removed after Feb 15, 2027."
     )
     @overload
     def create(
@@ -116,7 +116,7 @@ class RunsResource(SyncAPIResource):
         ...
 
     @typing_extensions.deprecated(
-        "Deprecated: use annotation_queues.items.create() instead. Will be removed after Jan 31, 2027."
+        "Deprecated: use annotation_queues.items.create() instead. Will be removed after Feb 15, 2027."
     )
     @overload
     def create(
@@ -147,7 +147,7 @@ class RunsResource(SyncAPIResource):
         ...
 
     @typing_extensions.deprecated(
-        "Deprecated: use annotation_queues.items.create() instead. Will be removed after Jan 31, 2027."
+        "Deprecated: use annotation_queues.items.create() instead. Will be removed after Feb 15, 2027."
     )
     @required_args(["body"])
     def create(
@@ -183,7 +183,7 @@ class RunsResource(SyncAPIResource):
         )
 
     @typing_extensions.deprecated(
-        "Deprecated: use annotation_queues.items.update(...) instead, which calls PATCH /api/v1/platform/annotation-queues/{queue_id}/items/{item_id}. Will be removed after Jan 31, 2027."
+        "Deprecated: use annotation_queues.items.update(...) instead, which calls PATCH /api/v1/platform/annotation-queues/{queue_id}/items/{item_id}. Will be removed after Feb 15, 2027."
     )
     def update(
         self,
@@ -233,7 +233,7 @@ class RunsResource(SyncAPIResource):
         )
 
     @typing_extensions.deprecated(
-        "Deprecated: use annotation_queues.items.list(...) instead, which calls GET /api/v1/platform/annotation-queues/{queue_id}/items. Will be removed after Jan 31, 2027."
+        "Deprecated: use annotation_queues.items.list(...) instead, which calls GET /api/v1/platform/annotation-queues/{queue_id}/items. Will be removed after Feb 15, 2027."
     )
     def list(
         self,
@@ -287,7 +287,7 @@ class RunsResource(SyncAPIResource):
         )
 
     @typing_extensions.deprecated(
-        "Deprecated: use annotation_queues.items.create() instead. Will be removed after Jan 31, 2027."
+        "Deprecated: use annotation_queues.items.create() instead. Will be removed after Feb 15, 2027."
     )
     def create_by_key(
         self,
@@ -332,7 +332,7 @@ class RunsResource(SyncAPIResource):
         )
 
     @typing_extensions.deprecated(
-        "Deprecated: use annotation_queues.items.delete_all(...) instead, which calls POST /api/v1/platform/annotation-queues/{queue_id}/items/delete. Will be removed after Jan 31, 2027."
+        "Deprecated: use annotation_queues.items.delete_all(...) instead, which calls POST /api/v1/platform/annotation-queues/{queue_id}/items/delete. Will be removed after Feb 15, 2027."
     )
     def delete_all(
         self,
@@ -379,7 +379,7 @@ class RunsResource(SyncAPIResource):
         )
 
     @typing_extensions.deprecated(
-        "Deprecated: use annotation_queues.items.delete_all(...) with the item ID instead, which calls POST /api/v1/platform/annotation-queues/{queue_id}/items/delete. Will be removed after Jan 31, 2027."
+        "Deprecated: use annotation_queues.items.delete_all(...) with the item ID instead, which calls POST /api/v1/platform/annotation-queues/{queue_id}/items/delete. Will be removed after Feb 15, 2027."
     )
     def delete_queue(
         self,
@@ -441,7 +441,7 @@ class AsyncRunsResource(AsyncAPIResource):
         return AsyncRunsResourceWithStreamingResponse(self)
 
     @typing_extensions.deprecated(
-        "Deprecated: use annotation_queues.items.create() instead. Will be removed after Jan 31, 2027."
+        "Deprecated: use annotation_queues.items.create() instead. Will be removed after Feb 15, 2027."
     )
     @overload
     async def create(
@@ -472,7 +472,7 @@ class AsyncRunsResource(AsyncAPIResource):
         ...
 
     @typing_extensions.deprecated(
-        "Deprecated: use annotation_queues.items.create() instead. Will be removed after Jan 31, 2027."
+        "Deprecated: use annotation_queues.items.create() instead. Will be removed after Feb 15, 2027."
     )
     @overload
     async def create(
@@ -503,7 +503,7 @@ class AsyncRunsResource(AsyncAPIResource):
         ...
 
     @typing_extensions.deprecated(
-        "Deprecated: use annotation_queues.items.create() instead. Will be removed after Jan 31, 2027."
+        "Deprecated: use annotation_queues.items.create() instead. Will be removed after Feb 15, 2027."
     )
     @overload
     async def create(
@@ -534,7 +534,7 @@ class AsyncRunsResource(AsyncAPIResource):
         ...
 
     @typing_extensions.deprecated(
-        "Deprecated: use annotation_queues.items.create() instead. Will be removed after Jan 31, 2027."
+        "Deprecated: use annotation_queues.items.create() instead. Will be removed after Feb 15, 2027."
     )
     @required_args(["body"])
     async def create(
@@ -570,7 +570,7 @@ class AsyncRunsResource(AsyncAPIResource):
         )
 
     @typing_extensions.deprecated(
-        "Deprecated: use annotation_queues.items.update(...) instead, which calls PATCH /api/v1/platform/annotation-queues/{queue_id}/items/{item_id}. Will be removed after Jan 31, 2027."
+        "Deprecated: use annotation_queues.items.update(...) instead, which calls PATCH /api/v1/platform/annotation-queues/{queue_id}/items/{item_id}. Will be removed after Feb 15, 2027."
     )
     async def update(
         self,
@@ -620,7 +620,7 @@ class AsyncRunsResource(AsyncAPIResource):
         )
 
     @typing_extensions.deprecated(
-        "Deprecated: use annotation_queues.items.list(...) instead, which calls GET /api/v1/platform/annotation-queues/{queue_id}/items. Will be removed after Jan 31, 2027."
+        "Deprecated: use annotation_queues.items.list(...) instead, which calls GET /api/v1/platform/annotation-queues/{queue_id}/items. Will be removed after Feb 15, 2027."
     )
     async def list(
         self,
@@ -674,7 +674,7 @@ class AsyncRunsResource(AsyncAPIResource):
         )
 
     @typing_extensions.deprecated(
-        "Deprecated: use annotation_queues.items.create() instead. Will be removed after Jan 31, 2027."
+        "Deprecated: use annotation_queues.items.create() instead. Will be removed after Feb 15, 2027."
     )
     async def create_by_key(
         self,
@@ -719,7 +719,7 @@ class AsyncRunsResource(AsyncAPIResource):
         )
 
     @typing_extensions.deprecated(
-        "Deprecated: use annotation_queues.items.delete_all(...) instead, which calls POST /api/v1/platform/annotation-queues/{queue_id}/items/delete. Will be removed after Jan 31, 2027."
+        "Deprecated: use annotation_queues.items.delete_all(...) instead, which calls POST /api/v1/platform/annotation-queues/{queue_id}/items/delete. Will be removed after Feb 15, 2027."
     )
     async def delete_all(
         self,
@@ -766,7 +766,7 @@ class AsyncRunsResource(AsyncAPIResource):
         )
 
     @typing_extensions.deprecated(
-        "Deprecated: use annotation_queues.items.delete_all(...) with the item ID instead, which calls POST /api/v1/platform/annotation-queues/{queue_id}/items/delete. Will be removed after Jan 31, 2027."
+        "Deprecated: use annotation_queues.items.delete_all(...) with the item ID instead, which calls POST /api/v1/platform/annotation-queues/{queue_id}/items/delete. Will be removed after Feb 15, 2027."
     )
     async def delete_queue(
         self,

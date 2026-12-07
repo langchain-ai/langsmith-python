@@ -205,7 +205,7 @@ def _outer_product(list1: list[T], list2: list[U]) -> list[tuple[T, U]]:
 
 
 @deprecated(
-    "compute_test_metrics() is deprecated and will be removed after Jan 31, 2027. "
+    "compute_test_metrics() is deprecated and will be removed after Feb 15, 2027. "
     "There is no replacement: run the evaluators yourself and log the results "
     "with client.create_feedback()."
 )
@@ -223,7 +223,7 @@ def compute_test_metrics(
 
         There is no replacement: run the evaluators yourself and log the results
         with :meth:`langsmith.Client.create_feedback`.
-        Will be removed after Jan 31, 2027.
+        Will be removed after Feb 15, 2027.
 
     Args:
         project_name (str): The name of the test project to evaluate.

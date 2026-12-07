@@ -4099,7 +4099,7 @@ class Client:
         return run
 
     @_deprecated(
-        "read_run() is deprecated and will be removed after Jan 31, 2027. "
+        "read_run() is deprecated and will be removed after Feb 15, 2027. "
         "Use client.runs.retrieve() instead. "
         + _SYNC_HINT
         + _SELECTS_HINT
@@ -4120,7 +4120,7 @@ class Client:
 
             Use :meth:`langsmith.Client.runs.retrieve` instead.
             See https://docs.langchain.com/langsmith/smithdb-sdk-migration-runs#runs-retrieve for the migration guide.
-            Will be removed after Jan 31, 2027.
+            Will be removed after Feb 15, 2027.
 
         Args:
             run_id (Union[UUID, str]):
@@ -4186,7 +4186,7 @@ class Client:
         )
 
     @_deprecated(
-        "read_thread() is deprecated and will be removed after Jan 31, 2027. "
+        "read_thread() is deprecated and will be removed after Feb 15, 2027. "
         "Use client.threads.list_traces() instead. "
         + _SYNC_HINT
         + "See https://docs.langchain.com/langsmith/smithdb-sdk-migration-threads"
@@ -4211,7 +4211,7 @@ class Client:
 
             Use :meth:`langsmith.Client.threads.list_traces` instead.
             See https://docs.langchain.com/langsmith/smithdb-sdk-migration-threads#threads-list-traces for the migration guide.
-            Will be removed after Jan 31, 2027.
+            Will be removed after Feb 15, 2027.
 
         Args:
             thread_id: Thread id (required).
@@ -4258,7 +4258,7 @@ class Client:
             )
 
     @_deprecated(
-        "list_runs() is deprecated and will be removed after Jan 31, 2027. "
+        "list_runs() is deprecated and will be removed after Feb 15, 2027. "
         "Use client.runs.query() instead. "
         + _SYNC_HINT
         + _SELECTS_HINT
@@ -4292,7 +4292,7 @@ class Client:
 
             Use :meth:`langsmith.Client.runs.query` instead.
             See https://docs.langchain.com/langsmith/smithdb-sdk-migration-query-runs#runs-query for the migration guide.
-            Will be removed after Jan 31, 2027.
+            Will be removed after Feb 15, 2027.
 
         Args:
             project_id: The ID(s) of the project to filter by.
@@ -4459,7 +4459,7 @@ class Client:
                 break
 
     @_deprecated(
-        "list_threads() is deprecated and will be removed after Jan 31, 2027. "
+        "list_threads() is deprecated and will be removed after Feb 15, 2027. "
         "Use client.threads.query() instead. "
         + _SYNC_HINT
         + "See https://docs.langchain.com/langsmith/smithdb-sdk-migration-threads"
@@ -4481,7 +4481,7 @@ class Client:
 
             Use :meth:`langsmith.Client.threads.query` instead.
             See https://docs.langchain.com/langsmith/smithdb-sdk-migration-threads#threads-query for the migration guide.
-            Will be removed after Jan 31, 2027.
+            Will be removed after Feb 15, 2027.
 
         Args:
             project_id: The project (session) id.
@@ -4680,7 +4680,7 @@ class Client:
         return response.json()
 
     @_deprecated(
-        "get_run_url() is deprecated and will be removed after Jan 31, 2027. "
+        "get_run_url() is deprecated and will be removed after Feb 15, 2027. "
         "Use client.runs.get_url() instead. "
         + _SYNC_HINT
         + "See https://docs.langchain.com/langsmith/smithdb-sdk-migration-runs"
@@ -4704,7 +4704,7 @@ class Client:
 
             Use :meth:`langsmith.Client.runs.get_url` instead.
             See https://docs.langchain.com/langsmith/smithdb-sdk-migration-runs#runs-get-url for the migration guide.
-            Will be removed after Jan 31, 2027.
+            Will be removed after Feb 15, 2027.
 
         Args:
             run (RunBase): The run.
@@ -4765,7 +4765,7 @@ class Client:
         return f"{self._host_url}/o/{self._get_tenant_id()}/projects/p/{session_id_}/r/{run.id}?poll=true"
 
     @_deprecated(
-        "share_run() is deprecated and will be removed after Jan 31, 2027. "
+        "share_run() is deprecated and will be removed after Feb 15, 2027. "
         "Use client.runs.share.create() instead. "
         + _SYNC_HINT
         + "See https://docs.langchain.com/langsmith/smithdb-sdk-migration-feedback"
@@ -4778,7 +4778,7 @@ class Client:
 
             Use :meth:`langsmith.Client.runs.share.create` instead.
             See https://docs.langchain.com/langsmith/smithdb-sdk-migration-feedback#share-and-read-public-runs for the migration guide.
-            Will be removed after Jan 31, 2027.
+            Will be removed after Feb 15, 2027.
 
         Args:
             run_id (Union[UUID, str]): The ID of the run to share.
@@ -4804,7 +4804,7 @@ class Client:
         return f"{self._host_url}/public/{share_token}/r"
 
     @_deprecated(
-        "unshare_run() is deprecated and will be removed after Jan 31, 2027. "
+        "unshare_run() is deprecated and will be removed after Feb 15, 2027. "
         "Use client.runs.share.delete() instead. "
         + _SYNC_HINT
         + "See https://docs.langchain.com/langsmith/smithdb-sdk-migration-feedback"
@@ -4817,7 +4817,7 @@ class Client:
 
             Use :meth:`langsmith.Client.runs.share.delete` instead.
             See https://docs.langchain.com/langsmith/smithdb-sdk-migration-feedback#share-and-read-public-runs for the migration guide.
-            Will be removed after Jan 31, 2027.
+            Will be removed after Feb 15, 2027.
 
         Args:
             run_id (Union[UUID, str]): The ID of the run to unshare.
@@ -4833,7 +4833,7 @@ class Client:
         ls_utils.raise_for_status_with_text(response)
 
     @_deprecated(
-        "read_run_shared_link() is deprecated and will be removed after Jan 31, 2027. "
+        "read_run_shared_link() is deprecated and will be removed after Feb 15, 2027. "
         'Use client.runs.retrieve(selects=["SHARE_URL"]) instead. '
         + _SYNC_HINT
         + "See https://docs.langchain.com/langsmith/smithdb-sdk-migration-feedback"
@@ -4846,7 +4846,7 @@ class Client:
 
             Use :meth:`langsmith.Client.runs.retrieve` with ``selects=["SHARE_URL"]`` instead.
             See https://docs.langchain.com/langsmith/smithdb-sdk-migration-feedback#share-and-read-public-runs for the migration guide.
-            Will be removed after Jan 31, 2027.
+            Will be removed after Feb 15, 2027.
 
         Args:
             run_id (Union[UUID, str]): The ID of the run.
@@ -4880,7 +4880,7 @@ class Client:
         return link is not None
 
     @_deprecated(
-        "read_shared_run() is deprecated and will be removed after Jan 31, 2027. "
+        "read_shared_run() is deprecated and will be removed after Feb 15, 2027. "
         "Use client.public.runs.retrieve() instead. "
         + _SYNC_HINT
         + _SELECTS_HINT
@@ -4894,7 +4894,7 @@ class Client:
 
             Use :meth:`langsmith.Client.public.runs.retrieve` instead.
             See https://docs.langchain.com/langsmith/smithdb-sdk-migration-feedback#share-and-read-public-runs for the migration guide.
-            Will be removed after Jan 31, 2027.
+            Will be removed after Feb 15, 2027.
 
         Args:
             share_token (Union[UUID, str]): The share token or URL of the shared run.
@@ -4917,7 +4917,7 @@ class Client:
         return ls_schemas.Run(**response.json(), _host_url=self._host_url)
 
     @_deprecated(
-        "list_shared_runs() is deprecated and will be removed after Jan 31, 2027. "
+        "list_shared_runs() is deprecated and will be removed after Feb 15, 2027. "
         "Use client.public.runs.query() instead. "
         + _SYNC_HINT
         + _SELECTS_HINT
@@ -4933,7 +4933,7 @@ class Client:
 
             Use :meth:`langsmith.Client.public.runs.query` instead.
             See https://docs.langchain.com/langsmith/smithdb-sdk-migration-feedback#share-and-read-public-runs for the migration guide.
-            Will be removed after Jan 31, 2027.
+            Will be removed after Feb 15, 2027.
 
         Args:
             share_token (Union[UUID, str]): The share token or URL of the shared run.
@@ -7771,7 +7771,7 @@ class Client:
         return results_
 
     @_deprecated(
-        "evaluate_run() is deprecated and will be removed after Jan 31, 2027. "
+        "evaluate_run() is deprecated and will be removed after Feb 15, 2027. "
         "There is no replacement: run the evaluator yourself and log the result "
         "with client.create_feedback()."
     )
@@ -7792,7 +7792,7 @@ class Client:
 
             There is no replacement. Run the evaluator yourself and log the
             result with :meth:`langsmith.Client.create_feedback`.
-            Will be removed after Jan 31, 2027.
+            Will be removed after Feb 15, 2027.
 
         Args:
             run (Union[V2Run, Run, RunBase, str, UUID]):
@@ -7897,7 +7897,7 @@ class Client:
         return results
 
     @_deprecated(
-        "aevaluate_run() is deprecated and will be removed after Jan 31, 2027. "
+        "aevaluate_run() is deprecated and will be removed after Feb 15, 2027. "
         "There is no replacement: run the evaluator yourself and log the result "
         "with client.create_feedback()."
     )
@@ -7918,7 +7918,7 @@ class Client:
 
             There is no replacement. Run the evaluator yourself and log the
             result with :meth:`langsmith.Client.create_feedback`.
-            Will be removed after Jan 31, 2027.
+            Will be removed after Feb 15, 2027.
 
         Args:
             run (Union[V2Run, Run, RunBase, str, UUID]):
@@ -9241,7 +9241,7 @@ class Client:
         ls_utils.raise_for_status_with_text(response)
 
     @_deprecated(
-        "add_runs_to_annotation_queue() is deprecated and will be removed after Jan 31, 2027. "
+        "add_runs_to_annotation_queue() is deprecated and will be removed after Feb 15, 2027. "
         "Use client.annotation_queues.items.create() instead. "
         + _SYNC_HINT
         + "See https://docs.langchain.com/langsmith/smithdb-sdk-migration-feedback#annotation-queues-add-runs for the migration guide."
@@ -9259,7 +9259,7 @@ class Client:
 
             Use :meth:`langsmith.Client.annotation_queues.items.create` instead.
             See https://docs.langchain.com/langsmith/smithdb-sdk-migration-feedback#annotation-queues-add-runs for the migration guide.
-            Will be removed after Jan 31, 2027.
+            Will be removed after Feb 15, 2027.
 
         Provide exactly one of `runs` or `run_ids`:
 
@@ -9294,7 +9294,7 @@ class Client:
         ls_utils.raise_for_status_with_text(response)
 
     @_deprecated(
-        "delete_run_from_annotation_queue() is deprecated and will be removed after Jan 31, 2027. "
+        "delete_run_from_annotation_queue() is deprecated and will be removed after Feb 15, 2027. "
         "Use client.annotation_queues.items.delete_all() instead. "
         + _SYNC_HINT
         + "See https://docs.langchain.com/langsmith/smithdb-sdk-migration for the migration guide."
@@ -9306,7 +9306,7 @@ class Client:
 
             Use :meth:`langsmith.Client.annotation_queues.items.delete_all` instead.
             See https://docs.langchain.com/langsmith/smithdb-sdk-migration for the migration guide.
-            Will be removed after Jan 31, 2027.
+            Will be removed after Feb 15, 2027.
 
         Args:
             queue_id (Union[UUID, str]): The ID of the annotation queue.
@@ -9323,7 +9323,7 @@ class Client:
         ls_utils.raise_for_status_with_text(response)
 
     @_deprecated(
-        "get_run_from_annotation_queue() is deprecated and will be removed after Jan 31, 2027. "
+        "get_run_from_annotation_queue() is deprecated and will be removed after Feb 15, 2027. "
         "Use client.annotation_queues.items.list() instead. "
         + _SYNC_HINT
         + "See https://docs.langchain.com/langsmith/smithdb-sdk-migration-feedback#annotation-queues-read-runs for the migration guide."
@@ -9335,7 +9335,7 @@ class Client:
 
             Use :meth:`langsmith.Client.annotation_queues.items.list` instead.
             See https://docs.langchain.com/langsmith/smithdb-sdk-migration-feedback#annotation-queues-read-runs for the migration guide.
-            Will be removed after Jan 31, 2027.
+            Will be removed after Feb 15, 2027.
 
         Args:
             queue_id (Union[UUID, str]): The ID of the annotation queue.
@@ -9358,7 +9358,7 @@ class Client:
         return ls_schemas.RunWithAnnotationQueueInfo(**response.json())
 
     @_deprecated(
-        "list_runs_from_annotation_queue() is deprecated and will be removed after Jan 31, 2027. "
+        "list_runs_from_annotation_queue() is deprecated and will be removed after Feb 15, 2027. "
         "Use client.annotation_queues.items.list() instead. "
         + _SYNC_HINT
         + "See https://docs.langchain.com/langsmith/smithdb-sdk-migration-feedback#annotation-queues-read-runs for the migration guide."
@@ -9376,7 +9376,7 @@ class Client:
 
             Use :meth:`langsmith.Client.annotation_queues.items.list` instead.
             See https://docs.langchain.com/langsmith/smithdb-sdk-migration-feedback#annotation-queues-read-runs for the migration guide.
-            Will be removed after Jan 31, 2027.
+            Will be removed after Feb 15, 2027.
 
         Args:
             queue_id (Union[UUID, str]): The ID of the annotation queue.
@@ -11142,7 +11142,7 @@ class Client:
             offset += len(batch)
 
     @_deprecated(
-        "get_experiment_results() is deprecated and will be removed after Jan 31, 2027. "
+        "get_experiment_results() is deprecated and will be removed after Feb 15, 2027. "
         "Use client.datasets.experiment_runs.query() instead. "
         + _SYNC_HINT
         + _SELECTS_HINT
@@ -11164,7 +11164,7 @@ class Client:
 
             Use :meth:`langsmith.Client.datasets.experiment_runs.query` instead.
             See https://docs.langchain.com/langsmith/smithdb-sdk-migration-experiments#dataset-experiment-runs-query for the migration guide.
-            Will be removed after Jan 31, 2027.
+            Will be removed after Feb 15, 2027.
 
         Experiment results may not be available immediately after the experiment is created.
 

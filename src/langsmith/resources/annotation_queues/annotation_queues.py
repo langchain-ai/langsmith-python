@@ -315,7 +315,7 @@ class AnnotationQueuesResource(SyncAPIResource):
         )
 
     @typing_extensions.deprecated(
-        "Deprecated: use annotation_queues.items.create_status(...) instead, which calls POST /api/v1/platform/annotation-queues/items/{queue_item_id}/status. Will be removed after Jan 31, 2027."
+        "Deprecated: use annotation_queues.items.create_status(...) instead, which calls POST /api/v1/platform/annotation-queues/items/{queue_item_id}/status. Will be removed after Feb 15, 2027."
     )
     def create_run_status(
         self,
@@ -555,7 +555,7 @@ class AnnotationQueuesResource(SyncAPIResource):
         )
 
     @typing_extensions.deprecated(
-        "Deprecated: use annotation_queues.items.list(...) and annotation_queues.items.retrieve_placement(...) instead, which call the annotation queue item list and placement endpoints. Will be removed after Jan 31, 2027."
+        "Deprecated: use annotation_queues.items.list(...) and annotation_queues.items.retrieve_placement(...) instead, which call the annotation queue item list and placement endpoints. Will be removed after Feb 15, 2027."
     )
     def retrieve_run(
         self,
@@ -600,7 +600,7 @@ class AnnotationQueuesResource(SyncAPIResource):
         )
 
     @typing_extensions.deprecated(
-        "Deprecated: use annotation_queues.items.retrieve_count(...) with the desired status instead, which calls GET /api/v1/platform/annotation-queues/{queue_id}/items/count. Will be removed after Jan 31, 2027."
+        "Deprecated: use annotation_queues.items.retrieve_count(...) with the desired status instead, which calls GET /api/v1/platform/annotation-queues/{queue_id}/items/count. Will be removed after Feb 15, 2027."
     )
     def retrieve_size(
         self,
@@ -643,7 +643,7 @@ class AnnotationQueuesResource(SyncAPIResource):
         )
 
     @typing_extensions.deprecated(
-        "Deprecated: use annotation_queues.items.retrieve_count(..., status='archived') instead, which calls GET /api/v1/platform/annotation-queues/{queue_id}/items/count. Will be removed after Jan 31, 2027."
+        "Deprecated: use annotation_queues.items.retrieve_count(..., status='archived') instead, which calls GET /api/v1/platform/annotation-queues/{queue_id}/items/count. Will be removed after Feb 15, 2027."
     )
     def retrieve_total_archived(
         self,
@@ -691,7 +691,7 @@ class AnnotationQueuesResource(SyncAPIResource):
         )
 
     @typing_extensions.deprecated(
-        "Deprecated: use annotation_queues.items.retrieve_count(..., status='all') instead, which calls GET /api/v1/platform/annotation-queues/{queue_id}/items/count. Will be removed after Jan 31, 2027."
+        "Deprecated: use annotation_queues.items.retrieve_count(..., status='all') instead, which calls GET /api/v1/platform/annotation-queues/{queue_id}/items/count. Will be removed after Feb 15, 2027."
     )
     def retrieve_total_size(
         self,
@@ -974,7 +974,7 @@ class AsyncAnnotationQueuesResource(AsyncAPIResource):
         )
 
     @typing_extensions.deprecated(
-        "Deprecated: use annotation_queues.items.create_status(...) instead, which calls POST /api/v1/platform/annotation-queues/items/{queue_item_id}/status. Will be removed after Jan 31, 2027."
+        "Deprecated: use annotation_queues.items.create_status(...) instead, which calls POST /api/v1/platform/annotation-queues/items/{queue_item_id}/status. Will be removed after Feb 15, 2027."
     )
     async def create_run_status(
         self,
@@ -1217,7 +1217,7 @@ class AsyncAnnotationQueuesResource(AsyncAPIResource):
         )
 
     @typing_extensions.deprecated(
-        "Deprecated: use annotation_queues.items.list(...) and annotation_queues.items.retrieve_placement(...) instead, which call the annotation queue item list and placement endpoints. Will be removed after Jan 31, 2027."
+        "Deprecated: use annotation_queues.items.list(...) and annotation_queues.items.retrieve_placement(...) instead, which call the annotation queue item list and placement endpoints. Will be removed after Feb 15, 2027."
     )
     async def retrieve_run(
         self,
@@ -1262,7 +1262,7 @@ class AsyncAnnotationQueuesResource(AsyncAPIResource):
         )
 
     @typing_extensions.deprecated(
-        "Deprecated: use annotation_queues.items.retrieve_count(...) with the desired status instead, which calls GET /api/v1/platform/annotation-queues/{queue_id}/items/count. Will be removed after Jan 31, 2027."
+        "Deprecated: use annotation_queues.items.retrieve_count(...) with the desired status instead, which calls GET /api/v1/platform/annotation-queues/{queue_id}/items/count. Will be removed after Feb 15, 2027."
     )
     async def retrieve_size(
         self,
@@ -1305,7 +1305,7 @@ class AsyncAnnotationQueuesResource(AsyncAPIResource):
         )
 
     @typing_extensions.deprecated(
-        "Deprecated: use annotation_queues.items.retrieve_count(..., status='archived') instead, which calls GET /api/v1/platform/annotation-queues/{queue_id}/items/count. Will be removed after Jan 31, 2027."
+        "Deprecated: use annotation_queues.items.retrieve_count(..., status='archived') instead, which calls GET /api/v1/platform/annotation-queues/{queue_id}/items/count. Will be removed after Feb 15, 2027."
     )
     async def retrieve_total_archived(
         self,
@@ -1353,7 +1353,7 @@ class AsyncAnnotationQueuesResource(AsyncAPIResource):
         )
 
     @typing_extensions.deprecated(
-        "Deprecated: use annotation_queues.items.retrieve_count(..., status='all') instead, which calls GET /api/v1/platform/annotation-queues/{queue_id}/items/count. Will be removed after Jan 31, 2027."
+        "Deprecated: use annotation_queues.items.retrieve_count(..., status='all') instead, which calls GET /api/v1/platform/annotation-queues/{queue_id}/items/count. Will be removed after Feb 15, 2027."
     )
     async def retrieve_total_size(
         self,
