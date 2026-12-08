@@ -2624,7 +2624,12 @@ class Client:
         if not self._filter_for_sampling([run_create]):
             return
         if revision_id is not None:
-            run_create["extra"]["metadata"]["revision_id"] = revision_id
+            extra = dict(run_create.get("extra") or {})
+            extra["metadata"] = {
+                **(extra.get("metadata") or {}),
+                "revision_id": revision_id,
+            }
+            run_create["extra"] = extra
         run_create = self._run_transform(run_create, copy=False)
         self._insert_runtime_env([run_create])
         _reject_filesystem_attachments(run_create.get("attachments"), dangerously_allow_filesystem)
