@@ -1214,14 +1214,14 @@ def test_async_methods() -> None:
         for method in dir(Client)
         if not method.startswith("_")
         and callable(getattr(Client, method))
-        and not asyncio.iscoroutinefunction(getattr(Client, method))
+        and not inspect.iscoroutinefunction(getattr(Client, method))
     ]
     async_methods = [
         method
         for method in dir(Client)
         if not method.startswith("_")
         and callable(getattr(Client, method))
-        and asyncio.iscoroutinefunction(getattr(Client, method))
+        and inspect.iscoroutinefunction(getattr(Client, method))
     ]
 
     for async_method in async_methods:
@@ -8181,6 +8181,23 @@ def test_deprecation_warning_shown_outside_main(
         assert result.returncode == 0, result.stderr
         expected = 1 if outcome == "shown_once" else 0
         assert result.stderr.count("old_method() is deprecated") == expected, result.stderr
+
+
+def test_import_does_not_use_deprecated_iscoroutinefunction() -> None:
+    """Python 3.14 deprecates asyncio.iscoroutinefunction; -W turns that warning into an import error."""
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-W",
+            "error:'asyncio.iscoroutinefunction':DeprecationWarning",
+            "-c",
+            "from langsmith import AsyncClient, Client",
+        ],
+        env={k: v for k, v in os.environ.items() if k not in ("PYTHONWARNINGS", "PYTHONDEVMODE")},
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
 
 
 _SHARE_TOKEN = uuid.UUID("22222222-2222-2222-2222-222222222222")
