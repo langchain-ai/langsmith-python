@@ -3,9 +3,8 @@
 ``_create_usage_metadata`` normalizes an OpenAI-shaped token ``usage`` dict into
 LangSmith's canonical :class:`~langsmith.schemas.UsageMetadata`. It lives here —
 not in ``langsmith.wrappers._openai`` — so integrations can reuse it without
-importing the ``wrappers`` package (whose ``__init__`` eagerly imports a
-deprecated tombstone that warns at import time). ``wrappers._openai`` re-exports
-it for backwards compatibility.
+importing the ``wrappers`` package. ``wrappers._openai`` re-exports it for
+backwards compatibility.
 """
 
 from __future__ import annotations
