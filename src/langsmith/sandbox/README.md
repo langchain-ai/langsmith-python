@@ -227,6 +227,12 @@ with client.sandbox(
     print(result.stdout)
 ```
 
+A running sandbox can take up to 5 minutes to see objects that another client
+adds, changes or removes in the bucket. Pass `refresh_interval_seconds` to
+`s3_mount` or `gcs_mount` to shorten that. A bucket mount lists each directory it
+reads again once per interval, so a short interval on a very large directory
+slows access to it.
+
 GCS mounts require GCP auth:
 
 ```python

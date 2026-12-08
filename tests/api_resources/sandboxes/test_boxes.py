@@ -106,6 +106,7 @@ class TestBoxes:
                             "refresh_interval_seconds": 1,
                         },
                         "read_only": True,
+                        "refresh_interval_seconds": 1,
                     }
                 ],
             },
@@ -1044,6 +1045,7 @@ class TestAsyncBoxes:
                             "refresh_interval_seconds": 1,
                         },
                         "read_only": True,
+                        "refresh_interval_seconds": 1,
                     }
                 ],
             },

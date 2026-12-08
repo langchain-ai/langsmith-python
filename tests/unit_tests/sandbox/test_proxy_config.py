@@ -232,6 +232,18 @@ def test_s3_mount_sets_kms_key_only_when_encryption_given() -> None:
         s3_mount(id="s3_data", mount_path="/mnt/s3", bucket="b", encryption={"kms_key": " "})
 
 
+def test_bucket_mounts_set_refresh_interval_only_when_given() -> None:
+    assert "refresh_interval_seconds" not in s3_mount(id="data", mount_path="/mnt/data", bucket="b")
+    s3 = s3_mount(id="data", mount_path="/mnt/data", bucket="b", refresh_interval_seconds=5)
+    gcs = gcs_mount(id="data", mount_path="/mnt/data", bucket="b", refresh_interval_seconds=5)
+    assert s3["refresh_interval_seconds"] == 5
+    assert gcs["refresh_interval_seconds"] == 5
+    with pytest.raises(ValueError, match="refresh_interval_seconds"):
+        s3_mount(id="data", mount_path="/mnt/data", bucket="b", refresh_interval_seconds=0)
+    with pytest.raises(ValueError, match="refresh_interval_seconds"):
+        gcs_mount(id="data", mount_path="/mnt/data", bucket="b", refresh_interval_seconds=0)
+
+
 def test_git_mount_serializes_backend_shape() -> None:
     assert git_mount(
         id="repo",

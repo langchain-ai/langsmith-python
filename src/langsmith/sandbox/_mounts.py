@@ -35,6 +35,7 @@ class BucketMountSpecBase(TypedDict, total=False):
     """Optional fields applied per bucket-backed sandbox mount."""
 
     read_only: bool
+    refresh_interval_seconds: int
     cache: MountCacheConfig
 
 
@@ -235,6 +236,12 @@ def _copy_git_ref(ref: GitMountRefSpec) -> GitMountRefSpec:
     }
 
 
+def _require_refresh_interval_seconds(value: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError("refresh_interval_seconds must be an integer of at least 1")
+    return value
+
+
 def s3_mount(
     *,
     id: str,
@@ -245,10 +252,15 @@ def s3_mount(
     endpoint_url: str = "https://s3.amazonaws.com",
     path_style: bool = False,
     read_only: bool | None = None,
+    refresh_interval_seconds: int | None = None,
     cache: MountCacheConfig | None = None,
     encryption: MountEncryptionConfig | None = None,
 ) -> S3MountSpec:
-    """Build an S3-backed sandbox mount specification."""
+    """Build an S3-backed sandbox mount specification.
+
+    ``refresh_interval_seconds`` is the longest time before a change another
+    client made to the bucket appears in the mount. It defaults to 300 (5 minutes).
+    """
     s3: S3MountConfig = {
         "endpoint_url": _require_non_empty_string(endpoint_url, "endpoint_url"),
         "region": _require_non_empty_string(region, "region"),
@@ -266,6 +278,8 @@ def s3_mount(
     }
     if read_only is not None:
         mount["read_only"] = read_only
+    if refresh_interval_seconds is not None:
+        mount["refresh_interval_seconds"] = _require_refresh_interval_seconds(refresh_interval_seconds)
     if cache is not None:
         mount["cache"] = _copy_cache_config(cache)
     if encryption is not None:
@@ -290,9 +304,7 @@ def git_mount(
     if ref is not None:
         git["ref"] = _copy_git_ref(ref)
     if refresh_interval_seconds is not None:
-        if refresh_interval_seconds < 1:
-            raise ValueError("refresh_interval_seconds must be at least 1")
-        git["refresh_interval_seconds"] = refresh_interval_seconds
+        git["refresh_interval_seconds"] = _require_refresh_interval_seconds(refresh_interval_seconds)
 
     return {
         "id": _require_non_empty_string(id, "id"),
@@ -309,9 +321,14 @@ def gcs_mount(
     bucket: str,
     prefix: str | None = None,
     read_only: bool | None = None,
+    refresh_interval_seconds: int | None = None,
     cache: MountCacheConfig | None = None,
 ) -> GCSMountSpec:
-    """Build a GCS-backed sandbox mount specification."""
+    """Build a GCS-backed sandbox mount specification.
+
+    ``refresh_interval_seconds`` is the longest time before a change another
+    client made to the bucket appears in the mount. It defaults to 300 (5 minutes).
+    """
     gcs: GCSMountConfig = {
         "bucket": _require_non_empty_string(bucket, "bucket"),
     }
@@ -326,6 +343,8 @@ def gcs_mount(
     }
     if read_only is not None:
         mount["read_only"] = read_only
+    if refresh_interval_seconds is not None:
+        mount["refresh_interval_seconds"] = _require_refresh_interval_seconds(refresh_interval_seconds)
     if cache is not None:
         mount["cache"] = _copy_cache_config(cache)
     return mount

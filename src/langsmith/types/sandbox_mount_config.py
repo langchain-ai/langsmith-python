@@ -301,6 +301,10 @@ class MountSandboxapiS3BucketMountSpecGit(BaseModel):
     ref: Optional[MountSandboxapiS3BucketMountSpecGitRef] = None
 
     refresh_interval_seconds: Optional[int] = None
+    """RefreshIntervalSeconds is equivalent to the mount's refresh_interval_seconds.
+
+    Set only one of the two.
+    """
 
 
 class MountSandboxapiS3BucketMountSpec(BaseModel):
@@ -325,6 +329,15 @@ class MountSandboxapiS3BucketMountSpec(BaseModel):
     git: Optional[MountSandboxapiS3BucketMountSpecGit] = None
 
     read_only: Optional[bool] = None
+
+    refresh_interval_seconds: Optional[int] = None
+    """
+    RefreshIntervalSeconds is the longest a bucket or git mount goes without picking
+    up a change made at its source, such as an object another client added to the
+    bucket. Defaults to 300 for bucket mounts and 30 for git mounts. A bucket mount
+    lists each directory it reads again once per interval, so a short interval on a
+    very large directory slows access to it.
+    """
 
 
 class MountSandboxapiGcsBucketMountSpecGcs(BaseModel):
@@ -386,6 +399,10 @@ class MountSandboxapiGcsBucketMountSpecGit(BaseModel):
     ref: Optional[MountSandboxapiGcsBucketMountSpecGitRef] = None
 
     refresh_interval_seconds: Optional[int] = None
+    """RefreshIntervalSeconds is equivalent to the mount's refresh_interval_seconds.
+
+    Set only one of the two.
+    """
 
 
 class MountSandboxapiGcsBucketMountSpecS3(BaseModel):
@@ -421,6 +438,15 @@ class MountSandboxapiGcsBucketMountSpec(BaseModel):
 
     read_only: Optional[bool] = None
 
+    refresh_interval_seconds: Optional[int] = None
+    """
+    RefreshIntervalSeconds is the longest a bucket or git mount goes without picking
+    up a change made at its source, such as an object another client added to the
+    bucket. Defaults to 300 for bucket mounts and 30 for git mounts. A bucket mount
+    lists each directory it reads again once per interval, so a short interval on a
+    very large directory slows access to it.
+    """
+
     s3: Optional[MountSandboxapiGcsBucketMountSpecS3] = None
 
 
@@ -436,6 +462,10 @@ class MountSandboxapiGitRepoMountSpecGit(BaseModel):
     ref: Optional[MountSandboxapiGitRepoMountSpecGitRef] = None
 
     refresh_interval_seconds: Optional[int] = None
+    """RefreshIntervalSeconds is equivalent to the mount's refresh_interval_seconds.
+
+    Set only one of the two.
+    """
 
 
 class MountSandboxapiGitRepoMountSpecAzureBlob(BaseModel):
@@ -518,6 +548,15 @@ class MountSandboxapiGitRepoMountSpec(BaseModel):
 
     read_only: Optional[bool] = None
 
+    refresh_interval_seconds: Optional[int] = None
+    """
+    RefreshIntervalSeconds is the longest a bucket or git mount goes without picking
+    up a change made at its source, such as an object another client added to the
+    bucket. Defaults to 300 for bucket mounts and 30 for git mounts. A bucket mount
+    lists each directory it reads again once per interval, so a short interval on a
+    very large directory slows access to it.
+    """
+
     s3: Optional[MountSandboxapiGitRepoMountSpecS3] = None
 
 
@@ -580,6 +619,10 @@ class MountSandboxapiContextHubRepoMountSpecGit(BaseModel):
     ref: Optional[MountSandboxapiContextHubRepoMountSpecGitRef] = None
 
     refresh_interval_seconds: Optional[int] = None
+    """RefreshIntervalSeconds is equivalent to the mount's refresh_interval_seconds.
+
+    Set only one of the two.
+    """
 
 
 class MountSandboxapiContextHubRepoMountSpecS3(BaseModel):
@@ -614,6 +657,15 @@ class MountSandboxapiContextHubRepoMountSpec(BaseModel):
     git: Optional[MountSandboxapiContextHubRepoMountSpecGit] = None
 
     read_only: Optional[bool] = None
+
+    refresh_interval_seconds: Optional[int] = None
+    """
+    RefreshIntervalSeconds is the longest a bucket or git mount goes without picking
+    up a change made at its source, such as an object another client added to the
+    bucket. Defaults to 300 for bucket mounts and 30 for git mounts. A bucket mount
+    lists each directory it reads again once per interval, so a short interval on a
+    very large directory slows access to it.
+    """
 
     s3: Optional[MountSandboxapiContextHubRepoMountSpecS3] = None
 
@@ -677,6 +729,10 @@ class MountSandboxapiAzureBlobContainerMountSpecGit(BaseModel):
     ref: Optional[MountSandboxapiAzureBlobContainerMountSpecGitRef] = None
 
     refresh_interval_seconds: Optional[int] = None
+    """RefreshIntervalSeconds is equivalent to the mount's refresh_interval_seconds.
+
+    Set only one of the two.
+    """
 
 
 class MountSandboxapiAzureBlobContainerMountSpecS3(BaseModel):
@@ -711,6 +767,15 @@ class MountSandboxapiAzureBlobContainerMountSpec(BaseModel):
     git: Optional[MountSandboxapiAzureBlobContainerMountSpecGit] = None
 
     read_only: Optional[bool] = None
+
+    refresh_interval_seconds: Optional[int] = None
+    """
+    RefreshIntervalSeconds is the longest a bucket or git mount goes without picking
+    up a change made at its source, such as an object another client added to the
+    bucket. Defaults to 300 for bucket mounts and 30 for git mounts. A bucket mount
+    lists each directory it reads again once per interval, so a short interval on a
+    very large directory slows access to it.
+    """
 
     s3: Optional[MountSandboxapiAzureBlobContainerMountSpecS3] = None
 
