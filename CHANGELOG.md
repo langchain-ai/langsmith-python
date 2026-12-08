@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.16.10](https://github.com/langchain-ai/langsmith-python/compare/v0.16.9...v0.16.10) (2026-12-08)
+
+
+### Features
+
+* **deprecation:** move the v1 SaaS sunset to Feb 15, 2027 ([45380f0](https://github.com/langchain-ai/langsmith-python/commit/45380f091344fbd7243030824af04f0b14a134d7))
+
+
+### Bug Fixes
+
+* **python:** stop DeprecationWarning on import on Python 3.14 ([f406ee0](https://github.com/langchain-ai/langsmith-python/commit/f406ee0e6d699cc1785748da0e0ffdb690dca2c2))
+
+
+### Chores
+
+* **deps-dev:** bump types-pyyaml from 6.0.12.20260906 to 6.0.12.20261113 in /sdks/python ([08aef71](https://github.com/langchain-ai/langsmith-python/commit/08aef7144a831145d2e8d20f6648e93e4371efde))
+* **deps:** bump the minor-and-patch group across 1 directory with 10 updates ([b3fe599](https://github.com/langchain-ai/langsmith-python/commit/b3fe5995a623cf665e5553f6af627524a27daf15))
+
 ## [0.16.9](https://github.com/langchain-ai/langsmith-python/compare/v0.16.8...v0.16.9) (2026-12-04)
 
 
