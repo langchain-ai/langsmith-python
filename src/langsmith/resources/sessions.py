@@ -16,6 +16,7 @@ from ..types import (
     session_create_v2_params,
     session_dashboard_params,
     session_update_v2_params,
+    session_delete_many_params,
     session_retrieve_v2_params,
 )
 from .._httpx import httpx
@@ -37,6 +38,7 @@ from ..types.custom_charts_section import CustomChartsSection
 from ..types.timedelta_input_param import TimedeltaInputParam
 from ..types.run_stats_group_by_param import RunStatsGroupByParam
 from ..types.session_resolve_response import SessionResolveResponse
+from ..types.session_delete_many_response import SessionDeleteManyResponse
 
 __all__ = ["SessionsResource", "AsyncSessionsResource"]
 
@@ -262,6 +264,9 @@ class SessionsResource(SyncAPIResource):
             cast_to=TracerSession,
         )
 
+    @typing_extensions.deprecated(
+        "Deprecated: use delete_v2 instead, which calls DELETE /api/v2/sessions/{session_id}. The v1 endpoint is scheduled for removal on Jul 1, 2027."
+    )
     def delete(
         self,
         project_id: str,
@@ -441,6 +446,87 @@ class SessionsResource(SyncAPIResource):
                 extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
             ),
             cast_to=CustomChartsSection,
+        )
+
+    def delete_many(
+        self,
+        *,
+        session_ids: SequenceNotStr[str],
+        # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
+        # The extra values given here take precedence over values defined on the client or passed to this method.
+        extra_headers: Headers | None = None,
+        extra_query: Query | None = None,
+        extra_body: Body | None = None,
+        timeout: float | httpx.Timeout | None | NotGiven = not_given,
+    ) -> SessionDeleteManyResponse:
+        """
+        Deletes up to 100 tracing projects or experiments, each independently: a project
+        that cannot be deleted is kept and reported as FAILED without stopping the
+        others. Returns one status per distinct ID, in request order. A project that
+        does not exist, including one already deleted, is reported as DELETED, so the
+        request is safe to retry. Deleted projects are removed before the response;
+        their runs, feedback and stored files are cleaned up in the background shortly
+        after.
+
+        Args:
+          session_ids: Project or experiment UUIDs (repeat the parameter; maximum 100 distinct)
+
+          extra_headers: Send extra headers
+
+          extra_query: Add additional query parameters to the request
+
+          extra_body: Add additional JSON properties to the request
+
+          timeout: Override the client-level default timeout for this request, in seconds
+        """
+        return self._delete(
+            "/api/v2/sessions",
+            options=make_request_options(
+                extra_headers=extra_headers,
+                extra_query=extra_query,
+                extra_body=extra_body,
+                timeout=timeout,
+                query=maybe_transform({"session_ids": session_ids}, session_delete_many_params.SessionDeleteManyParams),
+            ),
+            cast_to=SessionDeleteManyResponse,
+        )
+
+    def delete_v2(
+        self,
+        session_id: str,
+        *,
+        # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
+        # The extra values given here take precedence over values defined on the client or passed to this method.
+        extra_headers: Headers | None = None,
+        extra_query: Query | None = None,
+        extra_body: Body | None = None,
+        timeout: float | httpx.Timeout | None | NotGiven = not_given,
+    ) -> None:
+        """Deletes a tracing project or experiment.
+
+        The project is removed before the
+        response; its runs, feedback and stored files are cleaned up in the background
+        shortly after. Deleting a project that does not exist, including one already
+        deleted, also returns 204, so the request is safe to retry.
+
+        Args:
+          extra_headers: Send extra headers
+
+          extra_query: Add additional query parameters to the request
+
+          extra_body: Add additional JSON properties to the request
+
+          timeout: Override the client-level default timeout for this request, in seconds
+        """
+        if not session_id:
+            raise ValueError(f"Expected a non-empty value for `session_id` but received {session_id!r}")
+        extra_headers = {"Accept": "*/*", **(extra_headers or {})}
+        return self._delete(
+            path_template("/api/v2/sessions/{session_id}", session_id=session_id),
+            options=make_request_options(
+                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+            ),
+            cast_to=NoneType,
         )
 
     def list_v2(
@@ -961,6 +1047,9 @@ class AsyncSessionsResource(AsyncAPIResource):
             cast_to=TracerSession,
         )
 
+    @typing_extensions.deprecated(
+        "Deprecated: use delete_v2 instead, which calls DELETE /api/v2/sessions/{session_id}. The v1 endpoint is scheduled for removal on Jul 1, 2027."
+    )
     async def delete(
         self,
         project_id: str,
@@ -1140,6 +1229,89 @@ class AsyncSessionsResource(AsyncAPIResource):
                 extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
             ),
             cast_to=CustomChartsSection,
+        )
+
+    async def delete_many(
+        self,
+        *,
+        session_ids: SequenceNotStr[str],
+        # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
+        # The extra values given here take precedence over values defined on the client or passed to this method.
+        extra_headers: Headers | None = None,
+        extra_query: Query | None = None,
+        extra_body: Body | None = None,
+        timeout: float | httpx.Timeout | None | NotGiven = not_given,
+    ) -> SessionDeleteManyResponse:
+        """
+        Deletes up to 100 tracing projects or experiments, each independently: a project
+        that cannot be deleted is kept and reported as FAILED without stopping the
+        others. Returns one status per distinct ID, in request order. A project that
+        does not exist, including one already deleted, is reported as DELETED, so the
+        request is safe to retry. Deleted projects are removed before the response;
+        their runs, feedback and stored files are cleaned up in the background shortly
+        after.
+
+        Args:
+          session_ids: Project or experiment UUIDs (repeat the parameter; maximum 100 distinct)
+
+          extra_headers: Send extra headers
+
+          extra_query: Add additional query parameters to the request
+
+          extra_body: Add additional JSON properties to the request
+
+          timeout: Override the client-level default timeout for this request, in seconds
+        """
+        return await self._delete(
+            "/api/v2/sessions",
+            options=make_request_options(
+                extra_headers=extra_headers,
+                extra_query=extra_query,
+                extra_body=extra_body,
+                timeout=timeout,
+                query=await async_maybe_transform(
+                    {"session_ids": session_ids}, session_delete_many_params.SessionDeleteManyParams
+                ),
+            ),
+            cast_to=SessionDeleteManyResponse,
+        )
+
+    async def delete_v2(
+        self,
+        session_id: str,
+        *,
+        # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
+        # The extra values given here take precedence over values defined on the client or passed to this method.
+        extra_headers: Headers | None = None,
+        extra_query: Query | None = None,
+        extra_body: Body | None = None,
+        timeout: float | httpx.Timeout | None | NotGiven = not_given,
+    ) -> None:
+        """Deletes a tracing project or experiment.
+
+        The project is removed before the
+        response; its runs, feedback and stored files are cleaned up in the background
+        shortly after. Deleting a project that does not exist, including one already
+        deleted, also returns 204, so the request is safe to retry.
+
+        Args:
+          extra_headers: Send extra headers
+
+          extra_query: Add additional query parameters to the request
+
+          extra_body: Add additional JSON properties to the request
+
+          timeout: Override the client-level default timeout for this request, in seconds
+        """
+        if not session_id:
+            raise ValueError(f"Expected a non-empty value for `session_id` but received {session_id!r}")
+        extra_headers = {"Accept": "*/*", **(extra_headers or {})}
+        return await self._delete(
+            path_template("/api/v2/sessions/{session_id}", session_id=session_id),
+            options=make_request_options(
+                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+            ),
+            cast_to=NoneType,
         )
 
     def list_v2(
@@ -1458,14 +1630,22 @@ class SessionsResourceWithRawResponse:
                 sessions.update,  # pyright: ignore[reportDeprecated],
             )
         )
-        self.delete = to_raw_response_wrapper(
-            sessions.delete,
+        self.delete = (  # pyright: ignore[reportDeprecated]
+            to_raw_response_wrapper(
+                sessions.delete,  # pyright: ignore[reportDeprecated],
+            )
         )
         self.create_v2 = to_raw_response_wrapper(
             sessions.create_v2,
         )
         self.dashboard = to_raw_response_wrapper(
             sessions.dashboard,
+        )
+        self.delete_many = to_raw_response_wrapper(
+            sessions.delete_many,
+        )
+        self.delete_v2 = to_raw_response_wrapper(
+            sessions.delete_v2,
         )
         self.list_v2 = to_raw_response_wrapper(
             sessions.list_v2,
@@ -1500,14 +1680,22 @@ class AsyncSessionsResourceWithRawResponse:
                 sessions.update,  # pyright: ignore[reportDeprecated],
             )
         )
-        self.delete = async_to_raw_response_wrapper(
-            sessions.delete,
+        self.delete = (  # pyright: ignore[reportDeprecated]
+            async_to_raw_response_wrapper(
+                sessions.delete,  # pyright: ignore[reportDeprecated],
+            )
         )
         self.create_v2 = async_to_raw_response_wrapper(
             sessions.create_v2,
         )
         self.dashboard = async_to_raw_response_wrapper(
             sessions.dashboard,
+        )
+        self.delete_many = async_to_raw_response_wrapper(
+            sessions.delete_many,
+        )
+        self.delete_v2 = async_to_raw_response_wrapper(
+            sessions.delete_v2,
         )
         self.list_v2 = async_to_raw_response_wrapper(
             sessions.list_v2,
@@ -1542,14 +1730,22 @@ class SessionsResourceWithStreamingResponse:
                 sessions.update,  # pyright: ignore[reportDeprecated],
             )
         )
-        self.delete = to_streamed_response_wrapper(
-            sessions.delete,
+        self.delete = (  # pyright: ignore[reportDeprecated]
+            to_streamed_response_wrapper(
+                sessions.delete,  # pyright: ignore[reportDeprecated],
+            )
         )
         self.create_v2 = to_streamed_response_wrapper(
             sessions.create_v2,
         )
         self.dashboard = to_streamed_response_wrapper(
             sessions.dashboard,
+        )
+        self.delete_many = to_streamed_response_wrapper(
+            sessions.delete_many,
+        )
+        self.delete_v2 = to_streamed_response_wrapper(
+            sessions.delete_v2,
         )
         self.list_v2 = to_streamed_response_wrapper(
             sessions.list_v2,
@@ -1584,14 +1780,22 @@ class AsyncSessionsResourceWithStreamingResponse:
                 sessions.update,  # pyright: ignore[reportDeprecated],
             )
         )
-        self.delete = async_to_streamed_response_wrapper(
-            sessions.delete,
+        self.delete = (  # pyright: ignore[reportDeprecated]
+            async_to_streamed_response_wrapper(
+                sessions.delete,  # pyright: ignore[reportDeprecated],
+            )
         )
         self.create_v2 = async_to_streamed_response_wrapper(
             sessions.create_v2,
         )
         self.dashboard = async_to_streamed_response_wrapper(
             sessions.dashboard,
+        )
+        self.delete_many = async_to_streamed_response_wrapper(
+            sessions.delete_many,
+        )
+        self.delete_v2 = async_to_streamed_response_wrapper(
+            sessions.delete_v2,
         )
         self.list_v2 = async_to_streamed_response_wrapper(
             sessions.list_v2,
