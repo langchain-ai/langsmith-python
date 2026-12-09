@@ -63,8 +63,12 @@ class SqlResource(SyncAPIResource):
         Args:
           project_ids: ProjectIDs are the tracing projects the query can read.
 
-          query: Query is a single read-only SQL statement. Queries over runs need a start_time
-              lower bound.
+          query: Query is a single read-only SQL statement in PostgreSQL-style syntax. Queries
+              over runs need a `start_time` lower bound. Read JSON fields such as metadata
+              with `->` and `->>`, e.g. `metadata->>'key'`; `->>` also reads JSON stored as
+              text, e.g. `(outputs->>'content')->>'status'`. Count conditionally with
+              `count(*) FILTER (WHERE ...)`. inputs, outputs and error can be selected but not
+              used in conditions; match text in them with `SEARCH(column, 'text')` in `WHERE`.
 
           extra_headers: Send extra headers
 
@@ -133,8 +137,12 @@ class AsyncSqlResource(AsyncAPIResource):
         Args:
           project_ids: ProjectIDs are the tracing projects the query can read.
 
-          query: Query is a single read-only SQL statement. Queries over runs need a start_time
-              lower bound.
+          query: Query is a single read-only SQL statement in PostgreSQL-style syntax. Queries
+              over runs need a `start_time` lower bound. Read JSON fields such as metadata
+              with `->` and `->>`, e.g. `metadata->>'key'`; `->>` also reads JSON stored as
+              text, e.g. `(outputs->>'content')->>'status'`. Count conditionally with
+              `count(*) FILTER (WHERE ...)`. inputs, outputs and error can be selected but not
+              used in conditions; match text in them with `SEARCH(column, 'text')` in `WHERE`.
 
           extra_headers: Send extra headers
 

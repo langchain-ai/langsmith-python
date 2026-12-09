@@ -14,7 +14,12 @@ class SqlQueryParams(TypedDict, total=False):
     """ProjectIDs are the tracing projects the query can read."""
 
     query: Required[str]
-    """Query is a single read-only SQL statement.
+    """Query is a single read-only SQL statement in PostgreSQL-style syntax.
 
-    Queries over runs need a start_time lower bound.
+    Queries over runs need a `start_time` lower bound. Read JSON fields such as
+    metadata with `->` and `->>`, e.g. `metadata->>'key'`; `->>` also reads JSON
+    stored as text, e.g. `(outputs->>'content')->>'status'`. Count conditionally
+    with `count(*) FILTER (WHERE ...)`. inputs, outputs and error can be selected
+    but not used in conditions; match text in them with `SEARCH(column, 'text')` in
+    `WHERE`.
     """
