@@ -1398,6 +1398,9 @@ class CustomChartsSection(BaseModel):
 
     title: str
 
+    created_by: Optional[str] = None
+    """Display name of the dashboard creator, when visible."""
+
     description: Optional[str] = None
 
     index: Optional[int] = None
