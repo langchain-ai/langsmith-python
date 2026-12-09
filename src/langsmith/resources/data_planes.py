@@ -409,6 +409,7 @@ class DataPlanesResource(SyncAPIResource):
         fleet_oidc: data_plane_update_params.FleetOidc | Omit = omit,
         ingress: data_plane_update_params.Ingress | Omit = omit,
         maintenance_window: str | Omit = omit,
+        sandbox_hosts: data_plane_update_params.SandboxHosts | Omit = omit,
         ttl: data_plane_update_params.Ttl | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
         # The extra values given here take precedence over values defined on the client or passed to this method.
@@ -433,6 +434,9 @@ class DataPlanesResource(SyncAPIResource):
           maintenance_window: MaintenanceWindow is a weekly UTC window such as sun:02:00-sun:04:00, starting
               on the hour. It lasts 2 hours on AWS and GCP, or 4 hours on Azure.
 
+          sandbox_hosts: SandboxHosts changes the sandbox host pool size. AWS only; fails when sandboxes
+              are off. Omitted fields keep their value.
+
           ttl: TTL changes blob retention. Not supported for GCP data planes. Omitted fields
               keep their value.
 
@@ -454,6 +458,7 @@ class DataPlanesResource(SyncAPIResource):
                     "fleet_oidc": fleet_oidc,
                     "ingress": ingress,
                     "maintenance_window": maintenance_window,
+                    "sandbox_hosts": sandbox_hosts,
                     "ttl": ttl,
                 },
                 data_plane_update_params.DataPlaneUpdateParams,
@@ -932,6 +937,7 @@ class AsyncDataPlanesResource(AsyncAPIResource):
         fleet_oidc: data_plane_update_params.FleetOidc | Omit = omit,
         ingress: data_plane_update_params.Ingress | Omit = omit,
         maintenance_window: str | Omit = omit,
+        sandbox_hosts: data_plane_update_params.SandboxHosts | Omit = omit,
         ttl: data_plane_update_params.Ttl | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
         # The extra values given here take precedence over values defined on the client or passed to this method.
@@ -956,6 +962,9 @@ class AsyncDataPlanesResource(AsyncAPIResource):
           maintenance_window: MaintenanceWindow is a weekly UTC window such as sun:02:00-sun:04:00, starting
               on the hour. It lasts 2 hours on AWS and GCP, or 4 hours on Azure.
 
+          sandbox_hosts: SandboxHosts changes the sandbox host pool size. AWS only; fails when sandboxes
+              are off. Omitted fields keep their value.
+
           ttl: TTL changes blob retention. Not supported for GCP data planes. Omitted fields
               keep their value.
 
@@ -977,6 +986,7 @@ class AsyncDataPlanesResource(AsyncAPIResource):
                     "fleet_oidc": fleet_oidc,
                     "ingress": ingress,
                     "maintenance_window": maintenance_window,
+                    "sandbox_hosts": sandbox_hosts,
                     "ttl": ttl,
                 },
                 data_plane_update_params.DataPlaneUpdateParams,

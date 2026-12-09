@@ -7,7 +7,7 @@ from typing_extensions import TypedDict
 
 from .._types import SequenceNotStr
 
-__all__ = ["DataPlaneUpdateParams", "Firewall", "FleetOidc", "Ingress", "Ttl"]
+__all__ = ["DataPlaneUpdateParams", "Firewall", "FleetOidc", "Ingress", "SandboxHosts", "Ttl"]
 
 
 class DataPlaneUpdateParams(TypedDict, total=False):
@@ -33,6 +33,12 @@ class DataPlaneUpdateParams(TypedDict, total=False):
     """
     MaintenanceWindow is a weekly UTC window such as sun:02:00-sun:04:00, starting
     on the hour. It lasts 2 hours on AWS and GCP, or 4 hours on Azure.
+    """
+
+    sandbox_hosts: SandboxHosts
+    """SandboxHosts changes the sandbox host pool size.
+
+    AWS only; fails when sandboxes are off. Omitted fields keep their value.
     """
 
     ttl: Ttl
@@ -137,6 +143,31 @@ class Ingress(TypedDict, total=False):
     Empty allows all sources. On AWS, a private load balancer also always allows the
     data plane VPC CIDR. On GCP, the load balancer also always allows the cluster's
     node and pod CIDRs.
+    """
+
+
+class SandboxHosts(TypedDict, total=False):
+    """SandboxHosts changes the sandbox host pool size.
+
+    AWS only; fails when sandboxes are off. Omitted fields keep their value.
+    """
+
+    headroom_hosts: int
+    """
+    HeadroomHosts is how many empty hosts are kept ready above current need, from 0
+    to max_hosts. Keeps its value when omitted.
+    """
+
+    max_hosts: int
+    """
+    MaxHosts is the most sandbox hosts the pool scales up to, at least min_hosts and
+    at most max_hosts_limit. Keeps its value when omitted.
+    """
+
+    min_hosts: int
+    """
+    MinHosts is the fewest sandbox hosts kept running, at least 1 and at most
+    max_hosts. Keeps its value when omitted.
     """
 
 

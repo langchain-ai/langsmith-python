@@ -13,6 +13,7 @@ __all__ = [
     "ProvisioningSettings",
     "ProvisioningSettingsByoiam",
     "ProvisioningSettingsByovpc",
+    "SandboxHosts",
     "Ttl",
     "Workspace",
 ]
@@ -189,6 +190,31 @@ class ProvisioningSettings(BaseModel):
     """
 
 
+class SandboxHosts(BaseModel):
+    """SandboxHosts sizes the pool of hosts that run sandboxes.
+
+    AWS only; omitted when sandboxes are off.
+    """
+
+    headroom_hosts: int
+    """HeadroomHosts is how many empty hosts are kept ready above current need."""
+
+    max_hosts: int
+    """MaxHosts is the most sandbox hosts the pool scales up to."""
+
+    max_hosts_limit: int
+    """MaxHostsLimit is the highest max_hosts this data plane accepts.
+
+    Contact LangChain to raise it.
+    """
+
+    min_hosts: int
+    """MinHosts is the fewest sandbox hosts kept running, even when no sandboxes run.
+
+    Raise it before a large burst so sandboxes start without waiting for new hosts.
+    """
+
+
 class Ttl(BaseModel):
     enabled: bool
     """Enabled is whether blob retention applies."""
@@ -226,6 +252,12 @@ class DataPlane(BaseModel):
     provisioning_settings: Optional[ProvisioningSettings] = None
 
     region: Optional[str] = None
+
+    sandbox_hosts: Optional[SandboxHosts] = None
+    """SandboxHosts sizes the pool of hosts that run sandboxes.
+
+    AWS only; omitted when sandboxes are off.
+    """
 
     status: Optional[
         Literal[

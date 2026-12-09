@@ -307,6 +307,11 @@ class TestDataPlanes:
             },
             ingress={"allowed_source_cidrs": ["string"]},
             maintenance_window="maintenance_window",
+            sandbox_hosts={
+                "headroom_hosts": 0,
+                "max_hosts": 1,
+                "min_hosts": 1,
+            },
             ttl={
                 "enabled": True,
                 "long_days": 0,
@@ -723,6 +728,11 @@ class TestAsyncDataPlanes:
             },
             ingress={"allowed_source_cidrs": ["string"]},
             maintenance_window="maintenance_window",
+            sandbox_hosts={
+                "headroom_hosts": 0,
+                "max_hosts": 1,
+                "min_hosts": 1,
+            },
             ttl={
                 "enabled": True,
                 "long_days": 0,
