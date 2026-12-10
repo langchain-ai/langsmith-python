@@ -8,7 +8,7 @@ import queue
 import uuid
 from unittest.mock import MagicMock
 
-import orjson
+import meteorjson as orjson
 
 from langsmith import Client
 from langsmith.run_trees import AuthHeaders, RunTree, WriteReplica

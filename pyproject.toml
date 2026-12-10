@@ -12,7 +12,7 @@ dependencies = [
   # hand-written client (tracing, evaluation, run trees, ...)
   "pydantic>=2,<3",
   "requests>=2.0.0",
-  "orjson>=3.9.14; platform_python_implementation != 'PyPy'",
+  "meteorjson>=3.13.0; platform_python_implementation != 'PyPy'",
   "httpx2>=2,<3",
   "requests-toolbelt>=1.0.0",
   "zstandard>=0.23.0",
@@ -138,7 +138,7 @@ required-version = ">=0.9"
 exclude-newer = "P7D"
 # livekit-agents 1.9.0 (released 2026-11-25) carries the patched OpenTelemetry floor. Remove this
 # exception after 2026-12-02, once that release is older than the seven-day quarantine.
-exclude-newer-package = { livekit-agents = "2026-11-27T00:00:00Z" }
+exclude-newer-package = { livekit-agents = "2026-11-27T00:00:00Z", meteorjson = "2026-12-10T00:00:00Z" }
 # Retain security floors over transitive pins (livekit-agents: json-repair;
 # strands-agents: mcp; pipecat-ai and strands-agents-tools: pillow<13, which needs Python 3.11).
 # Every patched Soup Sieve needs Python 3.11.5, so the lockfile leaves strands-agents-tools (its only

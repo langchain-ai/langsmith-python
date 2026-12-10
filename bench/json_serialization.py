@@ -3,7 +3,7 @@ import time
 import zlib
 from concurrent.futures import ThreadPoolExecutor
 
-import orjson
+import meteorjson as orjson
 
 
 def create_json_with_large_array(length):

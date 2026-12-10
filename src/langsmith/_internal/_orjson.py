@@ -1,7 +1,7 @@
 """Stubs for orjson operations, compatible with PyPy via a json fallback."""
 
 try:
-    from orjson import (
+    from meteorjson import (
         OPT_NON_STR_KEYS,
         OPT_PASSTHROUGH_SUBCLASS,
         OPT_SERIALIZE_DATACLASS,
