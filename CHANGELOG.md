@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.16.12](https://github.com/langchain-ai/langsmith-python/compare/v0.16.11...v0.16.12) (2026-12-10)
+
+
+### Features
+
+* **byoc:** serve GCP data planes at a customer hostname ([afb697f](https://github.com/langchain-ai/langsmith-python/commit/afb697fc13e63717407c02e6c8460b33cee6eb7e))
+
+
+### Bug Fixes
+
+* **sdk-python:** import langsmith.schemas on pydantic &lt;2.9 ([fce7670](https://github.com/langchain-ai/langsmith-python/commit/fce7670db01be549705ad235bed5696306f7ac3e))
+
+
+### Chores
+
+* **deps-dev:** bump cachetools from 7.2.0 to 8.0.5 in /sdks/python ([f1019ef](https://github.com/langchain-ai/langsmith-python/commit/f1019ef0eb8c3b16df702f7f19f32be8aa2509be))
+* **deps-dev:** bump the minor-and-patch group in /sdks/python with 3 updates ([1bcb09b](https://github.com/langchain-ai/langsmith-python/commit/1bcb09b18a44311390257955c275cce45b7d7660))
+
 ## [0.16.11](https://github.com/langchain-ai/langsmith-python/compare/v0.16.10...v0.16.11) (2026-12-10)
 
 
