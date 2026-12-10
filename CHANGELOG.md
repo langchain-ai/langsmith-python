@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.16.11](https://github.com/langchain-ai/langsmith-python/compare/v0.16.10...v0.16.11) (2026-12-10)
+
+
+### Features
+
+* **annotation-queues:** let backward item lists start from the end ([4de39a0](https://github.com/langchain-ai/langsmith-python/commit/4de39a032db16af01e42d5cd0878ae17b253415c))
+* **byoc:** accept a custom hostname for Azure data planes ([452d07e](https://github.com/langchain-ai/langsmith-python/commit/452d07ec836813705aed213232aa0b94f9083c67))
+* **charts:** record and show dashboard creators ([7c872e4](https://github.com/langchain-ai/langsmith-python/commit/7c872e41f3244acda70f835cc4abc878f380f70e))
+* **data-planes:** let BYOC customers set the sandbox host pool size on AWS ([e0046bd](https://github.com/langchain-ai/langsmith-python/commit/e0046bdb65af8e5cacc1b17bec131a9397d1774f))
+* **sandboxes:** configurable refresh interval for bucket mounts ([be3fbf4](https://github.com/langchain-ai/langsmith-python/commit/be3fbf4760d45287ce32192557f2857141961802))
+* **sessions:** add Go v2 project delete routes ([875dcfb](https://github.com/langchain-ai/langsmith-python/commit/875dcfb10f5d70197f0dd6eaf3e01bb12cb41a98))
+
+
+### Bug Fixes
+
+* **langsmith:** replace orjson with meteorjson ([88fd23c](https://github.com/langchain-ai/langsmith-python/commit/88fd23ca1a5fbd9678c9412c52d0f89dcfff04ef))
+* **python:** stop DeprecationWarning on `from langsmith.wrappers import ...` ([6498bc8](https://github.com/langchain-ai/langsmith-python/commit/6498bc8965973349648cbf6d3e565b3f63127a43))
+
+
+### Chores
+
+* **deps-dev:** bump the minor-and-patch group in /sdks/python with 2 updates ([9369135](https://github.com/langchain-ai/langsmith-python/commit/93691359e150756d2199c5079a49f1b7972d7879))
+* **deps-dev:** bump types-psutil from 7.2.2.20261111 to 7.2.2.20261122 in /sdks/python ([476a9db](https://github.com/langchain-ai/langsmith-python/commit/476a9db5d283493f7ea1e015fab4e0f064d7525e))
+
+
+### Documentation
+
+* **sql:** describe the SQL dialect for query_sql and sql query ([9a89372](https://github.com/langchain-ai/langsmith-python/commit/9a893727ccb64fcc7e046817b59af354295c1331))
+
+
+### Build System
+
+* **python-sdk:** require multipart 2.0.2 for development ([5fe4d43](https://github.com/langchain-ai/langsmith-python/commit/5fe4d43b2c0b034e16b30b1633e35b83a8e9a715))
+
 ## [0.16.10](https://github.com/langchain-ai/langsmith-python/compare/v0.16.9...v0.16.10) (2026-12-08)
 
 
