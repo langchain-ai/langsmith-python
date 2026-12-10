@@ -130,6 +130,7 @@ class TestDataPlanes:
                 }
             ],
             byoiam={"is_enabled": True},
+            custom_hostname="custom_hostname",
             private_link=True,
             public_load_balancer=True,
         )
@@ -551,6 +552,7 @@ class TestAsyncDataPlanes:
                 }
             ],
             byoiam={"is_enabled": True},
+            custom_hostname="custom_hostname",
             private_link=True,
             public_load_balancer=True,
         )

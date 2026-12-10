@@ -249,6 +249,16 @@ class AzureDataPlaneCreateRequest(TypedDict, total=False):
     assignment on the resource group.
     """
 
+    custom_hostname: str
+    """
+    CustomHostname is the data plane hostname, such as langsmith.example.com. Write
+    the certificate chain and the unencrypted PKCS#8 key as one PEM secret,
+    langsmith-tls, in the data plane Key Vault. Point the hostname and \\**.hostname
+    at the ingress address. LangSmith makes no DNS records and no certificates for
+    it. It cannot change after creation. Omit it for
+    <data plane ID>.<LangSmith BYOC zone>.
+    """
+
     private_link: bool
     """
     PrivateLink adds an Azure Private Link Service, so private endpoints in other

@@ -151,6 +151,7 @@ class DataPlanesResource(SyncAPIResource):
         vpc_cidr: str,
         additional_tags: Iterable[data_plane_create_params.AzureDataPlaneCreateRequestAdditionalTag] | Omit = omit,
         byoiam: data_plane_create_params.AzureDataPlaneCreateRequestByoiam | Omit = omit,
+        custom_hostname: str | Omit = omit,
         private_link: bool | Omit = omit,
         public_load_balancer: bool | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
@@ -199,6 +200,13 @@ class DataPlanesResource(SyncAPIResource):
           byoiam: Use customer-managed identities created by the LangSmith BYOC Terraform module
               with byo_iam = true. LangSmith then needs no User Access Administrator
               assignment on the resource group.
+
+          custom_hostname: CustomHostname is the data plane hostname, such as langsmith.example.com. Write
+              the certificate chain and the unencrypted PKCS#8 key as one PEM secret,
+              langsmith-tls, in the data plane Key Vault. Point the hostname and \\**.hostname
+              at the ingress address. LangSmith makes no DNS records and no certificates for
+              it. It cannot change after creation. Omit it for
+              <data plane ID>.<LangSmith BYOC zone>.
 
           private_link: PrivateLink adds an Azure Private Link Service, so private endpoints in other
               VNets reach the data plane without peering. Requires a private load balancer.
@@ -318,6 +326,7 @@ class DataPlanesResource(SyncAPIResource):
         vpc_cidr: str | Omit = omit,
         azure_entra_tenant_id: str | Omit = omit,
         resource_group_id: str | Omit = omit,
+        custom_hostname: str | Omit = omit,
         private_link: bool | Omit = omit,
         gcp_project_id: str | Omit = omit,
         provisioner_service_account: str | Omit = omit,
@@ -352,6 +361,7 @@ class DataPlanesResource(SyncAPIResource):
                     "vpc_cidr": vpc_cidr,
                     "azure_entra_tenant_id": azure_entra_tenant_id,
                     "resource_group_id": resource_group_id,
+                    "custom_hostname": custom_hostname,
                     "private_link": private_link,
                     "gcp_project_id": gcp_project_id,
                     "provisioner_service_account": provisioner_service_account,
@@ -679,6 +689,7 @@ class AsyncDataPlanesResource(AsyncAPIResource):
         vpc_cidr: str,
         additional_tags: Iterable[data_plane_create_params.AzureDataPlaneCreateRequestAdditionalTag] | Omit = omit,
         byoiam: data_plane_create_params.AzureDataPlaneCreateRequestByoiam | Omit = omit,
+        custom_hostname: str | Omit = omit,
         private_link: bool | Omit = omit,
         public_load_balancer: bool | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
@@ -727,6 +738,13 @@ class AsyncDataPlanesResource(AsyncAPIResource):
           byoiam: Use customer-managed identities created by the LangSmith BYOC Terraform module
               with byo_iam = true. LangSmith then needs no User Access Administrator
               assignment on the resource group.
+
+          custom_hostname: CustomHostname is the data plane hostname, such as langsmith.example.com. Write
+              the certificate chain and the unencrypted PKCS#8 key as one PEM secret,
+              langsmith-tls, in the data plane Key Vault. Point the hostname and \\**.hostname
+              at the ingress address. LangSmith makes no DNS records and no certificates for
+              it. It cannot change after creation. Omit it for
+              <data plane ID>.<LangSmith BYOC zone>.
 
           private_link: PrivateLink adds an Azure Private Link Service, so private endpoints in other
               VNets reach the data plane without peering. Requires a private load balancer.
@@ -846,6 +864,7 @@ class AsyncDataPlanesResource(AsyncAPIResource):
         vpc_cidr: str | Omit = omit,
         azure_entra_tenant_id: str | Omit = omit,
         resource_group_id: str | Omit = omit,
+        custom_hostname: str | Omit = omit,
         private_link: bool | Omit = omit,
         gcp_project_id: str | Omit = omit,
         provisioner_service_account: str | Omit = omit,
@@ -880,6 +899,7 @@ class AsyncDataPlanesResource(AsyncAPIResource):
                     "vpc_cidr": vpc_cidr,
                     "azure_entra_tenant_id": azure_entra_tenant_id,
                     "resource_group_id": resource_group_id,
+                    "custom_hostname": custom_hostname,
                     "private_link": private_link,
                     "gcp_project_id": gcp_project_id,
                     "provisioner_service_account": provisioner_service_account,
