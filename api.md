@@ -326,6 +326,22 @@ Methods:
 - <code title="delete /api/v1/platform/evaluators">client.online_evaluators.<a href="./src/langsmith/resources/online_evaluators.py">bulk_delete</a>(\*\*<a href="src/langsmith/types/online_evaluator_bulk_delete_params.py">params</a>) -> <a href="./src/langsmith/types/bulk_delete_evaluators_response.py">BulkDeleteEvaluatorsResponse</a></code>
 - <code title="get /api/v1/platform/evaluators/spend">client.online_evaluators.<a href="./src/langsmith/resources/online_evaluators.py">spend</a>(\*\*<a href="src/langsmith/types/online_evaluator_spend_params.py">params</a>) -> <a href="./src/langsmith/types/get_online_evaluator_spend_response.py">GetOnlineEvaluatorSpendResponse</a></code>
 
+# ModelPrices
+
+Types:
+
+```python
+from langsmith.types import ModelPrice
+```
+
+Methods:
+
+- <code title="post /api/v1/orgs/current/model-price-map">client.model_prices.<a href="./src/langsmith/resources/model_prices.py">create</a>(\*\*<a href="src/langsmith/types/model_price_create_params.py">params</a>) -> <a href="./src/langsmith/types/model_price.py">ModelPrice</a></code>
+- <code title="get /api/v1/orgs/current/model-price-map/{id}">client.model_prices.<a href="./src/langsmith/resources/model_prices.py">retrieve</a>(id) -> <a href="./src/langsmith/types/model_price.py">ModelPrice</a></code>
+- <code title="put /api/v1/orgs/current/model-price-map/{id}">client.model_prices.<a href="./src/langsmith/resources/model_prices.py">update</a>(id, \*\*<a href="src/langsmith/types/model_price_update_params.py">params</a>) -> <a href="./src/langsmith/types/model_price.py">ModelPrice</a></code>
+- <code title="get /api/v1/orgs/current/model-price-map">client.model_prices.<a href="./src/langsmith/resources/model_prices.py">list</a>(\*\*<a href="src/langsmith/types/model_price_list_params.py">params</a>) -> <a href="./src/langsmith/types/model_price.py">SyncItemsCursorGetPagination[ModelPrice]</a></code>
+- <code title="delete /api/v1/orgs/current/model-price-map/{id}">client.model_prices.<a href="./src/langsmith/resources/model_prices.py">delete</a>(id) -> None</code>
+
 # Public
 
 ## Runs

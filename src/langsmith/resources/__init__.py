@@ -136,6 +136,14 @@ from .data_planes import (
     DataPlanesResourceWithStreamingResponse,
     AsyncDataPlanesResourceWithStreamingResponse,
 )
+from .model_prices import (
+    ModelPricesResource,
+    AsyncModelPricesResource,
+    ModelPricesResourceWithRawResponse,
+    AsyncModelPricesResourceWithRawResponse,
+    ModelPricesResourceWithStreamingResponse,
+    AsyncModelPricesResourceWithStreamingResponse,
+)
 from .workspace_tags import (
     WorkspaceTagsResource,
     AsyncWorkspaceTagsResource,
@@ -258,6 +266,12 @@ __all__ = [
     "AsyncOnlineEvaluatorsResourceWithRawResponse",
     "OnlineEvaluatorsResourceWithStreamingResponse",
     "AsyncOnlineEvaluatorsResourceWithStreamingResponse",
+    "ModelPricesResource",
+    "AsyncModelPricesResource",
+    "ModelPricesResourceWithRawResponse",
+    "AsyncModelPricesResourceWithRawResponse",
+    "ModelPricesResourceWithStreamingResponse",
+    "AsyncModelPricesResourceWithStreamingResponse",
     "PublicResource",
     "AsyncPublicResource",
     "PublicResourceWithRawResponse",

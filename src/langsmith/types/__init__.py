@@ -15,6 +15,7 @@ from .run_type import RunType as RunType
 from .data_type import DataType as DataType
 from .evaluator import Evaluator as Evaluator
 from .data_plane import DataPlane as DataPlane
+from .model_price import ModelPrice as ModelPrice
 from .proxy_config import ProxyConfig as ProxyConfig
 from .thread_stats import ThreadStats as ThreadStats
 from .thread_trace import ThreadTrace as ThreadTrace
@@ -83,6 +84,7 @@ from .sort_by_dataset_column import SortByDatasetColumn as SortByDatasetColumn
 from .trace_list_runs_params import TraceListRunsParams as TraceListRunsParams
 from .annotation_queue_schema import AnnotationQueueSchema as AnnotationQueueSchema
 from .evaluator_list_response import EvaluatorListResponse as EvaluatorListResponse
+from .model_price_list_params import ModelPriceListParams as ModelPriceListParams
 from .sandbox_status_response import SandboxStatusResponse as SandboxStatusResponse
 from .session_retrieve_params import SessionRetrieveParams as SessionRetrieveParams
 from .ai_search_parse_response import AISearchParseResponse as AISearchParseResponse
@@ -101,6 +103,8 @@ from .session_sortable_columns import SessionSortableColumns as SessionSortableC
 from .session_update_v2_params import SessionUpdateV2Params as SessionUpdateV2Params
 from .trace_list_runs_response import TraceListRunsResponse as TraceListRunsResponse
 from .evaluator_pagerduty_alert import EvaluatorPagerdutyAlert as EvaluatorPagerdutyAlert
+from .model_price_create_params import ModelPriceCreateParams as ModelPriceCreateParams
+from .model_price_update_params import ModelPriceUpdateParams as ModelPriceUpdateParams
 from .online_evaluator_run_rule import OnlineEvaluatorRunRule as OnlineEvaluatorRunRule
 from .thread_list_traces_params import ThreadListTracesParams as ThreadListTracesParams
 from .workspace_tag_list_params import WorkspaceTagListParams as WorkspaceTagListParams

@@ -53,6 +53,7 @@ if TYPE_CHECKING:
         sandboxes,
         evaluators,
         data_planes,
+        model_prices,
         workspace_tags,
         prompt_webhooks,
         product_feedback,
@@ -72,6 +73,7 @@ if TYPE_CHECKING:
     from .resources.data_planes import DataPlanesResource, AsyncDataPlanesResource
     from .resources.fleet.fleet import FleetResource, AsyncFleetResource
     from .resources.repos.repos import ReposResource, AsyncReposResource
+    from .resources.model_prices import ModelPricesResource, AsyncModelPricesResource
     from .resources.public.public import PublicResource, AsyncPublicResource
     from .resources.traces.traces import TracesResource, AsyncTracesResource
     from .resources.prompt_webhooks import PromptWebhooksResource, AsyncPromptWebhooksResource
@@ -237,6 +239,12 @@ class Langsmith(SyncAPIClient):
         from .resources.online_evaluators import OnlineEvaluatorsResource
 
         return OnlineEvaluatorsResource(self)
+
+    @cached_property
+    def model_prices(self) -> ModelPricesResource:
+        from .resources.model_prices import ModelPricesResource
+
+        return ModelPricesResource(self)
 
     @cached_property
     def public(self) -> PublicResource:
@@ -587,6 +595,12 @@ class AsyncLangsmith(AsyncAPIClient):
         return AsyncOnlineEvaluatorsResource(self)
 
     @cached_property
+    def model_prices(self) -> AsyncModelPricesResource:
+        from .resources.model_prices import AsyncModelPricesResource
+
+        return AsyncModelPricesResource(self)
+
+    @cached_property
     def public(self) -> AsyncPublicResource:
         from .resources.public import AsyncPublicResource
 
@@ -871,6 +885,12 @@ class LangsmithWithRawResponse:
         return OnlineEvaluatorsResourceWithRawResponse(self._client.online_evaluators)
 
     @cached_property
+    def model_prices(self) -> model_prices.ModelPricesResourceWithRawResponse:
+        from .resources.model_prices import ModelPricesResourceWithRawResponse
+
+        return ModelPricesResourceWithRawResponse(self._client.model_prices)
+
+    @cached_property
     def public(self) -> public.PublicResourceWithRawResponse:
         from .resources.public import PublicResourceWithRawResponse
 
@@ -1014,6 +1034,12 @@ class AsyncLangsmithWithRawResponse:
         from .resources.online_evaluators import AsyncOnlineEvaluatorsResourceWithRawResponse
 
         return AsyncOnlineEvaluatorsResourceWithRawResponse(self._client.online_evaluators)
+
+    @cached_property
+    def model_prices(self) -> model_prices.AsyncModelPricesResourceWithRawResponse:
+        from .resources.model_prices import AsyncModelPricesResourceWithRawResponse
+
+        return AsyncModelPricesResourceWithRawResponse(self._client.model_prices)
 
     @cached_property
     def public(self) -> public.AsyncPublicResourceWithRawResponse:
@@ -1161,6 +1187,12 @@ class LangsmithWithStreamedResponse:
         return OnlineEvaluatorsResourceWithStreamingResponse(self._client.online_evaluators)
 
     @cached_property
+    def model_prices(self) -> model_prices.ModelPricesResourceWithStreamingResponse:
+        from .resources.model_prices import ModelPricesResourceWithStreamingResponse
+
+        return ModelPricesResourceWithStreamingResponse(self._client.model_prices)
+
+    @cached_property
     def public(self) -> public.PublicResourceWithStreamingResponse:
         from .resources.public import PublicResourceWithStreamingResponse
 
@@ -1304,6 +1336,12 @@ class AsyncLangsmithWithStreamedResponse:
         from .resources.online_evaluators import AsyncOnlineEvaluatorsResourceWithStreamingResponse
 
         return AsyncOnlineEvaluatorsResourceWithStreamingResponse(self._client.online_evaluators)
+
+    @cached_property
+    def model_prices(self) -> model_prices.AsyncModelPricesResourceWithStreamingResponse:
+        from .resources.model_prices import AsyncModelPricesResourceWithStreamingResponse
+
+        return AsyncModelPricesResourceWithStreamingResponse(self._client.model_prices)
 
     @cached_property
     def public(self) -> public.AsyncPublicResourceWithStreamingResponse:
