@@ -235,6 +235,8 @@ class DataPlanesResource(SyncAPIResource):
         region: str,
         vpc_cidr: str,
         byoiam_enabled: bool | Omit = omit,
+        certificate_secret_id: str | Omit = omit,
+        custom_hostname: str | Omit = omit,
         mtu_bytes: int | Omit = omit,
         public_load_balancer: bool | Omit = omit,
         sandboxes_enabled: bool | Omit = omit,
@@ -278,6 +280,19 @@ class DataPlanesResource(SyncAPIResource):
 
           byoiam_enabled: Use customer-managed service accounts created by the LangSmith GCP BYOC
               Terraform module with byo_iam = true.
+
+          certificate_secret_id: CertificateSecretID is a Secret Manager secret in gcp_project_id, whose ID
+              starts with ls- and is at most 100 characters, with the customer's certificate
+              for custom_hostname and \\**.custom_hostname: the certificate chain and the
+              unencrypted private key as one PEM. The data plane reads its latest version
+              every hour, so the customer renews it by adding a version. The data plane does
+              not wait for it. Required with custom_hostname. It cannot change after creation.
+
+          custom_hostname: CustomHostname is the data plane hostname, such as langsmith.example.com.
+              Requires certificate_secret_id. The data plane lists the DNS records to add: the
+              hostname, and \\**.hostname for scale-to-zero deployments, to the ingress address.
+              LangSmith makes no public DNS records and no certificate for it. It cannot
+              change after creation. Omit it for <data plane ID>.<LangSmith BYOC zone>.
 
           mtu_bytes: MTUBytes is the VPC network's MTU, 1300 to 8896, for example 1440 to match a
               peered network or interconnect. Defaults to GCP's 1460.
@@ -331,6 +346,7 @@ class DataPlanesResource(SyncAPIResource):
         gcp_project_id: str | Omit = omit,
         provisioner_service_account: str | Omit = omit,
         byoiam_enabled: bool | Omit = omit,
+        certificate_secret_id: str | Omit = omit,
         mtu_bytes: int | Omit = omit,
         sandboxes_enabled: bool | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
@@ -366,6 +382,7 @@ class DataPlanesResource(SyncAPIResource):
                     "gcp_project_id": gcp_project_id,
                     "provisioner_service_account": provisioner_service_account,
                     "byoiam_enabled": byoiam_enabled,
+                    "certificate_secret_id": certificate_secret_id,
                     "mtu_bytes": mtu_bytes,
                     "sandboxes_enabled": sandboxes_enabled,
                 },
@@ -773,6 +790,8 @@ class AsyncDataPlanesResource(AsyncAPIResource):
         region: str,
         vpc_cidr: str,
         byoiam_enabled: bool | Omit = omit,
+        certificate_secret_id: str | Omit = omit,
+        custom_hostname: str | Omit = omit,
         mtu_bytes: int | Omit = omit,
         public_load_balancer: bool | Omit = omit,
         sandboxes_enabled: bool | Omit = omit,
@@ -816,6 +835,19 @@ class AsyncDataPlanesResource(AsyncAPIResource):
 
           byoiam_enabled: Use customer-managed service accounts created by the LangSmith GCP BYOC
               Terraform module with byo_iam = true.
+
+          certificate_secret_id: CertificateSecretID is a Secret Manager secret in gcp_project_id, whose ID
+              starts with ls- and is at most 100 characters, with the customer's certificate
+              for custom_hostname and \\**.custom_hostname: the certificate chain and the
+              unencrypted private key as one PEM. The data plane reads its latest version
+              every hour, so the customer renews it by adding a version. The data plane does
+              not wait for it. Required with custom_hostname. It cannot change after creation.
+
+          custom_hostname: CustomHostname is the data plane hostname, such as langsmith.example.com.
+              Requires certificate_secret_id. The data plane lists the DNS records to add: the
+              hostname, and \\**.hostname for scale-to-zero deployments, to the ingress address.
+              LangSmith makes no public DNS records and no certificate for it. It cannot
+              change after creation. Omit it for <data plane ID>.<LangSmith BYOC zone>.
 
           mtu_bytes: MTUBytes is the VPC network's MTU, 1300 to 8896, for example 1440 to match a
               peered network or interconnect. Defaults to GCP's 1460.
@@ -869,6 +901,7 @@ class AsyncDataPlanesResource(AsyncAPIResource):
         gcp_project_id: str | Omit = omit,
         provisioner_service_account: str | Omit = omit,
         byoiam_enabled: bool | Omit = omit,
+        certificate_secret_id: str | Omit = omit,
         mtu_bytes: int | Omit = omit,
         sandboxes_enabled: bool | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
@@ -904,6 +937,7 @@ class AsyncDataPlanesResource(AsyncAPIResource):
                     "gcp_project_id": gcp_project_id,
                     "provisioner_service_account": provisioner_service_account,
                     "byoiam_enabled": byoiam_enabled,
+                    "certificate_secret_id": certificate_secret_id,
                     "mtu_bytes": mtu_bytes,
                     "sandboxes_enabled": sandboxes_enabled,
                 },
