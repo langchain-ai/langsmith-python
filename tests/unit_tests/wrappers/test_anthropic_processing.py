@@ -167,6 +167,23 @@ class TestMessageToOutputsToolCalls:
         assert result["content"] == "Let me check."
         assert len(result["tool_calls"]) == 1
 
+    def test_server_tool_content_preserved_alongside_client_tool_call(self):
+        server_call = {
+            "type": "server_tool_use",
+            "id": "srvtoolu_1",
+            "name": "web_fetch",
+            "input": {"url": "https://example.org"},
+        }
+        client_call = {"type": "tool_use", "id": "toolu_2", "name": "lookup", "input": {"key": "abc"}}
+        text = {"type": "text", "text": "Checking."}
+        message = self._make_message([text, server_call, client_call], stop_reason="tool_use")
+
+        result = _message_to_outputs(message)
+
+        assert result["content"] == [text, server_call]
+        assert [call["id"] for call in result["tool_calls"]] == ["toolu_2"]
+        assert json.loads(result["tool_calls"][0]["function"]["arguments"]) == {"key": "abc"}
+
     def test_multiple_tool_calls_indexed(self):
         msg = self._make_message(
             [
