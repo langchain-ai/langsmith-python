@@ -954,6 +954,37 @@ class RubricItemConditions(TypedDict):
     """At least one rule."""
 
 
+class FeedbackConfigSchema(BaseModel):
+    """Represents a feedback configuration for a tenant's feedback key.
+
+    Feedback configurations define how feedback with a given key should be
+    interpreted, including its type (continuous, categorical, or freeform),
+    scoring bounds, and valid categories.
+    """
+
+    id: Optional[UUID] = None
+    """The ID of this feedback configuration. A key can have more than one."""
+    feedback_key: str
+    """The feedback key this configuration belongs to."""
+    feedback_config: FeedbackConfig
+    """The configuration specifying the type, bounds, and categories."""
+    tenant_id: UUID
+    """The ID of the tenant that owns this feedback configuration."""
+    modified_at: datetime
+    """When this feedback configuration was last modified."""
+    is_lower_score_better: Optional[bool] = None
+    """Whether a lower score is considered better for this feedback key."""
+    is_enforced: bool = False
+    """Whether this is its key's enforced configuration, which sets the rules
+    for the whole workspace. A key has at most one."""
+    is_first: bool = False
+    """Whether this is its key's first configuration. Feedback that doesn't
+    name a configuration was written against it."""
+    is_deleted: bool = False
+    """Whether this configuration is deleted. Listed only with
+    ``include_all_configs``."""
+
+
 class AnnotationQueueRubricItem(TypedDict, total=False):
     """Represents a rubric item assigned to an annotation queue.
 
@@ -1873,34 +1904,3 @@ class FeedbackFormula(FeedbackFormulaCreate):
     id: UUID
     created_at: datetime
     modified_at: datetime
-
-
-class FeedbackConfigSchema(BaseModel):
-    """Represents a feedback configuration for a tenant's feedback key.
-
-    Feedback configurations define how feedback with a given key should be
-    interpreted, including its type (continuous, categorical, or freeform),
-    scoring bounds, and valid categories.
-    """
-
-    id: Optional[UUID] = None
-    """The ID of this feedback configuration. A key can have more than one."""
-    feedback_key: str
-    """The feedback key this configuration belongs to."""
-    feedback_config: FeedbackConfig
-    """The configuration specifying the type, bounds, and categories."""
-    tenant_id: UUID
-    """The ID of the tenant that owns this feedback configuration."""
-    modified_at: datetime
-    """When this feedback configuration was last modified."""
-    is_lower_score_better: Optional[bool] = None
-    """Whether a lower score is considered better for this feedback key."""
-    is_enforced: bool = False
-    """Whether this is its key's enforced configuration, which sets the rules
-    for the whole workspace. A key has at most one."""
-    is_first: bool = False
-    """Whether this is its key's first configuration. Feedback that doesn't
-    name a configuration was written against it."""
-    is_deleted: bool = False
-    """Whether this configuration is deleted. Listed only with
-    ``include_all_configs``."""
