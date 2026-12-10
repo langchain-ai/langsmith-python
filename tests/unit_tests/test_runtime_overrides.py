@@ -1,5 +1,6 @@
 """Tests for langsmith runtime overrides."""
 
+import asyncio
 import contextvars
 
 import pytest
@@ -152,20 +153,47 @@ def test_set_runtime_overrides_exposed_at_top_level():
     assert langsmith.set_runtime_overrides is set_runtime_overrides
 
 
-async def test_async_trace_context_propagates_under_override():
-    """End-to-end: with an override registered, async trace() still propagates
-    tracing context — i.e. the override's ctx.run invocation, plus the
-    run_helpers fallback that re-applies tracing state from ctx, together
-    produce correct parent/child linkage inside an async context manager."""
-    from langsmith import get_current_run_tree, trace, tracing_context
+_REQUEST_ID: contextvars.ContextVar[str] = contextvars.ContextVar("request_id", default="")
 
-    async def my_override(default_aio_to_thread, ctx, func, /, *args, **kwargs):
-        return ctx.run(func, *args, **kwargs)
 
-    set_runtime_overrides(aio_to_thread=my_override)
+@pytest.mark.parametrize("override", [True, False])
+async def test_async_trace_context_propagates(override: bool, monkeypatch: pytest.MonkeyPatch):
+    """Async trace() and @traceable keep parent/child linkage and contextvars,
+    with or without an override registered. With a batching client, run writes
+    stay on the event loop rather than going through the default executor."""
+    from unittest.mock import MagicMock
 
-    with tracing_context(enabled="local"):
+    from langsmith import Client, get_current_run_tree, trace, traceable, tracing_context
+
+    if override:
+
+        async def my_override(default_aio_to_thread, ctx, func, /, *args, **kwargs):
+            return ctx.run(func, *args, **kwargs)
+
+        set_runtime_overrides(aio_to_thread=my_override)
+
+    loop = asyncio.get_running_loop()
+    executor_calls: list = []
+    run_in_executor = loop.run_in_executor
+
+    def spy_run_in_executor(executor, func, *args):
+        executor_calls.append(func)
+        return run_in_executor(executor, func, *args)
+
+    monkeypatch.setattr(loop, "run_in_executor", spy_run_in_executor)
+    client = Client(session=MagicMock(), api_key="test", auto_batch_tracing=True)
+    parents = {}
+
+    @traceable
+    async def child() -> str:
+        run = get_current_run_tree()
+        assert run is not None
+        parents["child"] = run.parent_run_id
+        return _REQUEST_ID.get()
+
+    with tracing_context(enabled=True, client=client):
         assert get_current_run_tree() is None
+        _REQUEST_ID.set("request-1")
         async with trace(name="outer", inputs={"step": "outer"}) as outer:
             assert get_current_run_tree() is not None
             assert get_current_run_tree().id == outer.id
@@ -173,8 +201,14 @@ async def test_async_trace_context_propagates_under_override():
                 assert get_current_run_tree() is not None
                 assert get_current_run_tree().id == inner.id
                 assert inner.parent_run_id == outer.id
+                assert await child() == "request-1"
+                assert parents["child"] == inner.id
+                assert get_current_run_tree().id == inner.id
             assert get_current_run_tree().id == outer.id
+            assert _REQUEST_ID.get() == "request-1"
         assert get_current_run_tree() is None
+
+    assert executor_calls == []
 
 
 async def test_traceable_uses_override():
@@ -183,17 +217,19 @@ async def test_traceable_uses_override():
 
     from langsmith import traceable
 
-    override_calls = 0
+    from langsmith import Client
+
+    overridden: list = []
 
     async def my_override(default_aio_to_thread, ctx, func, /, *args, **kwargs):
-        nonlocal override_calls
-        override_calls += 1
+        overridden.append(getattr(func, "func", func).__name__)
         return ctx.run(func, *args, **kwargs)
 
     set_runtime_overrides(aio_to_thread=my_override)
 
-    mock_client = MagicMock()
-    mock_client.tracing_queue = None
+    # Batched writes alone would stay on the event loop; the override still
+    # gets building and ending the run, as it may need to run them specially.
+    mock_client = Client(session=MagicMock(), api_key="test", auto_batch_tracing=True)
 
     @traceable(client=mock_client)
     async def my_async_fn(x: int) -> int:
@@ -203,7 +239,8 @@ async def test_traceable_uses_override():
         result = await my_async_fn(1)
 
     assert result == 2
-    assert override_calls > 0
+    assert overridden[0] == "_setup_run"
+    assert len(overridden) == 2
 
 
 async def test_override_can_delegate_to_default():

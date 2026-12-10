@@ -2512,6 +2512,21 @@ class Client:
         """Per-client tracing mode."""
         return self._tracing_mode
 
+    def _run_writes_may_block(self) -> bool:
+        """Whether `create_run` / `update_run` can block the calling thread.
+
+        With auto-batching, a run write serializes the run and enqueues it for the
+        background thread. Without it, the write is a synchronous HTTP request.
+        An anonymizer, callable `hide_*` options and buffered run ops are user code
+        that runs on each write or flush, and the PyO3 client is opaque, so all of
+        them count as possibly blocking.
+        """
+        if self._pyo3_client is not None or self._process_buffered_run_ops or self._anonymizer:
+            return True
+        if any(callable(h) for h in (self._hide_inputs, self._hide_outputs, self._hide_metadata)):
+            return True
+        return self.tracing_queue is None and self.compressed_traces is None
+
     def _put_tracing_queue(self, item: TracingQueueItem) -> None:
         """Put an item on the tracing queue, dropping if full."""
         assert self.tracing_queue is not None
@@ -2689,19 +2704,22 @@ class Client:
                 )
             )
 
-    def _compress_admitted(self, multipart_form: MultipartPartsAndContext, destinations: frozenset) -> bool:
+    def _compress_admitted(
+        self, multipart_form: MultipartPartsAndContext, destinations: frozenset, *, lock_held: bool = False
+    ) -> bool:
         """Write one op into the frame if the frame goes where it does.
 
         Check, commit and write in one lock hold, or two threads adopt an
         uncommitted frame and the loser's bytes go to the winner. True also covers
-        a full frame dropping the op, as before.
+        a full frame dropping the op, as before. `lock_held` says the caller
+        already holds the frame's lock.
         """
         ct = self.compressed_traces
         if ct is None:
             return False
         if self._data_available_event is None:
             raise ValueError("Run compression is enabled but threading event is not configured")
-        with ct.lock:
+        with contextlib.nullcontext() if lock_held else ct.lock:
             if not ct.accepts(destinations):
                 return False
             if ct.destinations is None:
@@ -2711,6 +2729,63 @@ class Client:
                 ct.trace_count += 1
                 self._data_available_event.set()
         return True
+
+    def _write_compressed(
+        self,
+        serialized_op: SerializedRunOperation,
+        dotted_order: str,
+        destinations: frozenset[ReplicaAuth],
+        auths: Sequence[ReplicaAuth],
+    ) -> None:
+        """Compress a serialized run op into the frame, or defer it.
+
+        Inside `_DeferredRunWrites.collect` on its own thread (an async traceable
+        doing bookkeeping on the event loop), an op over
+        `_INLINE_COMPRESSED_WRITE_MAX_BYTES` is deferred: the caller runs it in a
+        worker thread, where the zstd write doesn't hold up the loop. Once one op
+        is deferred, the ones after it are too, so they stay in order. A small op
+        is deferred as well when another thread holds the frame's lock, such as a
+        deferred write or the background thread taking a full frame, since
+        waiting for it would hold up the loop just the same.
+        """
+        write = functools.partial(self._write_compressed_now, serialized_op, dotted_order, destinations, auths)
+        deferred = _DEFERRED_RUN_WRITES.get()
+        if deferred is None or deferred.thread_id != threading.get_ident():
+            write()
+            return
+        ct = self.compressed_traces
+        if (
+            deferred.writes
+            or serialized_op.calculate_serialized_size() > _INLINE_COMPRESSED_WRITE_MAX_BYTES
+            or ct is None
+            or not ct.lock.acquire(blocking=False)
+        ):
+            deferred.writes.append(write)
+            return
+        try:
+            write(lock_held=True)
+        finally:
+            ct.lock.release()
+
+    def _write_compressed_now(
+        self,
+        serialized_op: SerializedRunOperation,
+        dotted_order: str,
+        destinations: frozenset[ReplicaAuth],
+        auths: Sequence[ReplicaAuth],
+        *,
+        lock_held: bool = False,
+    ) -> None:
+        multipart_form, opened_files = serialized_run_operation_to_multipart_parts_and_context(serialized_op)
+        logger.log(
+            5,
+            "Adding compressed multipart to queue with context: %s",
+            multipart_form.context,
+        )
+        admitted = self._compress_admitted(multipart_form, destinations, lock_held=lock_held)
+        _close_files(list(opened_files.values()))
+        if not admitted and self.tracing_queue is not None:
+            self._enqueue_op(dotted_order, serialized_op, auths)
 
     def _warn_compression_downgrade(self, destinations: Optional[frozenset]) -> None:
         """Warn once when compression is on but this op cannot use it."""
@@ -2778,19 +2853,7 @@ class Client:
                 and self.compressed_traces.accepts(destinations)
             ):
                 serialized_op = serialize_run_dict("post", run_create)
-                (
-                    multipart_form,
-                    opened_files,
-                ) = serialized_run_operation_to_multipart_parts_and_context(serialized_op)
-                logger.log(
-                    5,
-                    "Adding compressed multipart to queue with context: %s",
-                    multipart_form.context,
-                )
-                admitted = self._compress_admitted(multipart_form, destinations)
-                _close_files(list(opened_files.values()))
-                if not admitted and self.tracing_queue is not None:
-                    self._enqueue_op(run_create["dotted_order"], serialized_op, auths)
+                self._write_compressed(serialized_op, run_create["dotted_order"], destinations, auths)
             elif self.tracing_queue is not None:
                 self._warn_compression_downgrade(destinations)
                 serialized_op = serialize_run_dict("post", run_create)
@@ -3898,19 +3961,7 @@ class Client:
                 # Cheap reject; the real check is inside the lock.
                 and self.compressed_traces.accepts(destinations)
             ):
-                (
-                    multipart_form,
-                    opened_files,
-                ) = serialized_run_operation_to_multipart_parts_and_context(serialized_op)
-                logger.log(
-                    5,
-                    "Adding compressed multipart to queue with context: %s",
-                    multipart_form.context,
-                )
-                admitted = self._compress_admitted(multipart_form, destinations)
-                _close_files(list(opened_files.values()))
-                if not admitted and self.tracing_queue is not None:
-                    self._enqueue_op(run_update["dotted_order"], serialized_op, auths)
+                self._write_compressed(serialized_op, run_update["dotted_order"], destinations, auths)
             elif self.tracing_queue is not None:
                 self._warn_compression_downgrade(destinations)
                 logger.log(
@@ -11833,6 +11884,51 @@ def prep_obj_for_push(obj: Any) -> Any:
 
 
 _COMPRESSION_DOWNGRADE_WARNED = False
+
+# Serialized run ops bigger than this skip the inline compressed write. Up to about
+# 256KB the inline write blocks the event loop for ~0.1ms, no more than a worker-thread
+# hop. Larger ops wait on the zstd worker in `compressor_writer.write()`: back to back,
+# a 500KB op blocks the loop for up to ~5ms and a 1MB op for ~3-7ms.
+_INLINE_COMPRESSED_WRITE_MAX_BYTES = 256 * 1024
+
+
+class _DeferredRunWrites:
+    """Compressed run writes an async traceable defers to a worker thread.
+
+    `collect` runs bookkeeping on the event loop. Any compressed write it makes
+    for an op over `_INLINE_COMPRESSED_WRITE_MAX_BYTES`, and every compressed
+    write after that one, is queued here instead. The caller then awaits `flush`
+    in a worker thread before it moves on, so these writes land in the order they
+    were made and before any later write for the same run or its children.
+    """
+
+    __slots__ = ("thread_id", "writes")
+
+    def __init__(self) -> None:
+        self.thread_id = threading.get_ident()
+        self.writes: list[Callable[[], None]] = []
+
+    def collect(self, func: Callable[..., Any], /, *args: Any, **kwargs: Any) -> Any:
+        """Call `func`, deferring its large compressed writes to `writes`."""
+        token = _DEFERRED_RUN_WRITES.set(self)
+        try:
+            return func(*args, **kwargs)
+        finally:
+            _DEFERRED_RUN_WRITES.reset(token)
+
+    def flush(self) -> None:
+        """Make the deferred writes, in order."""
+        for write in self.writes:
+            try:
+                write()
+            except Exception as e:
+                logger.error("Failed to write run to the compressed buffer: %r", e)
+        self.writes.clear()
+
+
+_DEFERRED_RUN_WRITES: contextvars.ContextVar[Optional[_DeferredRunWrites]] = contextvars.ContextVar(
+    "_DEFERRED_RUN_WRITES", default=None
+)
 
 
 def _duplicate_op(

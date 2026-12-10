@@ -5,6 +5,7 @@ import inspect
 import json
 import os
 import sys
+import threading
 import time
 import uuid
 import warnings
@@ -1523,7 +1524,16 @@ def test_tracing_disabled_project_name_set():
 
 
 @pytest.mark.parametrize("auto_batch_tracing", [True, False])
-async def test_traceable_async_exception(auto_batch_tracing: bool):
+async def test_traceable_async_exception(auto_batch_tracing: bool, monkeypatch: pytest.MonkeyPatch):
+    loop = asyncio.get_running_loop()
+    executor_calls: list = []
+    run_in_executor = loop.run_in_executor
+
+    def spy_run_in_executor(executor: Any, func: Any, *args: Any) -> Any:
+        executor_calls.append(func)
+        return run_in_executor(executor, func, *args)
+
+    monkeypatch.setattr(loop, "run_in_executor", spy_run_in_executor)
     mock_client = _get_mock_client(
         auto_batch_tracing=auto_batch_tracing,
         info=ls_schemas.LangSmithInfo(
@@ -1544,6 +1554,10 @@ async def test_traceable_async_exception(auto_batch_tracing: bool):
     with tracing_context(enabled=True):
         with pytest.raises(ValueError, match="foo"):
             await my_function(1, langsmith_extra={"client": mock_client})
+
+    # Batched run writes only enqueue, so they stay on the event loop. Unbatched
+    # writes are blocking HTTP requests and run in a worker thread.
+    assert bool(executor_calls) is not auto_batch_tracing
 
     # Get ALL the call args for the mock_client
     num_calls = 1 if auto_batch_tracing else 2
@@ -2692,3 +2706,382 @@ def _clean_agent_addressing_env(monkeypatch: pytest.MonkeyPatch, **values: str) 
         monkeypatch.setenv(name, value)
     ls_utils.get_env_var.cache_clear()
     ls_utils.get_tracer_project.cache_clear()
+
+
+def _spy_executor(monkeypatch: pytest.MonkeyPatch) -> list:
+    loop = asyncio.get_running_loop()
+    calls: list = []
+    run_in_executor = loop.run_in_executor
+
+    def spy(executor: Any, func: Any, *args: Any) -> Any:
+        calls.append(func)
+        return run_in_executor(executor, func, *args)
+
+    monkeypatch.setattr(loop, "run_in_executor", spy)
+    return calls
+
+
+@pytest.mark.parametrize("writes", ["plain", "anonymizer", "hide_inputs", "path_attachment"])
+async def test_async_traceable_runs_user_code_and_file_reads_off_the_loop(
+    writes: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+):
+    """A batched write is cheap enough for the event loop, unless writing the run
+    calls user code (an anonymizer or a `hide_*` callable) or reads a file."""
+    executor_calls = _spy_executor(monkeypatch)
+    client_kwargs: dict = {"auto_batch_tracing": True}
+    if writes == "anonymizer":
+        client_kwargs["anonymizer"] = lambda data: data
+    elif writes == "hide_inputs":
+        client_kwargs["hide_inputs"] = lambda inputs: inputs
+    client = _get_mock_client(**client_kwargs)
+    image = tmp_path / "image.png"
+    image.write_bytes(b"png")
+    attachment = ls_schemas.Attachment(mime_type="image/png", data=image if writes == "path_attachment" else b"png")
+
+    @traceable(client=client, dangerously_allow_filesystem=True)
+    async def my_function(a: int, img: ls_schemas.Attachment) -> int:
+        return a
+
+    with tracing_context(enabled=True):
+        await my_function(1, attachment)
+
+    assert bool(executor_calls) is (writes != "plain")
+
+
+@pytest.mark.parametrize("use_traceable", [True, False])
+async def test_async_tracing_initializes_default_client_off_the_loop(
+    use_traceable: bool, monkeypatch: pytest.MonkeyPatch
+):
+    loop_thread = threading.get_ident()
+    client_threads: list[int] = []
+
+    def make_client() -> Client:
+        client_threads.append(threading.get_ident())
+        return _get_mock_client(auto_batch_tracing=True)
+
+    monkeypatch.setattr("langsmith.run_trees._CLIENT", None)
+    monkeypatch.setattr("langsmith.run_trees.Client", make_client)
+
+    @traceable
+    async def my_function() -> None:
+        pass
+
+    with tracing_context(enabled=True):
+        if use_traceable:
+            await my_function()
+        else:
+            async with trace("implicit client"):
+                pass
+
+    assert len(client_threads) == 1
+    assert client_threads[0] != loop_thread
+
+
+async def test_async_trace_reused_synchronously_still_posts_its_run():
+    client = _get_mock_client(auto_batch_tracing=False)
+    span = trace(name="reused", client=client)
+    with tracing_context(enabled=True):
+        async with span:
+            pass
+        with span:
+            pass
+
+    posts = _get_calls(client, verbs={"POST"}, minimum=2)
+    assert len(posts) == 2
+
+
+@pytest.mark.parametrize("hook", ["process_inputs", "process_outputs", "on_end"])
+async def test_async_traceable_runs_user_hooks_off_the_loop(hook: str):
+    """User hooks can block, so they run in a worker thread even when the run's
+    writes are cheap enough for the event loop."""
+    loop_thread = threading.get_ident()
+    hook_threads: list = []
+
+    def record(value: Any) -> Any:
+        hook_threads.append(threading.get_ident())
+        return value
+
+    client = _get_mock_client(auto_batch_tracing=True)
+    hooks = {hook: record} if hook != "on_end" else {}
+    langsmith_extra = {"on_end": record} if hook == "on_end" else {}
+
+    @traceable(client=client, **hooks)
+    async def afn(a: int) -> int:
+        return a
+
+    with tracing_context(enabled=True):
+        assert await afn(1, langsmith_extra=langsmith_extra) == 1
+
+    assert hook_threads
+    assert loop_thread not in hook_threads
+
+
+_BIG = "x" * 4096
+
+
+def _compressed_client(monkeypatch: pytest.MonkeyPatch) -> tuple[Client, list]:
+    """A compressed, batching client that records each compressed write.
+
+    The inline size threshold is lowered so `_BIG` payloads count as large.
+    """
+    pytest.importorskip("zstandard")
+    monkeypatch.setattr(ls_client, "_INLINE_COMPRESSED_WRITE_MAX_BYTES", 1024)
+    monkeypatch.delenv("LANGSMITH_DISABLE_RUN_COMPRESSION", raising=False)
+    client = _get_mock_client(
+        auto_batch_tracing=True,
+        info=ls_schemas.LangSmithInfo(
+            version="0.6.0",
+            instance_flags={"zstd_compression_enabled": True},
+            batch_ingest_config=ls_schemas.BatchIngestConfig(
+                use_multipart_endpoint=True,
+                size_limit=100,
+                size_limit_bytes=20_000_000,
+                scale_up_nthreads_limit=1,
+                scale_up_qsize_trigger=1000,
+                scale_down_nempty_trigger=4,
+            ),
+        ),
+    )
+    deadline = time.monotonic() + 5
+    while client.compressed_traces is None and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert client.compressed_traces is not None
+    writes: list = []
+    write_now = Client._write_compressed_now
+
+    def record(self: Client, serialized_op: Any, *args: Any, **kwargs: Any) -> None:
+        writes.append((serialized_op.operation, serialized_op.id, threading.get_ident()))
+        write_now(self, serialized_op, *args, **kwargs)
+
+    monkeypatch.setattr(Client, "_write_compressed_now", record)
+    return client, writes
+
+
+@pytest.mark.parametrize("big", ["neither", "start", "end", "both"])
+async def test_async_traceable_sends_big_compressed_writes_off_the_loop(big: str, monkeypatch: pytest.MonkeyPatch):
+    """A compressed write over the inline threshold goes to a worker thread, and
+    a run's start is still written before its end."""
+    client, writes = _compressed_client(monkeypatch)
+    loop_thread = threading.get_ident()
+
+    @traceable(client=client)
+    async def afn(text: str) -> str:
+        return _BIG if big in ("end", "both") else "small"
+
+    with tracing_context(enabled=True):
+        await afn(_BIG if big in ("start", "both") else "small")
+
+    assert [(op, thread_id == loop_thread) for op, _, thread_id in writes] == [
+        ("post", big not in ("start", "both")),
+        ("patch", big not in ("end", "both")),
+    ]
+    assert writes[0][1] == writes[1][1]
+
+
+@pytest.mark.parametrize("big", ["parent", "child"])
+async def test_async_traceable_big_compressed_writes_keep_parent_child_order(big: str, monkeypatch: pytest.MonkeyPatch):
+    client, writes = _compressed_client(monkeypatch)
+
+    @traceable(client=client)
+    async def child(text: str) -> str:
+        return "small"
+
+    @traceable(client=client)
+    async def parent(text: str) -> str:
+        await child(_BIG if big == "child" else "small")
+        return "small"
+
+    with tracing_context(enabled=True):
+        await parent(_BIG if big == "parent" else "small")
+
+    ops = [op for op, _, _ in writes]
+    assert ops == ["post", "post", "patch", "patch"]
+    parent_id, child_id = writes[0][1], writes[1][1]
+    assert [run_id for _, run_id, _ in writes] == [parent_id, child_id, child_id, parent_id]
+
+
+async def test_async_trace_sends_big_compressed_start_off_the_loop(monkeypatch: pytest.MonkeyPatch):
+    client, writes = _compressed_client(monkeypatch)
+    loop_thread = threading.get_ident()
+
+    with tracing_context(enabled=True):
+        async with trace(name="big", inputs={"text": _BIG}, client=client) as run:
+            run.end(outputs={"text": "small"})
+
+    assert [(op, thread_id == loop_thread) for op, _, thread_id in writes] == [("post", False), ("patch", True)]
+
+
+def _stall_compressed_writes(
+    monkeypatch: pytest.MonkeyPatch, operation: str
+) -> tuple[threading.Event, threading.Event]:
+    """Block the first compressed `operation` write in its worker thread until released."""
+    started, release = threading.Event(), threading.Event()
+    write = Client._write_compressed_now
+
+    def stall(self: Client, serialized_op: Any, *args: Any, **kwargs: Any) -> None:
+        if serialized_op.operation == operation and not started.is_set():
+            started.set()
+            release.wait(5)
+        write(self, serialized_op, *args, **kwargs)
+
+    monkeypatch.setattr(Client, "_write_compressed_now", stall)
+    return started, release
+
+
+async def _cancel_once_started(task: asyncio.Task, started: threading.Event, release: threading.Event) -> None:
+    assert await asyncio.to_thread(started.wait, 5)
+    task.cancel()
+    await asyncio.sleep(0.05)
+    release.set()
+
+
+async def test_async_traceable_cancelled_during_a_big_start_still_ends_the_run(monkeypatch: pytest.MonkeyPatch):
+    """A start that reaches ingestion after its caller was cancelled gets an end."""
+    client, writes = _compressed_client(monkeypatch)
+    started, release = _stall_compressed_writes(monkeypatch, "post")
+    ran = False
+
+    @traceable(client=client)
+    async def afn(text: str) -> str:
+        nonlocal ran
+        ran = True
+        return "small"
+
+    with tracing_context(enabled=True):
+        task = asyncio.create_task(afn(_BIG))
+        await _cancel_once_started(task, started, release)
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    assert not ran
+    assert [op for op, _, _ in writes] == ["post", "patch"]
+    assert writes[0][1] == writes[1][1]
+
+
+async def test_async_trace_cancelled_during_a_big_start_still_ends_the_run(monkeypatch: pytest.MonkeyPatch):
+    client, writes = _compressed_client(monkeypatch)
+    started, release = _stall_compressed_writes(monkeypatch, "post")
+    entered = False
+
+    async def body() -> None:
+        nonlocal entered
+        async with trace(name="big", inputs={"text": _BIG}, client=client):
+            entered = True
+
+    with tracing_context(enabled=True):
+        task = asyncio.create_task(body())
+        await _cancel_once_started(task, started, release)
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    assert not entered
+    assert [op for op, _, _ in writes] == ["post", "patch"]
+
+
+async def test_async_trace_cancelled_during_a_big_exit_restores_the_callers_context(monkeypatch: pytest.MonkeyPatch):
+    client, writes = _compressed_client(monkeypatch)
+    started, release = _stall_compressed_writes(monkeypatch, "patch")
+
+    async def body() -> Optional[RunTree]:
+        try:
+            async with trace(name="big", inputs={"text": "small"}, client=client) as run:
+                run.end(outputs={"text": _BIG})
+        except asyncio.CancelledError:
+            return get_current_run_tree()
+        raise AssertionError("the exit was not cancelled")
+
+    with tracing_context(enabled=True):
+        task = asyncio.create_task(body())
+        await _cancel_once_started(task, started, release)
+        assert await task is None
+
+    assert [op for op, _, _ in writes] == ["post", "patch"]
+
+
+async def test_async_trace_cancelled_during_a_worker_start_ends_the_run_after_it(monkeypatch: pytest.MonkeyPatch):
+    """With a client that sends each write itself, the start runs in a worker
+    thread. Cancelled while it is in flight, the caller gets CancelledError and
+    the end is sent after the start finishes, not alongside it."""
+    client = _get_mock_client(auto_batch_tracing=False)
+    started, release = threading.Event(), threading.Event()
+    calls: list[str] = []
+    create_run, update_run = Client.create_run, Client.update_run
+
+    def stalled_create(self: Client, *args: Any, **kwargs: Any) -> None:
+        started.set()
+        release.wait(5)
+        calls.append("post")
+        create_run(self, *args, **kwargs)
+
+    def recorded_update(self: Client, *args: Any, **kwargs: Any) -> None:
+        calls.append("patch")
+        update_run(self, *args, **kwargs)
+
+    monkeypatch.setattr(Client, "create_run", stalled_create)
+    monkeypatch.setattr(Client, "update_run", recorded_update)
+
+    async def body() -> None:
+        async with trace(name="slow", inputs={"text": "small"}, client=client):
+            raise AssertionError("the start was not cancelled")
+
+    with tracing_context(enabled=True):
+        task = asyncio.create_task(body())
+        await _cancel_once_started(task, started, release)
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    assert calls == ["post", "patch"]
+
+
+def test_a_small_write_on_the_loop_is_deferred_while_the_frame_is_locked(monkeypatch: pytest.MonkeyPatch):
+    """Waiting for another thread's hold on the frame would stall the loop, so
+    the write goes to the worker instead."""
+    client, writes = _compressed_client(monkeypatch)
+    assert client.compressed_traces is not None
+    deferred = ls_client._DeferredRunWrites()
+    run = RunTree(name="small", inputs={"text": "small"}, client=client)
+
+    lock = client.compressed_traces.lock
+    held, done = threading.Event(), threading.Event()
+
+    def hold() -> None:
+        with lock:
+            held.set()
+            done.wait(2)
+
+    holder = threading.Thread(target=hold)
+    holder.start()
+    assert held.wait(5)
+    try:
+        deferred.collect(run.post)
+        assert writes == []
+        assert len(deferred.writes) == 1
+    finally:
+        done.set()
+        holder.join()
+
+    deferred.flush()
+    assert [op for op, _, _ in writes] == ["post"]
+
+    deferred.collect(run.patch)
+    assert [op for op, _, _ in writes] == ["post", "patch"]
+    assert deferred.writes == []
+
+
+def test_deferred_run_writes_keep_order_after_the_first_big_one(monkeypatch: pytest.MonkeyPatch):
+    """Once a write is deferred, the small writes after it are deferred too."""
+    client, writes = _compressed_client(monkeypatch)
+    deferred = ls_client._DeferredRunWrites()
+    run_id = uuid.uuid4()
+    dotted_order = f"20240101T000000000000Z{run_id}"
+
+    def write_both() -> None:
+        common = {"id": run_id, "trace_id": run_id, "dotted_order": dotted_order}
+        client.create_run(name="big", inputs={"text": _BIG}, run_type="chain", **common)
+        client.update_run(run_id, outputs={"text": "small"}, **common)
+
+    deferred.collect(write_both)
+    assert writes == []
+    assert len(deferred.writes) == 2
+    deferred.flush()
+    assert [op for op, _, _ in writes] == ["post", "patch"]

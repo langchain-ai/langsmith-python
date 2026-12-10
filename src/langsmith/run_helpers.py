@@ -663,9 +663,7 @@ def traceable(
             """Async version of wrapper function."""
             if not func_accepts_config:
                 kwargs.pop("config", None)
-            run_container = await aitertools.aio_to_thread(
-                copy_context(),
-                _setup_run,
+            run_container = await _asetup_run(
                 func,
                 container_input=container_input,
                 langsmith_extra=langsmith_extra,
@@ -705,9 +703,25 @@ def traceable(
             except BaseException as e:
                 # shield from cancellation, given we're catching all exceptions
                 _cleanup_traceback(e)
-                await asyncio.shield(aitertools.aio_to_thread(copy_context(), _on_run_end, run_container, error=e))
+                await asyncio.shield(
+                    _arun_bookkeeping(
+                        copy_context(),
+                        run_container["new_run"],
+                        _on_run_end,
+                        run_container,
+                        runs_user_code=_end_runs_user_code(run_container, outputs_processor),
+                        error=e,
+                    )
+                )
                 raise
-            await aitertools.aio_to_thread(copy_context(), _on_run_end, run_container, outputs=function_result)
+            await _arun_bookkeeping(
+                copy_context(),
+                run_container["new_run"],
+                _on_run_end,
+                run_container,
+                runs_user_code=_end_runs_user_code(run_container, outputs_processor),
+                outputs=function_result,
+            )
             return function_result
 
         @functools.wraps(func)
@@ -716,9 +730,7 @@ def traceable(
         ) -> AsyncGenerator:
             if not func_accepts_config:
                 kwargs.pop("config", None)
-            run_container = await aitertools.aio_to_thread(
-                copy_context(),
-                _setup_run,
+            run_container = await _asetup_run(
                 func,
                 container_input=container_input,
                 langsmith_extra=langsmith_extra,
@@ -759,19 +771,23 @@ def traceable(
             except BaseException as e:
                 _cleanup_traceback(e)
                 await asyncio.shield(
-                    aitertools.aio_to_thread(
+                    _arun_bookkeeping(
                         copy_context(),
+                        run_container["new_run"],
                         _on_run_end,
                         run_container,
+                        runs_user_code=_end_runs_user_code(run_container, outputs_processor),
                         error=e,
                         outputs=_get_function_result(results, reduce_fn),
                     )
                 )
                 raise
-            await aitertools.aio_to_thread(
+            await _arun_bookkeeping(
                 copy_context(),
+                run_container["new_run"],
                 _on_run_end,
                 run_container,
+                runs_user_code=_end_runs_user_code(run_container, outputs_processor),
                 outputs=_get_function_result(results, reduce_fn),
             )
 
@@ -900,9 +916,7 @@ def traceable(
         ) -> Any:
             if not func_accepts_config:
                 kwargs.pop("config", None)
-            trace_container = await aitertools.aio_to_thread(
-                copy_context(),
-                _setup_run,
+            trace_container = await _asetup_run(
                 func,
                 container_input=container_input,
                 langsmith_extra=langsmith_extra,
@@ -915,7 +929,14 @@ def traceable(
                     kwargs["run_tree"] = trace_container["new_run"]
                 stream = await func(*args, **kwargs)
             except Exception as e:
-                await aitertools.aio_to_thread(copy_context(), _on_run_end, trace_container, error=e)
+                await _arun_bookkeeping(
+                    copy_context(),
+                    trace_container["new_run"],
+                    _on_run_end,
+                    trace_container,
+                    runs_user_code=_end_runs_user_code(trace_container, outputs_processor),
+                    error=e,
+                )
                 raise
 
             if hasattr(stream, "__aiter__"):
@@ -925,7 +946,14 @@ def traceable(
                 return _TracedStream(stream, trace_container, reduce_fn)
 
             # If it's not iterable, end the trace immediately
-            await aitertools.aio_to_thread(copy_context(), _on_run_end, trace_container, outputs=stream)
+            await _arun_bookkeeping(
+                copy_context(),
+                trace_container["new_run"],
+                _on_run_end,
+                trace_container,
+                runs_user_code=_end_runs_user_code(trace_container, outputs_processor),
+                outputs=stream,
+            )
             return stream
 
         if inspect.isasyncgenfunction(func):
@@ -1091,6 +1119,10 @@ class trace:
         self.new_run: Optional[run_trees.RunTree] = None
         self.old_ctx: Optional[dict] = None
         self._untraced = False
+        # Whether the run is sent: decided by `_setup`. `__aenter__` clears
+        # `_post_in_setup` to send it itself, off the loop only if that can block.
+        self._sends_run = False
+        self._post_in_setup = True
 
     def _setup(self) -> run_trees.RunTree:
         """Set up the tracing context and create a new run.
@@ -1172,7 +1204,8 @@ class trace:
                 attachments=self.attachments or {},  # type: ignore
             )
 
-        if enabled is True:
+        self._sends_run = enabled is True
+        if self._sends_run and self._post_in_setup:
             self.new_run.post()
         if enabled:
             _context._TAGS.set(tags_)
@@ -1250,10 +1283,43 @@ class trace:
             run_trees.RunTree: The newly created run.
         """
         ctx = copy_context()
-        result = await aitertools.aio_to_thread(ctx, self._setup)
+        if _runtime_override_active():
+            result = await aitertools.aio_to_thread(ctx, self._setup)
+        else:
+            self._post_in_setup = False
+            try:
+                result = ctx.run(self._setup)
+            finally:
+                self._post_in_setup = True
+            if self._sends_run:
+                post = asyncio.ensure_future(_arun_bookkeeping(ctx, result, result.post))
+                try:
+                    await asyncio.shield(post)
+                except asyncio.CancelledError as e:
+                    # The start may still reach ingestion; end the run so it doesn't stay open.
+                    await asyncio.shield(asyncio.ensure_future(self._aend_after_start(post, ctx, result, e)))
+                    raise
         # Set the context for the current thread
         _set_tracing_context(get_tracing_context(ctx))
         return result
+
+    async def _aend_after_start(
+        self,
+        post: asyncio.Future,
+        ctx: contextvars.Context,
+        run: run_trees.RunTree,
+        error: asyncio.CancelledError,
+    ) -> None:
+        """End a run whose caller was cancelled while its start was being written.
+
+        A start in a worker thread keeps running after the cancellation, inside
+        `ctx`. The end waits for it: it must not reach ingestion first, and `ctx`
+        can't be entered again while the worker is still in it.
+        """
+        await asyncio.wait({post})
+        if not post.cancelled() and post.exception() is not None:
+            LOGGER.debug("Start of a cancelled run failed", exc_info=post.exception())
+        await _arun_bookkeeping(ctx, run, self._teardown, type(error), error, error.__traceback__)
 
     async def __aexit__(
         self,
@@ -1269,11 +1335,16 @@ class trace:
             traceback: The traceback object associated with the exception, if any.
         """
         ctx = copy_context()
-        if exc_type is not None:
-            await asyncio.shield(aitertools.aio_to_thread(ctx, self._teardown, exc_type, exc_value, traceback))
-        else:
-            await aitertools.aio_to_thread(ctx, self._teardown, exc_type, exc_value, traceback)
-        _set_tracing_context(get_tracing_context(ctx))
+        try:
+            if exc_type is not None:
+                await asyncio.shield(
+                    _arun_bookkeeping(ctx, self.new_run, self._teardown, exc_type, exc_value, traceback)
+                )
+            else:
+                await _arun_bookkeeping(ctx, self.new_run, self._teardown, exc_type, exc_value, traceback)
+        finally:
+            # Restore the caller's context even if the exit is cancelled mid-write.
+            _set_tracing_context(get_tracing_context(ctx))
 
 
 def _get_project_name(project_name: Optional[str]) -> Optional[str]:
@@ -1546,9 +1617,7 @@ def _container_end(
         # A consumer closing a generator early is a deliberate stop, not a failure.
         status = "cancelled"
     run_tree.end(outputs=dict_outputs, error=error_repr, status=status)
-    # Patch run if enabled=True (force) or if tracing is enabled globally
-    enabled = container.get("enabled")
-    if enabled is True or utils.tracing_is_enabled() is True:
+    if _sends_runs(container.get("enabled")):
         run_tree.patch()
     if (on_end := container.get("on_end")) and callable(on_end):
         try:
@@ -1659,8 +1728,13 @@ def _setup_run(
     langsmith_extra: Optional[LangSmithExtra] = None,
     args: Any = None,
     kwargs: Any = None,
+    *,
+    post: bool = True,
 ) -> _TraceableContainer:
-    """Create a new run or create_child() if run is passed in kwargs."""
+    """Create a new run or create_child() if run is passed in kwargs.
+
+    With `post=False` the run is built but not sent; `_asetup_run` sends it.
+    """
     extra_outer = container_input.get("extra_outer") or {}
     metadata = container_input.get("metadata")
     tags = container_input.get("tags")
@@ -1804,12 +1878,8 @@ def _setup_run(
         if id_ is not None:
             run_tree_kwargs["id"] = ls_client._ensure_uuid(id_)
         new_run = run_trees.RunTree(**cast(Any, run_tree_kwargs))
-    # Post run if enabled=True (force) or if tracing is enabled globally
-    if enabled is True or utils.tracing_is_enabled() is True:
-        try:
-            new_run.post()
-        except BaseException as e:
-            LOGGER.error(f"Failed to post run {new_run.id}: {e}")
+    if post and _sends_runs(enabled):
+        _post_run(new_run)
     response_container = _TraceableContainer(
         new_run=new_run,
         project_name=selected_project,
@@ -1836,6 +1906,143 @@ def _setup_run(
     else:
         context.run(_context._PARENT_RUN_TREE_REF.set, None)
     return response_container
+
+
+def _sends_runs(enabled: Optional[bool]) -> bool:
+    """Whether a traceable posts and patches its run: forced on, or tracing enabled."""
+    return enabled is True or utils.tracing_is_enabled() is True
+
+
+def _post_run(run_tree: run_trees.RunTree) -> None:
+    try:
+        run_tree.post()
+    except BaseException as e:
+        LOGGER.error(f"Failed to post run {run_tree.id}: {e}")
+
+
+def _run_writes_may_block(run_tree: Optional[run_trees.RunTree]) -> bool:
+    """Whether posting or patching `run_tree` can block the calling thread.
+
+    A write that needs the default client can block while initializing it.
+    """
+    if run_tree is None:
+        return False
+    if any(not isinstance(_attachment_data(a), bytes) for a in (run_tree.attachments or {}).values()):
+        # A path-backed attachment is opened and read when the run is written.
+        return True
+    client = run_tree._client or run_trees._CLIENT
+    clients = [r.get("client") or client for r in run_tree.replicas] if run_tree.replicas else [client]
+    return any(not isinstance(c, ls_client.Client) or c._run_writes_may_block() for c in clients)
+
+
+def _attachment_data(attachment: Any) -> Any:
+    if isinstance(attachment, tuple):
+        return attachment[1]
+    return getattr(attachment, "data", attachment)
+
+
+def _end_runs_user_code(container: _TraceableContainer, *hooks: Optional[Callable]) -> bool:
+    """Whether ending the run calls user code: its `on_end` or `_on_success`, or any of `hooks`."""
+    return any(callable(hook) for hook in (container.get("on_end"), container.get("_on_success"), *hooks))
+
+
+async def _arun_bookkeeping(
+    ctx: contextvars.Context,
+    run_tree: Optional[run_trees.RunTree],
+    func: Callable[..., Any],
+    /,
+    *args: Any,
+    runs_user_code: bool = False,
+    **kwargs: Any,
+) -> Any:
+    """Run `func`, which may post or patch `run_tree`, in `ctx`.
+
+    When the run's clients only enqueue writes for a background thread, `func`
+    runs on the event loop: it is cheap CPU work, and a worker thread hop costs
+    more and waits behind anything else using the default executor. Otherwise
+    the write may be a blocking HTTP request, so `func` runs in a worker thread.
+    `func` also runs in a worker thread when `runs_user_code` says it calls user
+    hooks (such as `process_outputs` or `on_end`), which may block. A registered
+    `aio_to_thread` override always gets `func`, as it may need to run span
+    bookkeeping in a special context (such as outside a sandbox).
+
+    On the event loop, a compressed write for a run op over
+    `_INLINE_COMPRESSED_WRITE_MAX_BYTES` is handed to a worker thread, together
+    with every compressed write `func` makes after it. They are awaited before
+    this returns, so the run's next write, and its children's writes, still come
+    after them, as on the worker-thread path. The handoff is shielded, and a
+    caller cancelled during it still waits for the deferred writes to finish
+    before the cancellation reaches it, so a write it makes in response (such
+    as ending the run) comes after them.
+    """
+    if runs_user_code or _runtime_override_active() or _run_writes_may_block(run_tree):
+        return await aitertools.aio_to_thread(ctx, func, *args, **kwargs)
+    deferred = ls_client._DeferredRunWrites()
+    try:
+        return ctx.run(deferred.collect, func, *args, **kwargs)
+    finally:
+        if deferred.writes:
+            flush = asyncio.ensure_future(aitertools.aio_to_thread(ctx.copy(), deferred.flush))
+            try:
+                await asyncio.shield(flush)
+            except asyncio.CancelledError:
+                # Best effort: a second cancellation stops the wait, not the writes.
+                with contextlib.suppress(asyncio.CancelledError):
+                    await asyncio.shield(flush)
+                raise
+
+
+async def _asetup_run(
+    func: Callable,
+    container_input: _ContainerInput,
+    langsmith_extra: Optional[LangSmithExtra] = None,
+    args: Any = None,
+    kwargs: Any = None,
+) -> _TraceableContainer:
+    """Async `_setup_run`: build the run on the event loop, then post it.
+
+    With an `aio_to_thread` override registered, the run is built and posted
+    through the override instead, since building it reads the clock and context.
+    A `process_inputs` hook is user code that may block, so with one the run is
+    built and posted in a worker thread.
+    """
+    if _runtime_override_active() or callable(container_input.get("process_inputs")):
+        return await aitertools.aio_to_thread(
+            copy_context(),
+            _setup_run,
+            func,
+            container_input=container_input,
+            langsmith_extra=langsmith_extra,
+            args=args,
+            kwargs=kwargs,
+        )
+    container = copy_context().run(
+        _setup_run,
+        func,
+        container_input=container_input,
+        langsmith_extra=langsmith_extra,
+        args=args,
+        kwargs=kwargs,
+        post=False,
+    )
+    new_run = container["new_run"]
+    if new_run is not None and _sends_runs(container.get("enabled")):
+        try:
+            await _arun_bookkeeping(copy_context(), new_run, _post_run, new_run)
+        except asyncio.CancelledError as e:
+            # The start may still reach ingestion; end the run so it doesn't stay open.
+            await asyncio.shield(
+                _arun_bookkeeping(
+                    copy_context(),
+                    new_run,
+                    _handle_container_end,
+                    container,
+                    runs_user_code=_end_runs_user_code(container),
+                    error=e,
+                )
+            )
+            raise
+    return container
 
 
 def _handle_container_end(
@@ -2265,7 +2472,15 @@ class _TracedAsyncStream(_TracedStreamBase, Generic[T]):
 
     async def _aend_trace(self, error: Optional[BaseException] = None):
         ctx = copy_context()
-        await asyncio.shield(aitertools.aio_to_thread(ctx, self._end_trace, error))
+        await asyncio.shield(
+            _arun_bookkeeping(
+                ctx,
+                self.__ls_trace_container__["new_run"],
+                self._end_trace,
+                error,
+                runs_user_code=_end_runs_user_code(self.__ls_trace_container__, self.__ls_reduce_fn__),
+            )
+        )
         _set_tracing_context(get_tracing_context(ctx))
 
     async def __anext__(self) -> T:
