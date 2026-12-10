@@ -9,9 +9,14 @@ import pytest
 
 from langsmith import Langsmith, AsyncLangsmith
 from tests.utils import assert_matches_type
-from langsmith.types import Trace, TraceListRunsResponse
+from langsmith.types import Run, Trace
 from langsmith._utils import parse_datetime
-from langsmith.pagination import SyncItemsCursorPostPagination, AsyncItemsCursorPostPagination
+from langsmith.pagination import (
+    SyncItemsCursorGetPagination,
+    AsyncItemsCursorGetPagination,
+    SyncItemsCursorPostPagination,
+    AsyncItemsCursorPostPagination,
+)
 
 base_url = os.environ.get("TEST_API_BASE_URL", "http://127.0.0.1:4010")
 
@@ -26,7 +31,7 @@ class TestTraces:
             trace_id="182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
             project_id="182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
         )
-        assert_matches_type(TraceListRunsResponse, trace, path=["response"])
+        assert_matches_type(SyncItemsCursorGetPagination[Run], trace, path=["response"])
 
     @pytest.mark.skip(reason="Mock server tests are disabled")
     @parametrize
@@ -34,13 +39,15 @@ class TestTraces:
         trace = client.traces.list_runs(
             trace_id="182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
             project_id="182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
+            cursor="cursor",
             filter="filter",
             max_start_time=parse_datetime("2019-12-27T18:11:19.117Z"),
             min_start_time=parse_datetime("2019-12-27T18:11:19.117Z"),
+            page_size=1,
             selects=["ID"],
             accept="Accept",
         )
-        assert_matches_type(TraceListRunsResponse, trace, path=["response"])
+        assert_matches_type(SyncItemsCursorGetPagination[Run], trace, path=["response"])
 
     @pytest.mark.skip(reason="Mock server tests are disabled")
     @parametrize
@@ -54,7 +61,7 @@ class TestTraces:
         assert response.is_closed is True
         assert response.http_request.headers.get("X-Stainless-Lang") == "python"
         trace = response.parse()
-        assert_matches_type(TraceListRunsResponse, trace, path=["response"])
+        assert_matches_type(SyncItemsCursorGetPagination[Run], trace, path=["response"])
 
     @pytest.mark.skip(reason="Mock server tests are disabled")
     @parametrize
@@ -67,7 +74,7 @@ class TestTraces:
             assert response.http_request.headers.get("X-Stainless-Lang") == "python"
 
             trace = response.parse()
-            assert_matches_type(TraceListRunsResponse, trace, path=["response"])
+            assert_matches_type(SyncItemsCursorGetPagination[Run], trace, path=["response"])
 
         assert cast(Any, response.is_closed) is True
 
@@ -143,7 +150,7 @@ class TestAsyncTraces:
             trace_id="182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
             project_id="182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
         )
-        assert_matches_type(TraceListRunsResponse, trace, path=["response"])
+        assert_matches_type(AsyncItemsCursorGetPagination[Run], trace, path=["response"])
 
     @pytest.mark.skip(reason="Mock server tests are disabled")
     @parametrize
@@ -151,13 +158,15 @@ class TestAsyncTraces:
         trace = await async_client.traces.list_runs(
             trace_id="182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
             project_id="182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
+            cursor="cursor",
             filter="filter",
             max_start_time=parse_datetime("2019-12-27T18:11:19.117Z"),
             min_start_time=parse_datetime("2019-12-27T18:11:19.117Z"),
+            page_size=1,
             selects=["ID"],
             accept="Accept",
         )
-        assert_matches_type(TraceListRunsResponse, trace, path=["response"])
+        assert_matches_type(AsyncItemsCursorGetPagination[Run], trace, path=["response"])
 
     @pytest.mark.skip(reason="Mock server tests are disabled")
     @parametrize
@@ -171,7 +180,7 @@ class TestAsyncTraces:
         assert response.is_closed is True
         assert response.http_request.headers.get("X-Stainless-Lang") == "python"
         trace = await response.parse()
-        assert_matches_type(TraceListRunsResponse, trace, path=["response"])
+        assert_matches_type(AsyncItemsCursorGetPagination[Run], trace, path=["response"])
 
     @pytest.mark.skip(reason="Mock server tests are disabled")
     @parametrize
@@ -184,7 +193,7 @@ class TestAsyncTraces:
             assert response.http_request.headers.get("X-Stainless-Lang") == "python"
 
             trace = await response.parse()
-            assert_matches_type(TraceListRunsResponse, trace, path=["response"])
+            assert_matches_type(AsyncItemsCursorGetPagination[Run], trace, path=["response"])
 
         assert cast(Any, response.is_closed) is True
 

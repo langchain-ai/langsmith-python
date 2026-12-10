@@ -234,12 +234,12 @@ Methods:
 Types:
 
 ```python
-from langsmith.types import Trace, TraceAggregates, TraceListRunsResponse
+from langsmith.types import Trace, TraceAggregates
 ```
 
 Methods:
 
-- <code title="get /api/v2/traces/{trace_id}/runs">client.traces.<a href="./src/langsmith/resources/traces/traces.py">list_runs</a>(trace_id, \*\*<a href="src/langsmith/types/trace_list_runs_params.py">params</a>) -> <a href="./src/langsmith/types/trace_list_runs_response.py">TraceListRunsResponse</a></code>
+- <code title="get /api/v2/traces/{trace_id}/runs">client.traces.<a href="./src/langsmith/resources/traces/traces.py">list_runs</a>(trace_id, \*\*<a href="src/langsmith/types/trace_list_runs_params.py">params</a>) -> <a href="./src/langsmith/types/run.py">SyncItemsCursorGetPagination[Run]</a></code>
 - <code title="post /api/v2/traces/query">client.traces.<a href="./src/langsmith/resources/traces/traces.py">query</a>(\*\*<a href="src/langsmith/types/trace_query_params.py">params</a>) -> <a href="./src/langsmith/types/trace.py">SyncItemsCursorPostPagination[Trace]</a></code>
 
 ## Streaming

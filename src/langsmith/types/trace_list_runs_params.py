@@ -15,6 +15,12 @@ class TraceListRunsParams(TypedDict, total=False):
     project_id: Required[str]
     """`project_id` is the UUID of the tracing project that owns the trace."""
 
+    cursor: str
+    """`cursor` is the opaque string returned in a previous response's `next_cursor`.
+
+    Send it with the same trace, `project_id`, time window, `filter`, and `selects`.
+    """
+
     filter: str
     """
     `filter` narrows which runs within this trace are returned, using a LangSmith
@@ -34,6 +40,13 @@ class TraceListRunsParams(TypedDict, total=False):
     """
     `min_start_time` is the optional inclusive lower bound for run `start_time`
     (RFC3339 date-time). Required together with `max_start_time`.
+    """
+
+    page_size: int
+    """`page_size` is the maximum number of runs to return per page, between 1 and 100.
+
+    Setting it (or `cursor`) turns on pagination; without either, every run in the
+    trace is returned in one response. Defaults to 20 when only `cursor` is set.
     """
 
     selects: List[

@@ -103,7 +103,6 @@ from .session_dashboard_params import SessionDashboardParams as SessionDashboard
 from .session_resolve_response import SessionResolveResponse as SessionResolveResponse
 from .session_sortable_columns import SessionSortableColumns as SessionSortableColumns
 from .session_update_v2_params import SessionUpdateV2Params as SessionUpdateV2Params
-from .trace_list_runs_response import TraceListRunsResponse as TraceListRunsResponse
 from .user_group_create_params import UserGroupCreateParams as UserGroupCreateParams
 from .user_group_list_response import UserGroupListResponse as UserGroupListResponse
 from .user_group_update_params import UserGroupUpdateParams as UserGroupUpdateParams

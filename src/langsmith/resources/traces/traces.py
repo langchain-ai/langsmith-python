@@ -9,7 +9,7 @@ from typing_extensions import Literal
 from ...types import trace_query_params, trace_list_runs_params
 from ..._httpx import httpx
 from ..._types import Body, Omit, Query, Headers, NotGiven, SequenceNotStr, omit, not_given
-from ..._utils import path_template, maybe_transform, strip_not_given, async_maybe_transform
+from ..._utils import path_template, maybe_transform, strip_not_given
 from ..._compat import cached_property
 from .streaming import (
     StreamingResource,
@@ -26,11 +26,16 @@ from ..._response import (
     async_to_raw_response_wrapper,
     async_to_streamed_response_wrapper,
 )
-from ...pagination import SyncItemsCursorPostPagination, AsyncItemsCursorPostPagination
+from ...types.run import Run
+from ...pagination import (
+    SyncItemsCursorGetPagination,
+    AsyncItemsCursorGetPagination,
+    SyncItemsCursorPostPagination,
+    AsyncItemsCursorPostPagination,
+)
 from ...types.trace import Trace
 from ..._base_client import AsyncPaginator, make_request_options
 from ...types.run_select_field import RunSelectField
-from ...types.trace_list_runs_response import TraceListRunsResponse
 
 __all__ = ["TracesResource", "AsyncTracesResource"]
 
@@ -64,9 +69,11 @@ class TracesResource(SyncAPIResource):
         trace_id: str,
         *,
         project_id: str,
+        cursor: str | Omit = omit,
         filter: str | Omit = omit,
         max_start_time: Union[str, datetime] | Omit = omit,
         min_start_time: Union[str, datetime] | Omit = omit,
+        page_size: int | Omit = omit,
         selects: List[
             Literal[
                 "ID",
@@ -126,16 +133,23 @@ class TracesResource(SyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
-    ) -> TraceListRunsResponse:
+    ) -> SyncItemsCursorGetPagination[Run]:
         """Returns runs for a trace ID within min/max start time.
 
         Optional `filter`;
         repeatable `selects` to select fields to return.
 
+        Without `page_size` or `cursor`, every run in the trace is returned in one
+        response. Set `page_size` to get pages of runs, then pass each response's
+        `next_cursor` as `cursor` until it is null.
+
         Self-hosted deployments require LangSmith `v0.16` or later.
 
         Args:
           project_id: `project_id` is the UUID of the tracing project that owns the trace.
+
+          cursor: `cursor` is the opaque string returned in a previous response's `next_cursor`.
+              Send it with the same trace, `project_id`, time window, `filter`, and `selects`.
 
           filter: `filter` narrows which runs within this trace are returned, using a LangSmith
               filter expression evaluated against each run. For example: `eq(run_type, "llm")`
@@ -148,6 +162,10 @@ class TracesResource(SyncAPIResource):
 
           min_start_time: `min_start_time` is the optional inclusive lower bound for run `start_time`
               (RFC3339 date-time). Required together with `max_start_time`.
+
+          page_size: `page_size` is the maximum number of runs to return per page, between 1 and 100.
+              Setting it (or `cursor`) turns on pagination; without either, every run in the
+              trace is returned in one response. Defaults to 20 when only `cursor` is set.
 
           selects: `selects` lists which properties to include on each returned run (repeatable
               query parameter). Accepts any value of the `RunSelectField` enum. If omitted,
@@ -164,8 +182,9 @@ class TracesResource(SyncAPIResource):
         if not trace_id:
             raise ValueError(f"Expected a non-empty value for `trace_id` but received {trace_id!r}")
         extra_headers = {**strip_not_given({"Accept": accept}), **(extra_headers or {})}
-        return self._get(
+        return self._get_api_list(
             path_template("/api/v2/traces/{trace_id}/runs", trace_id=trace_id),
+            page=SyncItemsCursorGetPagination[Run],
             options=make_request_options(
                 extra_headers=extra_headers,
                 extra_query=extra_query,
@@ -174,15 +193,17 @@ class TracesResource(SyncAPIResource):
                 query=maybe_transform(
                     {
                         "project_id": project_id,
+                        "cursor": cursor,
                         "filter": filter,
                         "max_start_time": max_start_time,
                         "min_start_time": min_start_time,
+                        "page_size": page_size,
                         "selects": selects,
                     },
                     trace_list_runs_params.TraceListRunsParams,
                 ),
             ),
-            cast_to=TraceListRunsResponse,
+            model=Run,
         )
 
     def query(
@@ -364,14 +385,16 @@ class AsyncTracesResource(AsyncAPIResource):
         """
         return AsyncTracesResourceWithStreamingResponse(self)
 
-    async def list_runs(
+    def list_runs(
         self,
         trace_id: str,
         *,
         project_id: str,
+        cursor: str | Omit = omit,
         filter: str | Omit = omit,
         max_start_time: Union[str, datetime] | Omit = omit,
         min_start_time: Union[str, datetime] | Omit = omit,
+        page_size: int | Omit = omit,
         selects: List[
             Literal[
                 "ID",
@@ -431,16 +454,23 @@ class AsyncTracesResource(AsyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
-    ) -> TraceListRunsResponse:
+    ) -> AsyncPaginator[Run, AsyncItemsCursorGetPagination[Run]]:
         """Returns runs for a trace ID within min/max start time.
 
         Optional `filter`;
         repeatable `selects` to select fields to return.
 
+        Without `page_size` or `cursor`, every run in the trace is returned in one
+        response. Set `page_size` to get pages of runs, then pass each response's
+        `next_cursor` as `cursor` until it is null.
+
         Self-hosted deployments require LangSmith `v0.16` or later.
 
         Args:
           project_id: `project_id` is the UUID of the tracing project that owns the trace.
+
+          cursor: `cursor` is the opaque string returned in a previous response's `next_cursor`.
+              Send it with the same trace, `project_id`, time window, `filter`, and `selects`.
 
           filter: `filter` narrows which runs within this trace are returned, using a LangSmith
               filter expression evaluated against each run. For example: `eq(run_type, "llm")`
@@ -453,6 +483,10 @@ class AsyncTracesResource(AsyncAPIResource):
 
           min_start_time: `min_start_time` is the optional inclusive lower bound for run `start_time`
               (RFC3339 date-time). Required together with `max_start_time`.
+
+          page_size: `page_size` is the maximum number of runs to return per page, between 1 and 100.
+              Setting it (or `cursor`) turns on pagination; without either, every run in the
+              trace is returned in one response. Defaults to 20 when only `cursor` is set.
 
           selects: `selects` lists which properties to include on each returned run (repeatable
               query parameter). Accepts any value of the `RunSelectField` enum. If omitted,
@@ -469,25 +503,28 @@ class AsyncTracesResource(AsyncAPIResource):
         if not trace_id:
             raise ValueError(f"Expected a non-empty value for `trace_id` but received {trace_id!r}")
         extra_headers = {**strip_not_given({"Accept": accept}), **(extra_headers or {})}
-        return await self._get(
+        return self._get_api_list(
             path_template("/api/v2/traces/{trace_id}/runs", trace_id=trace_id),
+            page=AsyncItemsCursorGetPagination[Run],
             options=make_request_options(
                 extra_headers=extra_headers,
                 extra_query=extra_query,
                 extra_body=extra_body,
                 timeout=timeout,
-                query=await async_maybe_transform(
+                query=maybe_transform(
                     {
                         "project_id": project_id,
+                        "cursor": cursor,
                         "filter": filter,
                         "max_start_time": max_start_time,
                         "min_start_time": min_start_time,
+                        "page_size": page_size,
                         "selects": selects,
                     },
                     trace_list_runs_params.TraceListRunsParams,
                 ),
             ),
-            cast_to=TraceListRunsResponse,
+            model=Run,
         )
 
     def query(
