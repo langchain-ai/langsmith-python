@@ -185,9 +185,13 @@ class ItemsResource(SyncAPIResource):
         section, with opaque cursor pagination. Optional item_type=RUN|THREAD filters
         the page. Optional min_start_time/max_start_time bound the item's trace start
         time; items with no start time are excluded when either bound is set.
-        direction=backward returns items before the supplied cursor. The response
-        contains item metadata only, not expanded run or thread payloads. status=open
-        returns every open item in the queue, oldest first, whoever it waits on.
+        direction=backward returns the page before the supplied cursor, or the last page
+        of the list when no cursor is given. Items in a page are always in list order;
+        use previous_cursor to keep going backward. open, waiting_on_others and
+        needs_my_review list oldest first; needs_others_review and archived list newest
+        first, so their last page holds the oldest items. The response contains item
+        metadata only, not expanded run or thread payloads. status=open returns every
+        open item in the queue, oldest first, whoever it waits on.
         status=waiting_on_others returns the active items outside the caller's
         needs_my_review, oldest first, including items dealt only to other reviewers.
         status=archived returns items whose queue review requirements have been
@@ -203,7 +207,7 @@ class ItemsResource(SyncAPIResource):
 
           cursor: Opaque pagination cursor
 
-          direction: Pagination direction. backward requires cursor
+          direction: Pagination direction. backward without a cursor starts from the end of the list
 
           has_unresolved_keys: true: only completed items with a disagreed rubric key that has no final answer.
               false: every other completed item. Returns 501 unless multi-reviewer queues are
@@ -816,9 +820,13 @@ class AsyncItemsResource(AsyncAPIResource):
         section, with opaque cursor pagination. Optional item_type=RUN|THREAD filters
         the page. Optional min_start_time/max_start_time bound the item's trace start
         time; items with no start time are excluded when either bound is set.
-        direction=backward returns items before the supplied cursor. The response
-        contains item metadata only, not expanded run or thread payloads. status=open
-        returns every open item in the queue, oldest first, whoever it waits on.
+        direction=backward returns the page before the supplied cursor, or the last page
+        of the list when no cursor is given. Items in a page are always in list order;
+        use previous_cursor to keep going backward. open, waiting_on_others and
+        needs_my_review list oldest first; needs_others_review and archived list newest
+        first, so their last page holds the oldest items. The response contains item
+        metadata only, not expanded run or thread payloads. status=open returns every
+        open item in the queue, oldest first, whoever it waits on.
         status=waiting_on_others returns the active items outside the caller's
         needs_my_review, oldest first, including items dealt only to other reviewers.
         status=archived returns items whose queue review requirements have been
@@ -834,7 +842,7 @@ class AsyncItemsResource(AsyncAPIResource):
 
           cursor: Opaque pagination cursor
 
-          direction: Pagination direction. backward requires cursor
+          direction: Pagination direction. backward without a cursor starts from the end of the list
 
           has_unresolved_keys: true: only completed items with a disagreed rubric key that has no final answer.
               false: every other completed item. Returns 501 unless multi-reviewer queues are

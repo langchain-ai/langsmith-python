@@ -29,7 +29,7 @@ class ItemListParams(TypedDict, total=False):
     """Opaque pagination cursor"""
 
     direction: Literal["forward", "backward"]
-    """Pagination direction. backward requires cursor"""
+    """Pagination direction. backward without a cursor starts from the end of the list"""
 
     has_unresolved_keys: bool
     """true: only completed items with a disagreed rubric key that has no final answer.
