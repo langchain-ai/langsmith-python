@@ -566,6 +566,71 @@ Methods:
 - <code title="get /api/v1/workspaces/current/tag-keys/{tag_key_id}/tag-values">client.workspace_tags.keys.values.<a href="./src/langsmith/resources/workspace_tags/keys/values.py">list</a>(tag_key_id) -> <a href="./src/langsmith/types/workspace_tags/keys/value_list_response.py">ValueListResponse</a></code>
 - <code title="delete /api/v1/workspaces/current/tag-keys/{tag_key_id}/tag-values/{tag_value_id}">client.workspace_tags.keys.values.<a href="./src/langsmith/resources/workspace_tags/keys/values.py">delete</a>(tag_value_id, \*, tag_key_id) -> None</code>
 
+# UserGroups
+
+Types:
+
+```python
+from langsmith.types import UserGroup, UserGroupListResponse
+```
+
+Methods:
+
+- <code title="post /api/v1/platform/orgs/current/user-groups">client.user_groups.<a href="./src/langsmith/resources/user_groups/user_groups.py">create</a>(\*\*<a href="src/langsmith/types/user_group_create_params.py">params</a>) -> <a href="./src/langsmith/types/user_group.py">UserGroup</a></code>
+- <code title="get /api/v1/platform/orgs/current/user-groups/{user_group_id}">client.user_groups.<a href="./src/langsmith/resources/user_groups/user_groups.py">retrieve</a>(user_group_id) -> <a href="./src/langsmith/types/user_group.py">UserGroup</a></code>
+- <code title="patch /api/v1/platform/orgs/current/user-groups/{user_group_id}">client.user_groups.<a href="./src/langsmith/resources/user_groups/user_groups.py">update</a>(user_group_id, \*\*<a href="src/langsmith/types/user_group_update_params.py">params</a>) -> <a href="./src/langsmith/types/user_group.py">UserGroup</a></code>
+- <code title="get /api/v1/platform/orgs/current/user-groups">client.user_groups.<a href="./src/langsmith/resources/user_groups/user_groups.py">list</a>(\*\*<a href="src/langsmith/types/user_group_list_params.py">params</a>) -> <a href="./src/langsmith/types/user_group_list_response.py">SyncItemsCursorGetPagination[UserGroupListResponse]</a></code>
+- <code title="delete /api/v1/platform/orgs/current/user-groups/{user_group_id}">client.user_groups.<a href="./src/langsmith/resources/user_groups/user_groups.py">delete</a>(user_group_id) -> None</code>
+
+## Members
+
+Types:
+
+```python
+from langsmith.types.user_groups import (
+    MemberListResponse,
+    MemberAddResponse,
+    MemberListWorkspaceResponse,
+)
+```
+
+Methods:
+
+- <code title="get /api/v1/platform/orgs/current/user-groups/{user_group_id}/members">client.user_groups.members.<a href="./src/langsmith/resources/user_groups/members.py">list</a>(user_group_id, \*\*<a href="src/langsmith/types/user_groups/member_list_params.py">params</a>) -> <a href="./src/langsmith/types/user_groups/member_list_response.py">SyncItemsCursorGetPagination[MemberListResponse]</a></code>
+- <code title="delete /api/v1/platform/orgs/current/user-groups/{user_group_id}/members/{identity_id}">client.user_groups.members.<a href="./src/langsmith/resources/user_groups/members.py">delete</a>(identity_id, \*, user_group_id) -> None</code>
+- <code title="post /api/v1/platform/orgs/current/user-groups/{user_group_id}/members">client.user_groups.members.<a href="./src/langsmith/resources/user_groups/members.py">add</a>(user_group_id, \*\*<a href="src/langsmith/types/user_groups/member_add_params.py">params</a>) -> <a href="./src/langsmith/types/user_groups/member_add_response.py">MemberAddResponse</a></code>
+- <code title="get /api/v1/platform/orgs/current/user-groups/{user_group_id}/workspace-members">client.user_groups.members.<a href="./src/langsmith/resources/user_groups/members.py">list_workspace</a>(user_group_id, \*\*<a href="src/langsmith/types/user_groups/member_list_workspace_params.py">params</a>) -> <a href="./src/langsmith/types/user_groups/member_list_workspace_response.py">SyncItemsCursorGetPagination[MemberListWorkspaceResponse]</a></code>
+
+## AccessPolicies
+
+Types:
+
+```python
+from langsmith.types.user_groups import UserGroupAccessPolicy
+```
+
+Methods:
+
+- <code title="get /api/v1/platform/orgs/current/user-groups/{user_group_id}/access-policies">client.user_groups.access_policies.<a href="./src/langsmith/resources/user_groups/access_policies.py">list</a>(user_group_id, \*\*<a href="src/langsmith/types/user_groups/access_policy_list_params.py">params</a>) -> <a href="./src/langsmith/types/user_groups/user_group_access_policy.py">SyncItemsCursorGetPagination[UserGroupAccessPolicy]</a></code>
+- <code title="delete /api/v1/platform/orgs/current/user-groups/{user_group_id}/access-policies/{access_policy_id}">client.user_groups.access_policies.<a href="./src/langsmith/resources/user_groups/access_policies.py">delete</a>(access_policy_id, \*, user_group_id, \*\*<a href="src/langsmith/types/user_groups/access_policy_delete_params.py">params</a>) -> None</code>
+- <code title="post /api/v1/platform/orgs/current/user-groups/{user_group_id}/access-policies">client.user_groups.access_policies.<a href="./src/langsmith/resources/user_groups/access_policies.py">attach</a>(user_group_id, \*\*<a href="src/langsmith/types/user_groups/access_policy_attach_params.py">params</a>) -> <a href="./src/langsmith/types/user_groups/user_group_access_policy.py">UserGroupAccessPolicy</a></code>
+
+## Workspaces
+
+Types:
+
+```python
+from langsmith.types.user_groups import UserGroupWorkspaceGrant
+```
+
+Methods:
+
+- <code title="post /api/v1/platform/orgs/current/user-groups/{user_group_id}/workspaces">client.user_groups.workspaces.<a href="./src/langsmith/resources/user_groups/workspaces.py">create</a>(user_group_id, \*\*<a href="src/langsmith/types/user_groups/workspace_create_params.py">params</a>) -> <a href="./src/langsmith/types/user_groups/user_group_workspace_grant.py">UserGroupWorkspaceGrant</a></code>
+- <code title="get /api/v1/platform/orgs/current/user-groups/{user_group_id}/workspaces/{workspace_id}">client.user_groups.workspaces.<a href="./src/langsmith/resources/user_groups/workspaces.py">retrieve</a>(workspace_id, \*, user_group_id) -> <a href="./src/langsmith/types/user_groups/user_group_workspace_grant.py">UserGroupWorkspaceGrant</a></code>
+- <code title="patch /api/v1/platform/orgs/current/user-groups/{user_group_id}/workspaces/{workspace_id}">client.user_groups.workspaces.<a href="./src/langsmith/resources/user_groups/workspaces.py">update</a>(workspace_id, \*, user_group_id, \*\*<a href="src/langsmith/types/user_groups/workspace_update_params.py">params</a>) -> <a href="./src/langsmith/types/user_groups/user_group_workspace_grant.py">UserGroupWorkspaceGrant</a></code>
+- <code title="get /api/v1/platform/orgs/current/user-groups/{user_group_id}/workspaces">client.user_groups.workspaces.<a href="./src/langsmith/resources/user_groups/workspaces.py">list</a>(user_group_id, \*\*<a href="src/langsmith/types/user_groups/workspace_list_params.py">params</a>) -> <a href="./src/langsmith/types/user_groups/user_group_workspace_grant.py">SyncItemsCursorGetPagination[UserGroupWorkspaceGrant]</a></code>
+- <code title="delete /api/v1/platform/orgs/current/user-groups/{user_group_id}/workspaces/{workspace_id}">client.user_groups.workspaces.<a href="./src/langsmith/resources/user_groups/workspaces.py">delete</a>(workspace_id, \*, user_group_id) -> None</code>
+
 # Repos
 
 Types:

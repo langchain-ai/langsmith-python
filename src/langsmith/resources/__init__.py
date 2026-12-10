@@ -136,6 +136,14 @@ from .data_planes import (
     DataPlanesResourceWithStreamingResponse,
     AsyncDataPlanesResourceWithStreamingResponse,
 )
+from .user_groups import (
+    UserGroupsResource,
+    AsyncUserGroupsResource,
+    UserGroupsResourceWithRawResponse,
+    AsyncUserGroupsResourceWithRawResponse,
+    UserGroupsResourceWithStreamingResponse,
+    AsyncUserGroupsResourceWithStreamingResponse,
+)
 from .model_prices import (
     ModelPricesResource,
     AsyncModelPricesResource,
@@ -314,6 +322,12 @@ __all__ = [
     "AsyncWorkspaceTagsResourceWithRawResponse",
     "WorkspaceTagsResourceWithStreamingResponse",
     "AsyncWorkspaceTagsResourceWithStreamingResponse",
+    "UserGroupsResource",
+    "AsyncUserGroupsResource",
+    "UserGroupsResourceWithRawResponse",
+    "AsyncUserGroupsResourceWithRawResponse",
+    "UserGroupsResourceWithStreamingResponse",
+    "AsyncUserGroupsResourceWithStreamingResponse",
     "ReposResource",
     "AsyncReposResource",
     "ReposResourceWithRawResponse",
