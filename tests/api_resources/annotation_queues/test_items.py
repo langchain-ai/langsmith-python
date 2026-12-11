@@ -10,7 +10,7 @@ import pytest
 from langsmith import Langsmith, AsyncLangsmith
 from tests.utils import assert_matches_type
 from langsmith._utils import parse_datetime
-from langsmith.pagination import SyncItemsCursorGetPagination, AsyncItemsCursorGetPagination
+from langsmith.pagination import SyncItemsBidirectionalCursorGetPagination, AsyncItemsBidirectionalCursorGetPagination
 from langsmith.types.annotation_queues import (
     ItemListResponse,
     ItemCreateResponse,
@@ -164,7 +164,7 @@ class TestItems:
             queue_id="queue_id",
             status="open",
         )
-        assert_matches_type(SyncItemsCursorGetPagination[ItemListResponse], item, path=["response"])
+        assert_matches_type(SyncItemsBidirectionalCursorGetPagination[ItemListResponse], item, path=["response"])
 
     @pytest.mark.skip(reason="Mock server tests are disabled")
     @parametrize
@@ -181,7 +181,7 @@ class TestItems:
             min_start_time=parse_datetime("2019-12-27T18:11:19.117Z"),
             page_size=0,
         )
-        assert_matches_type(SyncItemsCursorGetPagination[ItemListResponse], item, path=["response"])
+        assert_matches_type(SyncItemsBidirectionalCursorGetPagination[ItemListResponse], item, path=["response"])
 
     @pytest.mark.skip(reason="Mock server tests are disabled")
     @parametrize
@@ -195,7 +195,7 @@ class TestItems:
         assert response.is_closed is True
         assert response.http_request.headers.get("X-Stainless-Lang") == "python"
         item = response.parse()
-        assert_matches_type(SyncItemsCursorGetPagination[ItemListResponse], item, path=["response"])
+        assert_matches_type(SyncItemsBidirectionalCursorGetPagination[ItemListResponse], item, path=["response"])
 
     @pytest.mark.skip(reason="Mock server tests are disabled")
     @parametrize
@@ -208,7 +208,7 @@ class TestItems:
             assert response.http_request.headers.get("X-Stainless-Lang") == "python"
 
             item = response.parse()
-            assert_matches_type(SyncItemsCursorGetPagination[ItemListResponse], item, path=["response"])
+            assert_matches_type(SyncItemsBidirectionalCursorGetPagination[ItemListResponse], item, path=["response"])
 
         assert cast(Any, response.is_closed) is True
 
@@ -855,7 +855,7 @@ class TestAsyncItems:
             queue_id="queue_id",
             status="open",
         )
-        assert_matches_type(AsyncItemsCursorGetPagination[ItemListResponse], item, path=["response"])
+        assert_matches_type(AsyncItemsBidirectionalCursorGetPagination[ItemListResponse], item, path=["response"])
 
     @pytest.mark.skip(reason="Mock server tests are disabled")
     @parametrize
@@ -872,7 +872,7 @@ class TestAsyncItems:
             min_start_time=parse_datetime("2019-12-27T18:11:19.117Z"),
             page_size=0,
         )
-        assert_matches_type(AsyncItemsCursorGetPagination[ItemListResponse], item, path=["response"])
+        assert_matches_type(AsyncItemsBidirectionalCursorGetPagination[ItemListResponse], item, path=["response"])
 
     @pytest.mark.skip(reason="Mock server tests are disabled")
     @parametrize
@@ -886,7 +886,7 @@ class TestAsyncItems:
         assert response.is_closed is True
         assert response.http_request.headers.get("X-Stainless-Lang") == "python"
         item = await response.parse()
-        assert_matches_type(AsyncItemsCursorGetPagination[ItemListResponse], item, path=["response"])
+        assert_matches_type(AsyncItemsBidirectionalCursorGetPagination[ItemListResponse], item, path=["response"])
 
     @pytest.mark.skip(reason="Mock server tests are disabled")
     @parametrize
@@ -899,7 +899,7 @@ class TestAsyncItems:
             assert response.http_request.headers.get("X-Stainless-Lang") == "python"
 
             item = await response.parse()
-            assert_matches_type(AsyncItemsCursorGetPagination[ItemListResponse], item, path=["response"])
+            assert_matches_type(AsyncItemsBidirectionalCursorGetPagination[ItemListResponse], item, path=["response"])
 
         assert cast(Any, response.is_closed) is True
 

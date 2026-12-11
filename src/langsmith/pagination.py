@@ -28,6 +28,8 @@ __all__ = [
     "AsyncItemsCursorPostPagination",
     "SyncItemsCursorGetPagination",
     "AsyncItemsCursorGetPagination",
+    "SyncItemsBidirectionalCursorGetPagination",
+    "AsyncItemsBidirectionalCursorGetPagination",
 ]
 
 _BaseModelT = TypeVar("_BaseModelT", bound=BaseModel)
@@ -454,6 +456,48 @@ class SyncItemsCursorGetPagination(BaseSyncPage[_T], BasePage[_T], Generic[_T]):
 class AsyncItemsCursorGetPagination(BaseAsyncPage[_T], BasePage[_T], Generic[_T]):
     items: List[_T]
     next_cursor: Optional[str] = None
+
+    @override
+    def _get_page_items(self) -> List[_T]:
+        items = self.items
+        if not items:
+            return []
+        return items
+
+    @override
+    def next_page_info(self) -> Optional[PageInfo]:
+        next_cursor = self.next_cursor
+        if not next_cursor:
+            return None
+
+        return PageInfo(params={"cursor": next_cursor})
+
+
+class SyncItemsBidirectionalCursorGetPagination(BaseSyncPage[_T], BasePage[_T], Generic[_T]):
+    items: List[_T]
+    next_cursor: Optional[str] = None
+    previous_cursor: Optional[str] = None
+
+    @override
+    def _get_page_items(self) -> List[_T]:
+        items = self.items
+        if not items:
+            return []
+        return items
+
+    @override
+    def next_page_info(self) -> Optional[PageInfo]:
+        next_cursor = self.next_cursor
+        if not next_cursor:
+            return None
+
+        return PageInfo(params={"cursor": next_cursor})
+
+
+class AsyncItemsBidirectionalCursorGetPagination(BaseAsyncPage[_T], BasePage[_T], Generic[_T]):
+    items: List[_T]
+    next_cursor: Optional[str] = None
+    previous_cursor: Optional[str] = None
 
     @override
     def _get_page_items(self) -> List[_T]:

@@ -17,7 +17,7 @@ from ..._response import (
     async_to_raw_response_wrapper,
     async_to_streamed_response_wrapper,
 )
-from ...pagination import SyncItemsCursorGetPagination, AsyncItemsCursorGetPagination
+from ...pagination import SyncItemsBidirectionalCursorGetPagination, AsyncItemsBidirectionalCursorGetPagination
 from ..._base_client import AsyncPaginator, make_request_options
 from ...types.annotation_queues import (
     item_list_params,
@@ -179,7 +179,7 @@ class ItemsResource(SyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
-    ) -> SyncItemsCursorGetPagination[ItemListResponse]:
+    ) -> SyncItemsBidirectionalCursorGetPagination[ItemListResponse]:
         """
         List RUN and THREAD items in a single annotation queue for one review status
         section, with opaque cursor pagination. Optional item_type=RUN|THREAD filters
@@ -187,7 +187,10 @@ class ItemsResource(SyncAPIResource):
         time; items with no start time are excluded when either bound is set.
         direction=backward returns the page before the supplied cursor, or the last page
         of the list when no cursor is given. Items in a page are always in list order;
-        use previous_cursor to keep going backward. open, waiting_on_others and
+        use previous_cursor to keep going backward. next_cursor marks the end of the
+        page; pass it with direction=forward to get the page after it. SDK auto-paging
+        sends next_cursor with your original direction, so to page backward, call list
+        once per page and pass previous_cursor. open, waiting_on_others and
         needs_my_review list oldest first; needs_others_review and archived list newest
         first, so their last page holds the oldest items. The response contains item
         metadata only, not expanded run or thread payloads. status=open returns every
@@ -235,7 +238,7 @@ class ItemsResource(SyncAPIResource):
             raise ValueError(f"Expected a non-empty value for `queue_id` but received {queue_id!r}")
         return self._get_api_list(
             path_template("/api/v1/platform/annotation-queues/{queue_id}/items", queue_id=queue_id),
-            page=SyncItemsCursorGetPagination[ItemListResponse],
+            page=SyncItemsBidirectionalCursorGetPagination[ItemListResponse],
             options=make_request_options(
                 extra_headers=extra_headers,
                 extra_query=extra_query,
@@ -814,7 +817,7 @@ class AsyncItemsResource(AsyncAPIResource):
         extra_query: Query | None = None,
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
-    ) -> AsyncPaginator[ItemListResponse, AsyncItemsCursorGetPagination[ItemListResponse]]:
+    ) -> AsyncPaginator[ItemListResponse, AsyncItemsBidirectionalCursorGetPagination[ItemListResponse]]:
         """
         List RUN and THREAD items in a single annotation queue for one review status
         section, with opaque cursor pagination. Optional item_type=RUN|THREAD filters
@@ -822,7 +825,10 @@ class AsyncItemsResource(AsyncAPIResource):
         time; items with no start time are excluded when either bound is set.
         direction=backward returns the page before the supplied cursor, or the last page
         of the list when no cursor is given. Items in a page are always in list order;
-        use previous_cursor to keep going backward. open, waiting_on_others and
+        use previous_cursor to keep going backward. next_cursor marks the end of the
+        page; pass it with direction=forward to get the page after it. SDK auto-paging
+        sends next_cursor with your original direction, so to page backward, call list
+        once per page and pass previous_cursor. open, waiting_on_others and
         needs_my_review list oldest first; needs_others_review and archived list newest
         first, so their last page holds the oldest items. The response contains item
         metadata only, not expanded run or thread payloads. status=open returns every
@@ -870,7 +876,7 @@ class AsyncItemsResource(AsyncAPIResource):
             raise ValueError(f"Expected a non-empty value for `queue_id` but received {queue_id!r}")
         return self._get_api_list(
             path_template("/api/v1/platform/annotation-queues/{queue_id}/items", queue_id=queue_id),
-            page=AsyncItemsCursorGetPagination[ItemListResponse],
+            page=AsyncItemsBidirectionalCursorGetPagination[ItemListResponse],
             options=make_request_options(
                 extra_headers=extra_headers,
                 extra_query=extra_query,
