@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.17.0](https://github.com/langchain-ai/langsmith-python/compare/v0.16.12...v0.17.0) (2026-12-11)
+
+
+### ⚠ BREAKING CHANGES
+
+* **annotation-queues:** items.list returns ItemsBidirectionalCursorGetPagination instead of ItemsCursorGetPagination in Python, TypeScript and Go
+* **runs:** cursor-paginate GET /v2/traces/{trace_id}/runs [closes LSO-5055]
+
+### Features
+
+* **annotation-queues:** expose previous_cursor on items.list pages ([26858af](https://github.com/langchain-ai/langsmith-python/commit/26858af19ab982ca684f379df9da246aa1b89693))
+* **annotation-queues:** items.list returns ItemsBidirectionalCursorGetPagination instead of ItemsCursorGetPagination in Python, TypeScript and Go ([26858af](https://github.com/langchain-ai/langsmith-python/commit/26858af19ab982ca684f379df9da246aa1b89693))
+* **cli:** expose organization model prices in the SDKs, CLI and MCP catalog ([aa25def](https://github.com/langchain-ai/langsmith-python/commit/aa25deffaaf9c91522734a4343e5ec77b1a708dc))
+* **cli:** expose user groups in the SDKs, CLI and MCP catalog ([eb2b74e](https://github.com/langchain-ai/langsmith-python/commit/eb2b74ef30323c414883c1f8372d7bd6f76805a8))
+* **runs:** cursor-paginate GET /v2/traces/{trace_id}/runs [closes LSO-5055] ([6eb0a31](https://github.com/langchain-ai/langsmith-python/commit/6eb0a311a5c348cf04798c2f79facbb18c41acc5))
+
+
+### Bug Fixes
+
+* **python-sdk:** validate scores against explicit feedback configs ([bbb5289](https://github.com/langchain-ai/langsmith-python/commit/bbb5289eca9ad4ffad39cc2a42e56c36a23643f6))
+
+
+### Performance Improvements
+
+* **sdk:** record async spans on the event loop when traces are batched ([7b7c661](https://github.com/langchain-ai/langsmith-python/commit/7b7c661008a06d0baa5711ba900cd22ab2b16e19))
+
 ## [0.16.12](https://github.com/langchain-ai/langsmith-python/compare/v0.16.11...v0.16.12) (2026-12-10)
 
 
