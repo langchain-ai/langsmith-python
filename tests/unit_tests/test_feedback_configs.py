@@ -2,6 +2,7 @@
 
 import json
 import uuid
+from contextlib import nullcontext
 from typing import Any
 from unittest import mock
 
@@ -56,6 +57,59 @@ _TAGS: FeedbackConfig = {
     "categories": [{"value": 0, "label": "billing"}, {"value": 1, "label": "shipping"}],
     "allows_multiple_categories": True,
 }
+
+
+@pytest.mark.parametrize("use_async", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize(
+    ("config", "score", "error"),
+    [
+        pytest.param(_CONFIG, -1, "less than minimum", id="below-zero-minimum"),
+        pytest.param({"type": "continuous", "max": 0}, 1, "greater than maximum", id="above-zero-maximum"),
+        pytest.param(_TAGS, 0.5, "not a valid category", id="unknown-category"),
+        pytest.param(_CONFIG, 0, None, id="at-minimum"),
+        pytest.param(_CONFIG, 1.00001, None, id="rounded-to-maximum"),
+        pytest.param(_TAGS, False, None, id="boolean-category"),
+        pytest.param(_TAGS, None, None, id="null-score"),
+        pytest.param({"type": "freeform"}, 50, None, id="freeform"),
+        pytest.param(None, 50, None, id="no-config"),
+        pytest.param({"type": "continuous", "min": "0", "max": "1"}, 1, None, id="numeric-string-bounds"),
+        pytest.param(
+            {"type": "categorical", "categories": [{"value": "0"}, {"value": "1"}]},
+            1,
+            None,
+            id="numeric-string-categories",
+        ),
+    ],
+)
+async def test_create_feedback_validates_configured_score(
+    use_async: bool, config: FeedbackConfig | None, score: float | bool | None, error: str | None
+) -> None:
+    run_id = uuid.uuid4() if error else None
+    project_id = None if error else uuid.uuid4()
+    response = mock.Mock(json=dict)
+    with (
+        mock.patch.object(Client, "request_with_retries", return_value=response) as sync_request,
+        mock.patch.object(AsyncClient, "_arequest_with_retries", return_value=response) as async_request,
+    ):
+        with pytest.raises(ValueError, match=error) if error else nullcontext():
+            if use_async:
+                async with AsyncClient(api_url="http://localhost:1984", api_key="123") as client:
+                    await client.create_feedback(
+                        run_id, key="quality", score=score, feedback_config=config, project_id=project_id
+                    )
+            else:
+                sync_client = Client(
+                    api_url="http://localhost:1984", api_key="123", session=mock.Mock(), auto_batch_tracing=False
+                )
+                sync_client.create_feedback(
+                    run_id, key="quality", score=score, feedback_config=config, project_id=project_id
+                )
+
+        request = async_request if use_async else sync_request
+        if error:
+            request.assert_not_called()
+        else:
+            assert request.call_args.args == ("POST", "/feedback")
 
 
 def _config_response(config_id: uuid.UUID) -> dict[str, Any]:

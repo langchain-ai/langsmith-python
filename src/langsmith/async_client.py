@@ -1188,7 +1188,9 @@ class AsyncClient:
             correction: The proper ground truth for this run.
             feedback_id: Optional ID to assign to the feedback.
             feedback_config: Configuration specifying how to interpret this
-                feedback with this key.
+                feedback with this key. Scores outside the supplied bounds or
+                categories raise `ValueError` before submission, even if the
+                server does not enforce a config for this key.
             feedback_source_type: The feedback source type, such as API or model.
             source_info: Information about the source of this feedback.
             source_run_id: The run that generated this feedback, if model-generated.
@@ -1230,6 +1232,8 @@ class AsyncClient:
         _addressing.reject_conflicting(project=project_id, session_id=session_id, address=address)
         run_id = run_id or trace_id
         ls_client._check_feedback_target(run_id, project_id, session_id, address, thread_id)
+        score = ls_client._format_feedback_score(score)
+        ls_client._validate_feedback_score(score, feedback_config)
         if run_id is not None and session_id is None and address is None:
             # An address locates the project directly, so it satisfies the same
             # requirement this gate exists for.
@@ -1269,7 +1273,7 @@ class AsyncClient:
             run_id=ls_client._ensure_uuid(run_id, accept_null=True),
             trace_id=ls_client._ensure_uuid(trace_id, accept_null=True),
             key=key,
-            score=ls_client._format_feedback_score(score),
+            score=score,
             value=value,
             correction=correction,
             comment=comment,

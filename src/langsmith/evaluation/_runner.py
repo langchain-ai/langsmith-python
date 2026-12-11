@@ -35,6 +35,7 @@ from typing import (
     cast,
 )
 
+from pydantic import ValidationError
 from typing_extensions import TypedDict, overload
 
 import langsmith
@@ -48,6 +49,7 @@ from langsmith._internal._beta_decorator import (
     _warn_once,
     suppress_deprecation_warning,
 )
+from langsmith.client import _FeedbackScoreError, _format_feedback_score, _validate_feedback_score
 from langsmith.evaluation.evaluator import (
     SUMMARY_EVALUATOR_T,
     ComparisonEvaluationResult,
@@ -1708,6 +1710,9 @@ class _ExperimentManager(_ExperimentManagerMixin):
                     )
 
                     selected_results = self.client._select_eval_results(evaluator_response)
+                    if run_uploaded:
+                        selected_results = [_prepare_evaluation_feedback(result) for result in selected_results]
+                        evaluator_response = EvaluationResults(results=selected_results)
                     if self._disable_evaluator_tracing:
                         evaluator_response = _without_source_run_ids(selected_results)
                     eval_results["results"].extend(selected_results)
@@ -1838,6 +1843,8 @@ class _ExperimentManager(_ExperimentManagerMixin):
                             summary_eval_result,
                             fn_name=evaluator.__name__,
                         )
+                        if self._upload_runs:
+                            flattened_results = [_prepare_evaluation_feedback(result) for result in flattened_results]
                         aggregate_feedback.extend(flattened_results)
                         if self._upload_runs:
                             for result in flattened_results:
@@ -1849,6 +1856,7 @@ class _ExperimentManager(_ExperimentManagerMixin):
                                     run_id=None,
                                     project_id=project_id,
                                     source_info=evaluator_info,
+                                    error=(result.extra or {}).get("error"),
                                 )
                     except Exception as e:
                         logger.error(
@@ -1954,6 +1962,27 @@ def _evaluator_tracing_mode(upload_runs: bool, disable_evaluator_tracing: bool) 
     if disable_evaluator_tracing:
         return False
     return "local" if not upload_runs else True
+
+
+def _prepare_evaluation_feedback(result: EvaluationResult) -> EvaluationResult:
+    """Represent a rejected score as error feedback for that metric."""
+    try:
+        _validate_feedback_score(
+            _format_feedback_score(result.score), cast(Optional[schemas.FeedbackConfig], result.feedback_config)
+        )
+    except _FeedbackScoreError as exc:
+        return result.model_copy(
+            update={
+                "score": None,
+                "value": None,
+                "feedback_config": None,
+                "comment": f"{exc}\n\n{result.comment}" if result.comment else str(exc),
+                "extra": {**(result.extra or {}), "error": True},
+            }
+        )
+    except ValidationError:
+        return result
+    return result
 
 
 def _without_source_run_ids(results: list[EvaluationResult]) -> EvaluationResults:

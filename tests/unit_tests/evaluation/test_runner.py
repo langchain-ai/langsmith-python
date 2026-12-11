@@ -184,6 +184,80 @@ def _fake_client_for_examples(examples: list[dict[str, Any]], ds_id: str, ds_nam
     return client, fake_request
 
 
+@pytest.mark.parametrize("use_async", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("upload_runs", [False, True], ids=["local", "uploaded"])
+@pytest.mark.parametrize("summary", [False, True], ids=["per-run", "summary"])
+async def test_evaluate_records_configured_score_error_without_losing_other_feedback(
+    use_async: bool, upload_runs: bool, summary: bool
+) -> None:
+    example, example_payload = _create_example(0)
+    client, fake_request = _fake_client_for_examples([example_payload], str(example.dataset_id), "my-dataset")
+
+    def predict(inputs: dict) -> dict:
+        return inputs
+
+    async def apredict(inputs: dict) -> dict:
+        return predict(inputs)
+
+    def scores(run, example):
+        return {
+            "results": [
+                {
+                    "key": "invalid",
+                    "score": 2,
+                    "comment": "The answer included both requested examples.",
+                    "feedback_config": {"type": "continuous", "min": 0, "max": 1},
+                },
+                {
+                    "key": "valid",
+                    "score": 1,
+                    "feedback_config": {"type": "categorical", "categories": [{"value": "1"}]},
+                },
+            ]
+        }
+
+    options = dict(
+        data=[example],
+        evaluators=[] if summary else [scores],
+        summary_evaluators=[scores] if summary else [],
+        client=client,
+        blocking=True,
+        max_concurrency=0,
+        disable_evaluator_tracing=True,
+        upload_runs=upload_runs,
+    )
+    if use_async:
+        async_results = await aevaluate(apredict, **options)
+        rows = [row async for row in async_results]
+        summary_results = async_results._summary_results
+    else:
+        sync_results = evaluate(predict, **options)
+        rows = list(sync_results)
+        summary_results = sync_results._summary_results
+
+    (row,) = rows
+    invalid, valid = (summary_results if summary else row["evaluation_results"])["results"]
+    assert valid.key == "valid"
+    assert valid.score == 1
+    if upload_runs:
+        assert invalid.key == "invalid"
+        assert invalid.score is None
+        assert invalid.extra == {"error": True}
+        assert "greater than maximum" in invalid.comment
+        assert "The answer included both requested examples." in invalid.comment
+        _wait_until(lambda: len(fake_request.feedbacks) == 2)
+        uploaded = {feedback["key"]: feedback for feedback in fake_request.feedbacks}
+        assert uploaded["invalid"].get("score") is None
+        assert uploaded["invalid"]["error"] is True
+        assert uploaded["invalid"]["comment"] == invalid.comment
+        assert uploaded["valid"]["score"] == 1
+        assert uploaded["valid"]["feedback_config"]["categories"] == [{"value": 1}]
+        assert uploaded["invalid"].get("run_id") == (None if summary else str(row["run"].id))
+    else:
+        assert invalid.score == 2
+        assert not fake_request.feedbacks
+
+
 def test_evaluate_feedback_includes_experiment_session_id_and_run_start_time() -> None:
     example, example_payload = _create_example(0)
     client, fake_request = _fake_client_for_examples([example_payload], str(example.dataset_id), "my-dataset")

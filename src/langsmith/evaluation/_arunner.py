@@ -48,6 +48,7 @@ from langsmith.evaluation._runner import (
     _load_tqdm,
     _load_traces_for_experiment,
     _pop_upload_runs,
+    _prepare_evaluation_feedback,
     _resolve_data,
     _resolve_evaluators,
     _resolve_experiment,
@@ -1022,6 +1023,9 @@ class _AsyncExperimentManager(_ExperimentManagerMixin):
                         evaluator_run_id=evaluator_run_id,
                     )
                     selected_results = self.client._select_eval_results(evaluator_response)
+                    if run_uploaded:
+                        selected_results = [_prepare_evaluation_feedback(result) for result in selected_results]
+                        evaluator_response = EvaluationResults(results=selected_results)
                     if self._disable_evaluator_tracing:
                         evaluator_response = _without_source_run_ids(selected_results)
 
@@ -1111,6 +1115,8 @@ class _AsyncExperimentManager(_ExperimentManagerMixin):
                         summary_eval_result,
                         fn_name=evaluator.__name__,
                     )
+                    if self._upload_runs:
+                        flattened_results = [_prepare_evaluation_feedback(result) for result in flattened_results]
                     aggregate_feedback.extend(flattened_results)
                     if self._upload_runs:
                         for result in flattened_results:
@@ -1123,6 +1129,7 @@ class _AsyncExperimentManager(_ExperimentManagerMixin):
                                 run_id=None,
                                 project_id=project_id,
                                 source_info=evaluator_info,
+                                error=(result.extra or {}).get("error"),
                             )
                 except Exception as e:
                     logger.error(

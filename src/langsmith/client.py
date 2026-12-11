@@ -59,7 +59,7 @@ from urllib import parse as urllib_parse
 
 import packaging.version
 import requests
-from pydantic import Field
+from pydantic import Field, TypeAdapter
 from requests import adapters as requests_adapters
 from typing_extensions import TypeGuard, deprecated, overload
 from urllib3.poolmanager import PoolKey  # type: ignore[attr-defined, import-untyped]
@@ -753,6 +753,35 @@ def _format_feedback_score(score: Union[float, int, bool, None]):
         # Truncate at 4 decimal places
         return round(score, 4)
     return score
+
+
+_FEEDBACK_CONFIG_ADAPTER: TypeAdapter[ls_schemas.FeedbackConfig] = TypeAdapter(ls_schemas.FeedbackConfig)
+
+
+class _FeedbackScoreError(ValueError):
+    pass
+
+
+def _validate_feedback_score(
+    score: Union[float, int, bool, None], feedback_config: Optional[ls_schemas.FeedbackConfig]
+) -> None:
+    """Check a formatted score against an explicitly supplied feedback config."""
+    if score is None or feedback_config is None:
+        return
+    config = _FEEDBACK_CONFIG_ADAPTER.validate_python(feedback_config)
+    numeric_score = int(score) if isinstance(score, bool) else score
+    config_type = config.get("type")
+    if config_type == "continuous":
+        minimum = config.get("min")
+        maximum = config.get("max")
+        if minimum is not None and numeric_score < minimum:
+            raise _FeedbackScoreError(f"Feedback score {numeric_score} is less than minimum {minimum}")
+        if maximum is not None and numeric_score > maximum:
+            raise _FeedbackScoreError(f"Feedback score {numeric_score} is greater than maximum {maximum}")
+    elif config_type == "categorical":
+        categories = config.get("categories") or []
+        if not any(numeric_score == category.get("value") for category in categories):
+            raise _FeedbackScoreError(f"Feedback score {numeric_score} is not a valid category")
 
 
 def _check_feedback_session_id(info: ls_schemas.LangSmithInfo) -> None:
@@ -8092,7 +8121,9 @@ class Client:
             feedback_config (Optional[FeedbackConfig]):
                 The configuration specifying how to interpret feedback with this key.
                 Examples include continuous (with min/max bounds), categorical,
-                or freeform.
+                or freeform. Scores outside the supplied bounds or categories
+                raise `ValueError` before submission, even if the server does
+                not enforce a config for this key.
             stop_after_attempt (int, default=10):
                 The number of times to retry the request before giving up.
             project_id (Optional[Union[UUID, str]]):
@@ -8198,6 +8229,8 @@ class Client:
         _addressing.reject_conflicting(project=project_id, session_id=session_id, address=address)
         run_id = run_id or trace_id
         _check_feedback_target(run_id, project_id, session_id, address, thread_id)
+        score = _format_feedback_score(score)
+        _validate_feedback_score(score, feedback_config)
         if run_id is not None and session_id is None and address is None:
             # An address locates the project directly, so it satisfies the same
             # requirement this gate exists for.
@@ -8242,7 +8275,7 @@ class Client:
                 run_id=_ensure_uuid(run_id, accept_null=True),
                 trace_id=_ensure_uuid(trace_id, accept_null=True),
                 key=key,
-                score=_format_feedback_score(score),
+                score=score,
                 value=value,
                 correction=correction,
                 comment=comment,
