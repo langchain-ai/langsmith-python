@@ -2262,6 +2262,54 @@ def _posted_metadata(session: mock.MagicMock, method: str, url_substr: str) -> d
     return payload.get("extra", {}).get("metadata", {})
 
 
+@pytest.mark.parametrize(
+    "extra_kwargs",
+    [
+        {},
+        {"extra": None},
+        {"extra": {"source": "local"}},
+        {"extra": {"metadata": None}},
+        {"extra": {"metadata": {"source": "local", "revision_id": "old"}}},
+    ],
+    ids=["omitted-extra", "null-extra", "no-metadata", "null-metadata", "existing-metadata"],
+)
+def test_create_run_revision_id_with_optional_metadata(extra_kwargs: dict[str, Any]) -> None:
+    session = mock.MagicMock(spec=requests.Session)
+    client = _client(session, omit_traced_runtime_info=True)
+    original_kwargs = ls_utils.deepish_copy(extra_kwargs)
+    run_id = uuid.uuid4()
+
+    client.create_run(
+        "my_run",
+        inputs={"prompt": "hello"},
+        run_type="llm",
+        id=run_id,
+        revision_id="release-123",
+        **extra_kwargs,
+    )
+
+    payload = _find_request_payload(session, "POST", "/runs")
+    assert payload["extra"] == {
+        **(original_kwargs.get("extra") or {}),
+        "metadata": {
+            **((original_kwargs.get("extra") or {}).get("metadata") or {}),
+            "revision_id": "release-123",
+        },
+    }
+    assert extra_kwargs == original_kwargs
+    client.update_run(run_id, outputs={"content": "ok"})
+    assert _find_request_payload(session, "PATCH", "/runs")["outputs"] == {"content": "ok"}
+
+
+def test_create_run_revision_id_respects_hidden_metadata() -> None:
+    session = mock.MagicMock(spec=requests.Session)
+    client = _client(session, hide_metadata=True, omit_traced_runtime_info=True)
+
+    client.create_run("my_run", inputs={}, run_type="llm", revision_id="release-123")
+
+    assert _posted_metadata(session, "POST", "/runs") == {}
+
+
 def test_hide_metadata_true_also_hides_runtime_env_metadata() -> None:
     """Runtime env metadata is merged *after* masking, so it must be re-masked.
 
