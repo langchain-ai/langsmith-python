@@ -4,12 +4,16 @@ from __future__ import annotations
 
 import uuid
 import warnings
-from typing import Final
+from collections.abc import Callable
+from typing import Final, cast
 
 import xxhash
+from packaging.version import Version
+from uuid_utils import __version__ as _uuid_utils_version
 from uuid_utils.compat import uuid7 as _uuid_utils_uuid7
 
 _NANOS_PER_SECOND: Final = 1_000_000_000
+_UUID7_USES_NANOSECONDS: Final = Version(_uuid_utils_version).major >= 1
 
 
 def _to_timestamp_and_nanos(nanoseconds: int) -> tuple[int, int]:
@@ -42,8 +46,12 @@ def uuid7(nanoseconds: int | None = None) -> uuid.UUID:
     # For now, just delegate to the uuid_utils implementation
     if nanoseconds is None:
         return _uuid_utils_uuid7()
+    # uuid-utils 1.x accepts the full timestamp instead of seconds plus nanos.
+    generate = cast(Callable[..., uuid.UUID], _uuid_utils_uuid7)
+    if _UUID7_USES_NANOSECONDS:
+        return generate(nanoseconds=nanoseconds)
     seconds, nanos = _to_timestamp_and_nanos(nanoseconds)
-    return _uuid_utils_uuid7(timestamp=seconds, nanos=nanos)
+    return generate(timestamp=seconds, nanos=nanos)
 
 
 def is_uuid_v7(uuid_obj: uuid.UUID) -> bool:
