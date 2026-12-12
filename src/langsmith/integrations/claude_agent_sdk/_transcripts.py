@@ -19,7 +19,9 @@ After a conversation ends this module:
    seen ``message_id`` values).
 """
 
+import asyncio
 import logging
+import os
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Optional
 
@@ -76,6 +78,54 @@ _ROOT_OUTPUT_HOOKS = frozenset(
         "SessionEnd",
     }
 )
+
+
+# The CLI writes the final reply's transcript entry at about the moment it
+# sends ``ResultMessage``, so the entry is normally there on the first read or
+# a few milliseconds later. The bound keeps a missing entry from holding up the
+# caller for long.
+FINAL_ENTRY_TIMEOUT_S = 0.5
+FINAL_ENTRY_POLL_INTERVAL_S = 0.02
+
+
+async def wait_for_final_transcript_entry(
+    tracker: "TurnLifecycle",
+    session: SessionState,
+    *,
+    timeout: float = FINAL_ENTRY_TIMEOUT_S,
+    poll_interval: float = FINAL_ENTRY_POLL_INTERVAL_S,
+) -> bool:
+    """Wait until the last main agent turn's final transcript entry is on disk.
+
+    The final reply's streamed ``AssistantMessage`` carries no usage, so the
+    transcript is the only source of that LLM run's tokens. When the reply is
+    a single text entry, the CLI writes it at about the same moment it sends
+    ``ResultMessage``, and an immediate reconcile can miss it and leave the run
+    with no ``usage_metadata``.
+
+    Polls the main transcript for the entry with a ``stop_reason`` for the
+    last main agent ``message_id``, for at most *timeout* seconds. Returns
+    whether the entry was found. Returns ``False`` at once when there is no
+    transcript path, no main agent turn, or no transcript file.
+    """
+    path = session.main_transcript_path
+    last_run = tracker.last_main_run
+    outputs = getattr(last_run, "outputs", None)
+    message_id = outputs.get("id") if isinstance(outputs, dict) else None
+    if not path or not message_id or not os.path.exists(path):
+        return False
+
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
+    while True:
+        _usage, stop_reasons = read_usage_and_stop_reasons_from_transcript(path)
+        if message_id in stop_reasons:
+            return True
+        remaining = deadline - loop.time()
+        if remaining <= 0:
+            logger.debug(f"Final transcript entry for {message_id} not written within {timeout}s")
+            return False
+        await asyncio.sleep(min(poll_interval, remaining))
 
 
 def reconcile_from_transcripts(
