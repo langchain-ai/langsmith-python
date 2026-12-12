@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import time
-from typing import Dict, Optional
+from typing import TYPE_CHECKING, Dict, Optional
 from unittest import mock
 
 import pytest
@@ -13,6 +13,9 @@ from langsmith import Client
 from langsmith.integrations.google_adk import configure_google_adk
 from langsmith.run_helpers import tracing_context
 from tests.unit_tests.test_run_helpers import _get_calls
+
+if TYPE_CHECKING:
+    from google.genai import types
 
 pytest.importorskip("google.adk", reason="google-adk not installed")
 
@@ -45,6 +48,33 @@ def mock_ls_client() -> Client:
     """Create a mock LangSmith client."""
     mock_session = mock.MagicMock()
     return Client(session=mock_session, info=LS_TEST_CLIENT_INFO)
+
+
+@pytest.fixture
+def mock_gemini(monkeypatch: pytest.MonkeyPatch) -> mock.AsyncMock:
+    from google.genai.models import AsyncModels
+
+    monkeypatch.delenv("GOOGLE_GENAI_USE_VERTEXAI", raising=False)
+    monkeypatch.delenv("GOOGLE_GENAI_USE_ENTERPRISE", raising=False)
+    monkeypatch.setenv("GOOGLE_API_KEY", "test-key")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setenv("GOOGLE_GEMINI_BASE_URL", "https://gemini.invalid")
+    generate_content = mock.AsyncMock()
+    monkeypatch.setattr(AsyncModels, "generate_content", generate_content)
+    return generate_content
+
+
+def _gemini_response(part: types.Part) -> types.GenerateContentResponse:
+    from google.genai import types
+
+    return types.GenerateContentResponse(
+        candidates=[
+            types.Candidate(
+                content=types.Content(role="model", parts=[part]),
+                finish_reason=types.FinishReason.STOP,
+            )
+        ]
+    )
 
 
 def _build_runner(agent, sync: bool = True):
@@ -91,10 +121,15 @@ async def _extract_response_async(events) -> Optional[str]:
     return None
 
 
-def test_runner_run_sync_with_tool(mock_ls_client: Client):
+def test_runner_run_sync_with_tool(mock_ls_client: Client, mock_gemini: mock.AsyncMock):
     """Test that Runner.run creates traces for sync execution with tool calls."""
     from google.adk import agents
     from google.genai import types
+
+    mock_gemini.side_effect = [
+        _gemini_response(types.Part(function_call=types.FunctionCall(name="get_weather", args={"city": "New York"}))),
+        _gemini_response(types.Part(text="Sunny, 25C in New York.")),
+    ]
 
     configure_google_adk(
         name="test_sync",
@@ -123,7 +158,7 @@ def test_runner_run_sync_with_tool(mock_ls_client: Client):
         )
 
         response = _extract_response(events)
-        assert response is not None
+        assert response == "Sunny, 25C in New York."
 
     time.sleep(0.2)
     calls = _get_calls(mock_ls_client, minimum=1)
@@ -131,11 +166,12 @@ def test_runner_run_sync_with_tool(mock_ls_client: Client):
 
 
 @pytest.mark.asyncio
-async def test_runner_run_async(mock_ls_client: Client):
+async def test_runner_run_async(mock_ls_client: Client, mock_gemini: mock.AsyncMock):
     """Test that Runner.run_async creates traces for async execution."""
     from google.adk import agents
     from google.genai import types
 
+    mock_gemini.return_value = _gemini_response(types.Part(text="Sunny, 25C in New York."))
     configure_google_adk(name="test_async", tags=["async"])
 
     with tracing_context(client=mock_ls_client, enabled=True):
@@ -157,18 +193,22 @@ async def test_runner_run_async(mock_ls_client: Client):
         )
 
         response = await _extract_response_async(events)
-        assert response is not None
+        assert response == "Sunny, 25C in New York."
 
     time.sleep(0.2)
     calls = _get_calls(mock_ls_client, minimum=1)
     assert len(calls) > 0, "Expected trace calls for async execution"
 
 
-def test_sequential_agent(mock_ls_client: Client):
+def test_sequential_agent(mock_ls_client: Client, mock_gemini: mock.AsyncMock):
     """Test that sequential agents with sub-agents are traced."""
     from google.adk import agents
     from google.genai import types
 
+    mock_gemini.side_effect = [
+        _gemini_response(types.Part(text="Hello, how are you?")),
+        _gemini_response(types.Part(text="A greeting.")),
+    ]
     configure_google_adk(name="sequential_test")
 
     with tracing_context(client=mock_ls_client, enabled=True):
@@ -191,7 +231,7 @@ def test_sequential_agent(mock_ls_client: Client):
         )
 
         response = _extract_response(events)
-        assert response is not None
+        assert response == "A greeting."
 
     time.sleep(0.2)
     calls = _get_calls(mock_ls_client, minimum=1)
