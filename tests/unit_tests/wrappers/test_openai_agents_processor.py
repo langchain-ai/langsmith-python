@@ -121,6 +121,42 @@ def test_trace_metadata_wins_over_processor_metadata():
     assert meta["env"] == "prod"
 
 
+def test_redacted_response_span_keeps_usage_without_model_io():
+    client = mock.MagicMock(spec=Client)
+    processor = OpenAIAgentsTracingProcessor(client=client)
+    trace = _fake_trace()
+    span = SimpleNamespace(
+        trace_id=trace.trace_id,
+        span_id="response-1",
+        parent_id=None,
+        started_at=None,
+        ended_at=None,
+        error=None,
+        span_data=tracing.ResponseSpanData(),
+    )
+    processor.on_trace_start(trace)
+    processor.on_span_start(span)
+    span.span_data.usage = {
+        "input_tokens": 22,
+        "input_tokens_details": {"cached_tokens": 12},
+        "output_tokens": 8,
+        "output_tokens_details": {"reasoning_tokens": 3},
+        "total_tokens": 30,
+    }
+    processor.on_span_end(span)
+    processor.on_trace_end(trace)
+
+    (run,) = (call.kwargs for call in client.create_run.call_args_list if call.kwargs["run_type"] == "llm")
+    assert not run["inputs"] and not run["outputs"]
+    assert run["extra"]["metadata"]["usage_metadata"] == {
+        "input_tokens": 22,
+        "output_tokens": 8,
+        "total_tokens": 30,
+        "input_token_details": {"cache_read": 12},
+        "output_token_details": {"reasoning": 3},
+    }
+
+
 # ---------------------------------------------------------------------------
 # ls_agent_type detection (on_span_start)
 # ---------------------------------------------------------------------------
