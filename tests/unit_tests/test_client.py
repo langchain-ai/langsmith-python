@@ -5002,18 +5002,11 @@ def test_pull_and_push_prompt(
                 "ANTHROPIC_API_KEY": "test_anthropic_key",
                 "OPENAI_API_KEY": "test_openai_key",
             }
-            try:
-                pulled_prompt = client.pull_prompt(prompt_identifier=manifest_data["repo"], include_model=include_model)
-            except ValueError as e:
-                if include_model:
-                    assert "no secrets were provided" in str(e)
-                    pulled_prompt = client.pull_prompt(
-                        prompt_identifier=manifest_data["repo"],
-                        include_model=include_model,
-                        secrets=secrets,
-                    )
-                else:
-                    raise e
+            pulled_prompt = client.pull_prompt(
+                prompt_identifier=manifest_data["repo"],
+                include_model=include_model,
+                secrets=secrets if include_model else None,
+            )
             # Capture the dumps call when pushing
             pushed_manifest = None
 
