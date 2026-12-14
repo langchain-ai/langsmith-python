@@ -6,7 +6,12 @@ import typing_extensions
 from typing import Dict, Iterable, Optional
 from typing_extensions import Literal
 
-from ..types import evaluator_list_params, evaluator_list_v2_params, evaluator_create_decision_model_params
+from ..types import (
+    evaluator_list_params,
+    evaluator_list_v2_params,
+    evaluator_create_decision_model_params,
+    evaluator_create_trajectory_model_params,
+)
 from .._httpx import httpx
 from .._types import Body, Omit, Query, Headers, NotGiven, SequenceNotStr, omit, not_given
 from .._utils import maybe_transform, async_maybe_transform
@@ -216,6 +221,65 @@ class EvaluatorsResource(SyncAPIResource):
                     "variable_mapping": variable_mapping,
                 },
                 evaluator_create_decision_model_params.EvaluatorCreateDecisionModelParams,
+            ),
+            options=make_request_options(
+                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+            ),
+            cast_to=Evaluator,
+        )
+
+    def create_trajectory_model(
+        self,
+        *,
+        display_name: str,
+        questions: Dict[str, evaluator_create_trajectory_model_params.Questions],
+        session_id: str,
+        filter: Optional[str] | Omit = omit,
+        sampling_rate: float | Omit = omit,
+        # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
+        # The extra values given here take precedence over values defined on the client or passed to this method.
+        extra_headers: Headers | None = None,
+        extra_query: Query | None = None,
+        extra_body: Body | None = None,
+        timeout: float | httpx.Timeout | None | NotGiven = not_given,
+    ) -> Evaluator:
+        """
+        Create a raven-1 trajectory model evaluator from its questions, and attach it to
+        a project to evaluate each thread's trajectory once the thread goes idle. Each
+        question's key becomes a feedback key. Requires an organization admin to turn on
+        raven-1.
+
+        Args:
+          display_name: The evaluator's name.
+
+          questions: The questions, keyed by feedback key, in the order to ask them. Choice questions
+              take up to 16 options.
+
+          session_id: The tracing project whose threads to evaluate.
+
+          filter: Only evaluate threads whose runs match this filter.
+
+          sampling_rate: The fraction of threads to evaluate.
+
+          extra_headers: Send extra headers
+
+          extra_query: Add additional query parameters to the request
+
+          extra_body: Add additional JSON properties to the request
+
+          timeout: Override the client-level default timeout for this request, in seconds
+        """
+        return self._post(
+            "/api/v1/runs/rules/trajectory-models",
+            body=maybe_transform(
+                {
+                    "display_name": display_name,
+                    "questions": questions,
+                    "session_id": session_id,
+                    "filter": filter,
+                    "sampling_rate": sampling_rate,
+                },
+                evaluator_create_trajectory_model_params.EvaluatorCreateTrajectoryModelParams,
             ),
             options=make_request_options(
                 extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
@@ -502,6 +566,65 @@ class AsyncEvaluatorsResource(AsyncAPIResource):
             cast_to=Evaluator,
         )
 
+    async def create_trajectory_model(
+        self,
+        *,
+        display_name: str,
+        questions: Dict[str, evaluator_create_trajectory_model_params.Questions],
+        session_id: str,
+        filter: Optional[str] | Omit = omit,
+        sampling_rate: float | Omit = omit,
+        # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
+        # The extra values given here take precedence over values defined on the client or passed to this method.
+        extra_headers: Headers | None = None,
+        extra_query: Query | None = None,
+        extra_body: Body | None = None,
+        timeout: float | httpx.Timeout | None | NotGiven = not_given,
+    ) -> Evaluator:
+        """
+        Create a raven-1 trajectory model evaluator from its questions, and attach it to
+        a project to evaluate each thread's trajectory once the thread goes idle. Each
+        question's key becomes a feedback key. Requires an organization admin to turn on
+        raven-1.
+
+        Args:
+          display_name: The evaluator's name.
+
+          questions: The questions, keyed by feedback key, in the order to ask them. Choice questions
+              take up to 16 options.
+
+          session_id: The tracing project whose threads to evaluate.
+
+          filter: Only evaluate threads whose runs match this filter.
+
+          sampling_rate: The fraction of threads to evaluate.
+
+          extra_headers: Send extra headers
+
+          extra_query: Add additional query parameters to the request
+
+          extra_body: Add additional JSON properties to the request
+
+          timeout: Override the client-level default timeout for this request, in seconds
+        """
+        return await self._post(
+            "/api/v1/runs/rules/trajectory-models",
+            body=await async_maybe_transform(
+                {
+                    "display_name": display_name,
+                    "questions": questions,
+                    "session_id": session_id,
+                    "filter": filter,
+                    "sampling_rate": sampling_rate,
+                },
+                evaluator_create_trajectory_model_params.EvaluatorCreateTrajectoryModelParams,
+            ),
+            options=make_request_options(
+                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+            ),
+            cast_to=Evaluator,
+        )
+
     def list_v2(
         self,
         *,
@@ -597,6 +720,9 @@ class EvaluatorsResourceWithRawResponse:
         self.create_decision_model = to_raw_response_wrapper(
             evaluators.create_decision_model,
         )
+        self.create_trajectory_model = to_raw_response_wrapper(
+            evaluators.create_trajectory_model,
+        )
         self.list_v2 = to_raw_response_wrapper(
             evaluators.list_v2,
         )
@@ -613,6 +739,9 @@ class AsyncEvaluatorsResourceWithRawResponse:
         )
         self.create_decision_model = async_to_raw_response_wrapper(
             evaluators.create_decision_model,
+        )
+        self.create_trajectory_model = async_to_raw_response_wrapper(
+            evaluators.create_trajectory_model,
         )
         self.list_v2 = async_to_raw_response_wrapper(
             evaluators.list_v2,
@@ -631,6 +760,9 @@ class EvaluatorsResourceWithStreamingResponse:
         self.create_decision_model = to_streamed_response_wrapper(
             evaluators.create_decision_model,
         )
+        self.create_trajectory_model = to_streamed_response_wrapper(
+            evaluators.create_trajectory_model,
+        )
         self.list_v2 = to_streamed_response_wrapper(
             evaluators.list_v2,
         )
@@ -647,6 +779,9 @@ class AsyncEvaluatorsResourceWithStreamingResponse:
         )
         self.create_decision_model = async_to_streamed_response_wrapper(
             evaluators.create_decision_model,
+        )
+        self.create_trajectory_model = async_to_streamed_response_wrapper(
+            evaluators.create_trajectory_model,
         )
         self.list_v2 = async_to_streamed_response_wrapper(
             evaluators.list_v2,

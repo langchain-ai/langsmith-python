@@ -164,6 +164,9 @@ from .run_schema_with_annotation_queue_info import RunSchemaWithAnnotationQueueI
 from .evaluator_create_decision_model_params import (
     EvaluatorCreateDecisionModelParams as EvaluatorCreateDecisionModelParams,
 )
+from .evaluator_create_trajectory_model_params import (
+    EvaluatorCreateTrajectoryModelParams as EvaluatorCreateTrajectoryModelParams,
+)
 from .annotation_queue_annotation_queues_params import (
     AnnotationQueueAnnotationQueuesParams as AnnotationQueueAnnotationQueuesParams,
 )

@@ -165,6 +165,83 @@ class TestEvaluators:
 
     @pytest.mark.skip(reason="Mock server tests are disabled")
     @parametrize
+    def test_method_create_trajectory_model(self, client: Langsmith) -> None:
+        evaluator = client.evaluators.create_trajectory_model(
+            display_name="display_name",
+            questions={
+                "foo": {
+                    "instructions": "instructions",
+                    "type": "noul",
+                }
+            },
+            session_id="182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
+        )
+        assert_matches_type(Evaluator, evaluator, path=["response"])
+
+    @pytest.mark.skip(reason="Mock server tests are disabled")
+    @parametrize
+    def test_method_create_trajectory_model_with_all_params(self, client: Langsmith) -> None:
+        evaluator = client.evaluators.create_trajectory_model(
+            display_name="display_name",
+            questions={
+                "foo": {
+                    "instructions": "instructions",
+                    "type": "noul",
+                    "levels": ["string"],
+                    "no": "no",
+                    "options": ["string"],
+                    "yes": "yes",
+                }
+            },
+            session_id="182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
+            filter="filter",
+            sampling_rate=0,
+        )
+        assert_matches_type(Evaluator, evaluator, path=["response"])
+
+    @pytest.mark.skip(reason="Mock server tests are disabled")
+    @parametrize
+    def test_raw_response_create_trajectory_model(self, client: Langsmith) -> None:
+
+        response = client.evaluators.with_raw_response.create_trajectory_model(
+            display_name="display_name",
+            questions={
+                "foo": {
+                    "instructions": "instructions",
+                    "type": "noul",
+                }
+            },
+            session_id="182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
+        )
+
+        assert response.is_closed is True
+        assert response.http_request.headers.get("X-Stainless-Lang") == "python"
+        evaluator = response.parse()
+        assert_matches_type(Evaluator, evaluator, path=["response"])
+
+    @pytest.mark.skip(reason="Mock server tests are disabled")
+    @parametrize
+    def test_streaming_response_create_trajectory_model(self, client: Langsmith) -> None:
+        with client.evaluators.with_streaming_response.create_trajectory_model(
+            display_name="display_name",
+            questions={
+                "foo": {
+                    "instructions": "instructions",
+                    "type": "noul",
+                }
+            },
+            session_id="182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
+        ) as response:
+            assert not response.is_closed
+            assert response.http_request.headers.get("X-Stainless-Lang") == "python"
+
+            evaluator = response.parse()
+            assert_matches_type(Evaluator, evaluator, path=["response"])
+
+        assert cast(Any, response.is_closed) is True
+
+    @pytest.mark.skip(reason="Mock server tests are disabled")
+    @parametrize
     def test_method_list_v2(self, client: Langsmith) -> None:
         evaluator = client.evaluators.list_v2()
         assert_matches_type(SyncItemsCursorGetPagination[Rule], evaluator, path=["response"])
@@ -345,6 +422,83 @@ class TestAsyncEvaluators:
                     "type": "noul",
                 }
             },
+        ) as response:
+            assert not response.is_closed
+            assert response.http_request.headers.get("X-Stainless-Lang") == "python"
+
+            evaluator = await response.parse()
+            assert_matches_type(Evaluator, evaluator, path=["response"])
+
+        assert cast(Any, response.is_closed) is True
+
+    @pytest.mark.skip(reason="Mock server tests are disabled")
+    @parametrize
+    async def test_method_create_trajectory_model(self, async_client: AsyncLangsmith) -> None:
+        evaluator = await async_client.evaluators.create_trajectory_model(
+            display_name="display_name",
+            questions={
+                "foo": {
+                    "instructions": "instructions",
+                    "type": "noul",
+                }
+            },
+            session_id="182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
+        )
+        assert_matches_type(Evaluator, evaluator, path=["response"])
+
+    @pytest.mark.skip(reason="Mock server tests are disabled")
+    @parametrize
+    async def test_method_create_trajectory_model_with_all_params(self, async_client: AsyncLangsmith) -> None:
+        evaluator = await async_client.evaluators.create_trajectory_model(
+            display_name="display_name",
+            questions={
+                "foo": {
+                    "instructions": "instructions",
+                    "type": "noul",
+                    "levels": ["string"],
+                    "no": "no",
+                    "options": ["string"],
+                    "yes": "yes",
+                }
+            },
+            session_id="182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
+            filter="filter",
+            sampling_rate=0,
+        )
+        assert_matches_type(Evaluator, evaluator, path=["response"])
+
+    @pytest.mark.skip(reason="Mock server tests are disabled")
+    @parametrize
+    async def test_raw_response_create_trajectory_model(self, async_client: AsyncLangsmith) -> None:
+
+        response = await async_client.evaluators.with_raw_response.create_trajectory_model(
+            display_name="display_name",
+            questions={
+                "foo": {
+                    "instructions": "instructions",
+                    "type": "noul",
+                }
+            },
+            session_id="182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
+        )
+
+        assert response.is_closed is True
+        assert response.http_request.headers.get("X-Stainless-Lang") == "python"
+        evaluator = await response.parse()
+        assert_matches_type(Evaluator, evaluator, path=["response"])
+
+    @pytest.mark.skip(reason="Mock server tests are disabled")
+    @parametrize
+    async def test_streaming_response_create_trajectory_model(self, async_client: AsyncLangsmith) -> None:
+        async with async_client.evaluators.with_streaming_response.create_trajectory_model(
+            display_name="display_name",
+            questions={
+                "foo": {
+                    "instructions": "instructions",
+                    "type": "noul",
+                }
+            },
+            session_id="182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
         ) as response:
             assert not response.is_closed
             assert response.http_request.headers.get("X-Stainless-Lang") == "python"
