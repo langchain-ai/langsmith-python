@@ -681,6 +681,31 @@ class TestToDict:
 class TestProcessGeminiInputsWithObjects:
     """Test _process_gemini_inputs with non-dict Content/Part objects."""
 
+    def test_tool_call_and_response_history(self):
+        from google.genai import types
+
+        history = [
+            types.Content(
+                role="model",
+                parts=[types.Part(function_call=types.FunctionCall(id="call-1", name="lookup", args={"q": "abc"}))],
+            ),
+            types.Content(
+                role="user",
+                parts=[
+                    types.Part(function_response=types.FunctionResponse(id="call-1", name="lookup", response={"n": 2}))
+                ],
+            ),
+        ]
+
+        messages = _process_gemini_inputs({"contents": history})["messages"]
+
+        assert messages[0]["content"] == [
+            {"type": "function_call", "function_call": {"id": "call-1", "name": "lookup", "arguments": {"q": "abc"}}}
+        ]
+        assert messages[1]["content"] == [
+            {"type": "function_response", "function_response": {"id": "call-1", "name": "lookup", "response": {"n": 2}}}
+        ]
+
     def test_content_objects_normalized(self):
         class FakeContent:
             def model_dump(self):
