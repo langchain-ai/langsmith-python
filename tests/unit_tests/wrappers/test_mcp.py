@@ -231,9 +231,18 @@ def test_wrapping_twice_is_a_no_op() -> None:
     assert len(server.middleware) == len(MCPServer("fresh").middleware) + 1
 
 
-def test_rejects_objects_that_are_not_mcp_servers() -> None:
-    with pytest.raises(TypeError, match="MCPServer or lowlevel Server"):
-        wrap_mcp_server(object())
+@pytest.mark.parametrize(
+    "server",
+    [
+        object(),
+        # A server from another framework, such as FastMCP, with its own middleware list.
+        type("OtherFrameworkServer", (), {"middleware": []})(),
+    ],
+)
+def test_rejects_objects_that_are_not_mcp_servers(server: Any) -> None:
+    with pytest.raises(TypeError, match="MCPServer or lowlevel Server.*configure_mcp"):
+        wrap_mcp_server(server)
+    assert getattr(server, "middleware", []) == []
 
 
 def test_reading_client_trace_context_keeps_the_callers_distributed_parent() -> None:

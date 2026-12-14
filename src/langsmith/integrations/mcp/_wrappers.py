@@ -136,6 +136,15 @@ def _client_session_types() -> tuple[type, ...]:
     return (ClientSession,)
 
 
+def _server_types() -> tuple[type, ...]:
+    try:
+        from mcp.server.lowlevel.server import Server
+        from mcp.server.mcpserver import MCPServer
+    except ImportError:
+        return ()
+    return (MCPServer, Server)
+
+
 def _patch_call_tool(cls: type) -> None:
     original = cls.call_tool  # type: ignore[attr-defined]
     if getattr(original, _AUTO_WRAPPED, False):
@@ -227,7 +236,8 @@ def wrap_mcp_server(server: ServerT, *, distributed_tracing: bool = False) -> Se
 
     Args:
         server: An ``MCPServer`` or low-level ``Server``. It is changed in place
-            and returned.
+            and returned. To trace a server from another framework built on
+            ``mcp``, such as FastMCP, call `configure_mcp` before creating it.
         distributed_tracing: Continue the caller's trace when the request carries
             LangSmith trace context in ``_meta``. Off by default, so a client
             can't place the server's runs in another trace or project. Turn it on
@@ -241,9 +251,15 @@ def wrap_mcp_server(server: ServerT, *, distributed_tracing: bool = False) -> Se
         >>> from langsmith.integrations.mcp import wrap_mcp_server
         >>> mcp = wrap_mcp_server(MCPServer("weather"), distributed_tracing=True)  # doctest: +SKIP
     """
+    # Other frameworks, such as FastMCP, also expose a ``middleware`` list but call
+    # it with their own context type, so only the mcp server classes are accepted.
     middleware = getattr(server, "middleware", None)
-    if not isinstance(middleware, list):
-        raise TypeError("wrap_mcp_server expects an mcp>=2 MCPServer or lowlevel Server")
+    if not isinstance(server, _server_types()) or not isinstance(middleware, list):
+        raise TypeError(
+            "wrap_mcp_server expects an mcp>=2 MCPServer or lowlevel Server. "
+            "For other servers built on mcp, such as FastMCP, call configure_mcp() "
+            "before creating the server."
+        )
     existing = next((m for m in middleware if isinstance(m, _ToolTracingMiddleware)), None)
     if existing is None:
         middleware.append(_ToolTracingMiddleware(distributed_tracing))
