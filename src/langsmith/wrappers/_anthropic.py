@@ -351,6 +351,8 @@ def _get_stream_wrapper(
                     async for chunk in self._wrapped.text_stream:
                         yield chunk
                     run_tree = run_helpers.get_current_run_tree()
+                    if run_tree is None:
+                        return
                     final_message = await self._wrapped.get_final_message()
                     outputs = _message_to_outputs(final_message)
                     run_tree.outputs = outputs
@@ -440,6 +442,8 @@ def _get_stream_wrapper(
                 def _text_stream(**_):
                     yield from self._wrapped.text_stream
                     run_tree = run_helpers.get_current_run_tree()
+                    if run_tree is None:
+                        return
                     final_message = self._wrapped.get_final_message()
                     outputs = _message_to_outputs(final_message)
                     run_tree.outputs = outputs
