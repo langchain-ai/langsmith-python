@@ -7,6 +7,8 @@ from .._models import BaseModel
 
 __all__ = [
     "DataPlane",
+    "CustomDomain",
+    "CustomDomainDNSRecord",
     "Firewall",
     "FleetOidc",
     "Ingress",
@@ -17,6 +19,35 @@ __all__ = [
     "Ttl",
     "Workspace",
 ]
+
+
+class CustomDomainDNSRecord(BaseModel):
+    name: Optional[str] = None
+    """Name is the record's fully qualified name."""
+
+    type: Optional[Literal["A", "CNAME"]] = None
+    """Type is the record type: A or CNAME."""
+
+    value: Optional[str] = None
+    """Value is the IP address of an A record, or the target of a CNAME record."""
+
+
+class CustomDomain(BaseModel):
+    certificate_secret_id: Optional[str] = None
+    """
+    CertificateSecretID is the Secret Manager secret with the customer's
+    certificate.
+    """
+
+    dns_records: Optional[List[CustomDomainDNSRecord]] = None
+    """DNSRecords are the records to add in the hostname's DNS zone.
+
+    Each appears once its value is known, so the list fills in during provisioning.
+    Omitted when the data plane's live state cannot be read.
+    """
+
+    hostname: Optional[str] = None
+    """Hostname is the customer hostname, such as langsmith.example.com."""
 
 
 class Firewall(BaseModel):
@@ -238,6 +269,8 @@ class DataPlane(BaseModel):
     api_url: Optional[str] = None
 
     created_at: Optional[str] = None
+
+    custom_domain: Optional[CustomDomain] = None
 
     firewall: Optional[Firewall] = None
 
