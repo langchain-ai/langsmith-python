@@ -173,6 +173,7 @@ class ItemsResource(SyncAPIResource):
         max_start_time: Union[str, datetime] | Omit = omit,
         min_start_time: Union[str, datetime] | Omit = omit,
         page_size: int | Omit = omit,
+        source_rule_id: str | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
         # The extra values given here take precedence over values defined on the client or passed to this method.
         extra_headers: Headers | None = None,
@@ -226,6 +227,8 @@ class ItemsResource(SyncAPIResource):
 
           page_size: Page size (max 100)
 
+          source_rule_id: Only items added by this automation rule
+
           extra_headers: Send extra headers
 
           extra_query: Add additional query parameters to the request
@@ -255,6 +258,7 @@ class ItemsResource(SyncAPIResource):
                         "max_start_time": max_start_time,
                         "min_start_time": min_start_time,
                         "page_size": page_size,
+                        "source_rule_id": source_rule_id,
                     },
                     item_list_params.ItemListParams,
                 ),
@@ -407,6 +411,7 @@ class ItemsResource(SyncAPIResource):
         has_unresolved_keys: bool | Omit = omit,
         max_start_time: Union[str, datetime] | Omit = omit,
         min_start_time: Union[str, datetime] | Omit = omit,
+        source_rule_id: str | Omit = omit,
         start_time: str | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
         # The extra values given here take precedence over values defined on the client or passed to this method.
@@ -440,6 +445,8 @@ class ItemsResource(SyncAPIResource):
 
           min_start_time: Trace started at or after this time
 
+          source_rule_id: Only items added by this automation rule
+
           start_time: Archived strictly after this time. Only used when status=archived
 
           extra_headers: Send extra headers
@@ -467,6 +474,7 @@ class ItemsResource(SyncAPIResource):
                         "has_unresolved_keys": has_unresolved_keys,
                         "max_start_time": max_start_time,
                         "min_start_time": min_start_time,
+                        "source_rule_id": source_rule_id,
                         "start_time": start_time,
                     },
                     item_retrieve_count_params.ItemRetrieveCountParams,
@@ -811,6 +819,7 @@ class AsyncItemsResource(AsyncAPIResource):
         max_start_time: Union[str, datetime] | Omit = omit,
         min_start_time: Union[str, datetime] | Omit = omit,
         page_size: int | Omit = omit,
+        source_rule_id: str | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
         # The extra values given here take precedence over values defined on the client or passed to this method.
         extra_headers: Headers | None = None,
@@ -864,6 +873,8 @@ class AsyncItemsResource(AsyncAPIResource):
 
           page_size: Page size (max 100)
 
+          source_rule_id: Only items added by this automation rule
+
           extra_headers: Send extra headers
 
           extra_query: Add additional query parameters to the request
@@ -893,6 +904,7 @@ class AsyncItemsResource(AsyncAPIResource):
                         "max_start_time": max_start_time,
                         "min_start_time": min_start_time,
                         "page_size": page_size,
+                        "source_rule_id": source_rule_id,
                     },
                     item_list_params.ItemListParams,
                 ),
@@ -1045,6 +1057,7 @@ class AsyncItemsResource(AsyncAPIResource):
         has_unresolved_keys: bool | Omit = omit,
         max_start_time: Union[str, datetime] | Omit = omit,
         min_start_time: Union[str, datetime] | Omit = omit,
+        source_rule_id: str | Omit = omit,
         start_time: str | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
         # The extra values given here take precedence over values defined on the client or passed to this method.
@@ -1078,6 +1091,8 @@ class AsyncItemsResource(AsyncAPIResource):
 
           min_start_time: Trace started at or after this time
 
+          source_rule_id: Only items added by this automation rule
+
           start_time: Archived strictly after this time. Only used when status=archived
 
           extra_headers: Send extra headers
@@ -1105,6 +1120,7 @@ class AsyncItemsResource(AsyncAPIResource):
                         "has_unresolved_keys": has_unresolved_keys,
                         "max_start_time": max_start_time,
                         "min_start_time": min_start_time,
+                        "source_rule_id": source_rule_id,
                         "start_time": start_time,
                     },
                     item_retrieve_count_params.ItemRetrieveCountParams,

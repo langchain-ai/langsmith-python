@@ -55,3 +55,6 @@ class ItemListParams(TypedDict, total=False):
 
     page_size: int
     """Page size (max 100)"""
+
+    source_rule_id: str
+    """Only items added by this automation rule"""
