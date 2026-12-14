@@ -28,6 +28,16 @@ class TestSql:
 
     @pytest.mark.skip(reason="Mock server tests are disabled")
     @parametrize
+    def test_method_query_with_all_params(self, client: Langsmith) -> None:
+        sql = client.sql.query(
+            project_ids=["182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"],
+            query="query",
+            schema_only=True,
+        )
+        assert_matches_type(SqlQueryResponse, sql, path=["response"])
+
+    @pytest.mark.skip(reason="Mock server tests are disabled")
+    @parametrize
     def test_raw_response_query(self, client: Langsmith) -> None:
 
         response = client.sql.with_raw_response.query(
@@ -67,6 +77,16 @@ class TestAsyncSql:
         sql = await async_client.sql.query(
             project_ids=["182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"],
             query="query",
+        )
+        assert_matches_type(SqlQueryResponse, sql, path=["response"])
+
+    @pytest.mark.skip(reason="Mock server tests are disabled")
+    @parametrize
+    async def test_method_query_with_all_params(self, async_client: AsyncLangsmith) -> None:
+        sql = await async_client.sql.query(
+            project_ids=["182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"],
+            query="query",
+            schema_only=True,
         )
         assert_matches_type(SqlQueryResponse, sql, path=["response"])
 
