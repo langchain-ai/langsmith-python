@@ -79,6 +79,7 @@ class GCSMountConfig(GCSMountConfigRequired, total=False):
     """GCS configuration for a sandbox mount."""
 
     prefix: str
+    location: str
 
 
 class GCSMountSpec(BucketMountSpecBase):
@@ -320,11 +321,18 @@ def gcs_mount(
     mount_path: str,
     bucket: str,
     prefix: str | None = None,
+    location: str | None = None,
     read_only: bool | None = None,
     refresh_interval_seconds: int | None = None,
     cache: MountCacheConfig | None = None,
 ) -> GCSMountSpec:
     """Build a GCS-backed sandbox mount specification.
+
+    ``location`` is the bucket's region, such as ``europe-west1``. With it, the
+    mount uses that region's Cloud Storage endpoint instead of the global one,
+    which is faster for a bucket far from the sandbox. A regional endpoint
+    serves only buckets in its region. Leave it unset for a multi-region
+    (``US``, ``EU``, ``ASIA``) or dual-region bucket.
 
     ``refresh_interval_seconds`` is the longest time before a change another
     client made to the bucket appears in the mount. It defaults to 300 (5 minutes).
@@ -334,6 +342,8 @@ def gcs_mount(
     }
     if prefix is not None:
         gcs["prefix"] = _require_non_empty_string(prefix, "prefix")
+    if location is not None:
+        gcs["location"] = _require_non_empty_string(location, "location")
 
     mount: GCSMountSpec = {
         "id": _require_non_empty_string(id, "id"),

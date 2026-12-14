@@ -95,6 +95,7 @@ class TestBoxes:
                         "encryption": {"kms_key": "kms_key"},
                         "gcs": {
                             "bucket": "bucket",
+                            "location": "location",
                             "prefix": "prefix",
                         },
                         "git": {
@@ -1034,6 +1035,7 @@ class TestAsyncBoxes:
                         "encryption": {"kms_key": "kms_key"},
                         "gcs": {
                             "bucket": "bucket",
+                            "location": "location",
                             "prefix": "prefix",
                         },
                         "git": {

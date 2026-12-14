@@ -1117,6 +1117,12 @@ with client.sandbox(
     print(result.stdout)
 ```
 
+For a bucket far from the sandbox, pass the bucket's region as `location`
+(for example `location="europe-west1"`). The mount then uses that region's
+Cloud Storage endpoint instead of the global one, which is faster. A regional
+endpoint serves only buckets in its region. Leave it unset for a multi-region
+(US, EU, ASIA) or dual-region bucket.
+
 Public Git mounts do not require AWS or GCP auth:
 
 ```python

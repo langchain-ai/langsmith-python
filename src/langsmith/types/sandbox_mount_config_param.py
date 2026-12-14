@@ -286,6 +286,16 @@ class MountSandboxapiS3BucketMountSpecEncryption(TypedDict, total=False):
 class MountSandboxapiS3BucketMountSpecGcs(TypedDict, total=False):
     bucket: Required[str]
 
+    location: str
+    """
+    Location sends the mount's requests to the regional endpoint
+    https://storage.<location>.rep.googleapis.com instead of the global
+    storage.googleapis.com. Set it to the bucket's region, such as europe-west1 or
+    asia-southeast1: a regional endpoint serves only buckets in its location, and is
+    faster for a bucket far from the sandbox. Leave it unset for a multi-region (US,
+    EU, ASIA) or dual-region bucket.
+    """
+
     prefix: str
 
 
@@ -342,6 +352,16 @@ class MountSandboxapiS3BucketMountSpec(TypedDict, total=False):
 
 class MountSandboxapiGcsBucketMountSpecGcs(TypedDict, total=False):
     bucket: Required[str]
+
+    location: str
+    """
+    Location sends the mount's requests to the regional endpoint
+    https://storage.<location>.rep.googleapis.com instead of the global
+    storage.googleapis.com. Set it to the bucket's region, such as europe-west1 or
+    asia-southeast1: a regional endpoint serves only buckets in its location, and is
+    faster for a bucket far from the sandbox. Leave it unset for a multi-region (US,
+    EU, ASIA) or dual-region bucket.
+    """
 
     prefix: str
 
@@ -512,6 +532,16 @@ class MountSandboxapiGitRepoMountSpecEncryption(TypedDict, total=False):
 class MountSandboxapiGitRepoMountSpecGcs(TypedDict, total=False):
     bucket: Required[str]
 
+    location: str
+    """
+    Location sends the mount's requests to the regional endpoint
+    https://storage.<location>.rep.googleapis.com instead of the global
+    storage.googleapis.com. Set it to the bucket's region, such as europe-west1 or
+    asia-southeast1: a regional endpoint serves only buckets in its location, and is
+    faster for a bucket far from the sandbox. Leave it unset for a multi-region (US,
+    EU, ASIA) or dual-region bucket.
+    """
+
     prefix: str
 
 
@@ -603,6 +633,16 @@ class MountSandboxapiContextHubRepoMountSpecEncryption(TypedDict, total=False):
 
 class MountSandboxapiContextHubRepoMountSpecGcs(TypedDict, total=False):
     bucket: Required[str]
+
+    location: str
+    """
+    Location sends the mount's requests to the regional endpoint
+    https://storage.<location>.rep.googleapis.com instead of the global
+    storage.googleapis.com. Set it to the bucket's region, such as europe-west1 or
+    asia-southeast1: a regional endpoint serves only buckets in its location, and is
+    faster for a bucket far from the sandbox. Leave it unset for a multi-region (US,
+    EU, ASIA) or dual-region bucket.
+    """
 
     prefix: str
 
@@ -713,6 +753,16 @@ class MountSandboxapiAzureBlobContainerMountSpecEncryption(TypedDict, total=Fals
 
 class MountSandboxapiAzureBlobContainerMountSpecGcs(TypedDict, total=False):
     bucket: Required[str]
+
+    location: str
+    """
+    Location sends the mount's requests to the regional endpoint
+    https://storage.<location>.rep.googleapis.com instead of the global
+    storage.googleapis.com. Set it to the bucket's region, such as europe-west1 or
+    asia-southeast1: a regional endpoint serves only buckets in its location, and is
+    faster for a bucket far from the sandbox. Leave it unset for a multi-region (US,
+    EU, ASIA) or dual-region bucket.
+    """
 
     prefix: str
 
