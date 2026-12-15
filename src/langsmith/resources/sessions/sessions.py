@@ -7,7 +7,15 @@ from typing import Dict, List, Union, Optional
 from datetime import datetime
 from typing_extensions import Literal
 
-from ..types import (
+from .users import (
+    UsersResource,
+    AsyncUsersResource,
+    UsersResourceWithRawResponse,
+    AsyncUsersResourceWithRawResponse,
+    UsersResourceWithStreamingResponse,
+    AsyncUsersResourceWithStreamingResponse,
+)
+from ...types import (
     session_create_params,
     session_update_params,
     session_list_v2_params,
@@ -19,31 +27,35 @@ from ..types import (
     session_delete_many_params,
     session_retrieve_v2_params,
 )
-from .._httpx import httpx
-from .._types import Body, Omit, Query, Headers, NoneType, NotGiven, SequenceNotStr, omit, not_given
-from .._utils import path_template, maybe_transform, strip_not_given, async_maybe_transform
-from .._compat import cached_property
-from .._resource import SyncAPIResource, AsyncAPIResource
-from .._response import (
+from ..._httpx import httpx
+from ..._types import Body, Omit, Query, Headers, NoneType, NotGiven, SequenceNotStr, omit, not_given
+from ..._utils import path_template, maybe_transform, strip_not_given, async_maybe_transform
+from ..._compat import cached_property
+from ..._resource import SyncAPIResource, AsyncAPIResource
+from ..._response import (
     to_raw_response_wrapper,
     to_streamed_response_wrapper,
     async_to_raw_response_wrapper,
     async_to_streamed_response_wrapper,
 )
-from ..pagination import SyncItemsCursorGetPagination, AsyncItemsCursorGetPagination
-from .._base_client import AsyncPaginator, make_request_options
-from ..types.session import Session
-from ..types.tracer_session import TracerSession
-from ..types.custom_charts_section import CustomChartsSection
-from ..types.timedelta_input_param import TimedeltaInputParam
-from ..types.run_stats_group_by_param import RunStatsGroupByParam
-from ..types.session_resolve_response import SessionResolveResponse
-from ..types.session_delete_many_response import SessionDeleteManyResponse
+from ...pagination import SyncItemsCursorGetPagination, AsyncItemsCursorGetPagination
+from ..._base_client import AsyncPaginator, make_request_options
+from ...types.session import Session
+from ...types.tracer_session import TracerSession
+from ...types.custom_charts_section import CustomChartsSection
+from ...types.timedelta_input_param import TimedeltaInputParam
+from ...types.run_stats_group_by_param import RunStatsGroupByParam
+from ...types.session_resolve_response import SessionResolveResponse
+from ...types.session_delete_many_response import SessionDeleteManyResponse
 
 __all__ = ["SessionsResource", "AsyncSessionsResource"]
 
 
 class SessionsResource(SyncAPIResource):
+    @cached_property
+    def users(self) -> UsersResource:
+        return UsersResource(self._client)
+
     @cached_property
     def with_raw_response(self) -> SessionsResourceWithRawResponse:
         """
@@ -827,6 +839,10 @@ class SessionsResource(SyncAPIResource):
 
 
 class AsyncSessionsResource(AsyncAPIResource):
+    @cached_property
+    def users(self) -> AsyncUsersResource:
+        return AsyncUsersResource(self._client)
+
     @cached_property
     def with_raw_response(self) -> AsyncSessionsResourceWithRawResponse:
         """
@@ -1660,6 +1676,10 @@ class SessionsResourceWithRawResponse:
             sessions.update_v2,
         )
 
+    @cached_property
+    def users(self) -> UsersResourceWithRawResponse:
+        return UsersResourceWithRawResponse(self._sessions.users)
+
 
 class AsyncSessionsResourceWithRawResponse:
     def __init__(self, sessions: AsyncSessionsResource) -> None:
@@ -1709,6 +1729,10 @@ class AsyncSessionsResourceWithRawResponse:
         self.update_v2 = async_to_raw_response_wrapper(
             sessions.update_v2,
         )
+
+    @cached_property
+    def users(self) -> AsyncUsersResourceWithRawResponse:
+        return AsyncUsersResourceWithRawResponse(self._sessions.users)
 
 
 class SessionsResourceWithStreamingResponse:
@@ -1760,6 +1784,10 @@ class SessionsResourceWithStreamingResponse:
             sessions.update_v2,
         )
 
+    @cached_property
+    def users(self) -> UsersResourceWithStreamingResponse:
+        return UsersResourceWithStreamingResponse(self._sessions.users)
+
 
 class AsyncSessionsResourceWithStreamingResponse:
     def __init__(self, sessions: AsyncSessionsResource) -> None:
@@ -1809,3 +1837,7 @@ class AsyncSessionsResourceWithStreamingResponse:
         self.update_v2 = async_to_streamed_response_wrapper(
             sessions.update_v2,
         )
+
+    @cached_property
+    def users(self) -> AsyncUsersResourceWithStreamingResponse:
+        return AsyncUsersResourceWithStreamingResponse(self._sessions.users)

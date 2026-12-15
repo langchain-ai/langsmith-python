@@ -81,18 +81,33 @@ from langsmith.types import (
 
 Methods:
 
-- <code title="post /api/v1/sessions">client.sessions.<a href="./src/langsmith/resources/sessions.py">create</a>(\*\*<a href="src/langsmith/types/session_create_params.py">params</a>) -> <a href="./src/langsmith/types/tracer_session.py">TracerSession</a></code>
-- <code title="get /api/v1/sessions/{session_id}">client.sessions.<a href="./src/langsmith/resources/sessions.py">retrieve</a>(project_id, \*\*<a href="src/langsmith/types/session_retrieve_params.py">params</a>) -> <a href="./src/langsmith/types/tracer_session.py">TracerSession</a></code>
-- <code title="patch /api/v1/sessions/{session_id}">client.sessions.<a href="./src/langsmith/resources/sessions.py">update</a>(project_id, \*\*<a href="src/langsmith/types/session_update_params.py">params</a>) -> <a href="./src/langsmith/types/tracer_session.py">TracerSession</a></code>
-- <code title="delete /api/v1/sessions/{session_id}">client.sessions.<a href="./src/langsmith/resources/sessions.py">delete</a>(project_id) -> None</code>
-- <code title="post /api/v2/sessions">client.sessions.<a href="./src/langsmith/resources/sessions.py">create_v2</a>(\*\*<a href="src/langsmith/types/session_create_v2_params.py">params</a>) -> <a href="./src/langsmith/types/session.py">Session</a></code>
-- <code title="post /api/v1/sessions/{session_id}/dashboard">client.sessions.<a href="./src/langsmith/resources/sessions.py">dashboard</a>(session_id, \*\*<a href="src/langsmith/types/session_dashboard_params.py">params</a>) -> <a href="./src/langsmith/types/custom_charts_section.py">CustomChartsSection</a></code>
-- <code title="delete /api/v2/sessions">client.sessions.<a href="./src/langsmith/resources/sessions.py">delete_many</a>(\*\*<a href="src/langsmith/types/session_delete_many_params.py">params</a>) -> <a href="./src/langsmith/types/session_delete_many_response.py">SessionDeleteManyResponse</a></code>
-- <code title="delete /api/v2/sessions/{session_id}">client.sessions.<a href="./src/langsmith/resources/sessions.py">delete_v2</a>(session_id) -> None</code>
-- <code title="get /api/v2/sessions">client.sessions.<a href="./src/langsmith/resources/sessions.py">list_v2</a>(\*\*<a href="src/langsmith/types/session_list_v2_params.py">params</a>) -> <a href="./src/langsmith/types/session.py">SyncItemsCursorGetPagination[Session]</a></code>
-- <code title="get /api/v1/sessions/resolutions">client.sessions.<a href="./src/langsmith/resources/sessions.py">resolve</a>(\*\*<a href="src/langsmith/types/session_resolve_params.py">params</a>) -> <a href="./src/langsmith/types/session_resolve_response.py">SessionResolveResponse</a></code>
-- <code title="get /api/v2/sessions/{session_id}">client.sessions.<a href="./src/langsmith/resources/sessions.py">retrieve_v2</a>(session_id, \*\*<a href="src/langsmith/types/session_retrieve_v2_params.py">params</a>) -> <a href="./src/langsmith/types/session.py">Session</a></code>
-- <code title="patch /api/v2/sessions/{session_id}">client.sessions.<a href="./src/langsmith/resources/sessions.py">update_v2</a>(session_id, \*\*<a href="src/langsmith/types/session_update_v2_params.py">params</a>) -> <a href="./src/langsmith/types/session.py">Session</a></code>
+- <code title="post /api/v1/sessions">client.sessions.<a href="./src/langsmith/resources/sessions/sessions.py">create</a>(\*\*<a href="src/langsmith/types/session_create_params.py">params</a>) -> <a href="./src/langsmith/types/tracer_session.py">TracerSession</a></code>
+- <code title="get /api/v1/sessions/{session_id}">client.sessions.<a href="./src/langsmith/resources/sessions/sessions.py">retrieve</a>(project_id, \*\*<a href="src/langsmith/types/session_retrieve_params.py">params</a>) -> <a href="./src/langsmith/types/tracer_session.py">TracerSession</a></code>
+- <code title="patch /api/v1/sessions/{session_id}">client.sessions.<a href="./src/langsmith/resources/sessions/sessions.py">update</a>(project_id, \*\*<a href="src/langsmith/types/session_update_params.py">params</a>) -> <a href="./src/langsmith/types/tracer_session.py">TracerSession</a></code>
+- <code title="delete /api/v1/sessions/{session_id}">client.sessions.<a href="./src/langsmith/resources/sessions/sessions.py">delete</a>(project_id) -> None</code>
+- <code title="post /api/v2/sessions">client.sessions.<a href="./src/langsmith/resources/sessions/sessions.py">create_v2</a>(\*\*<a href="src/langsmith/types/session_create_v2_params.py">params</a>) -> <a href="./src/langsmith/types/session.py">Session</a></code>
+- <code title="post /api/v1/sessions/{session_id}/dashboard">client.sessions.<a href="./src/langsmith/resources/sessions/sessions.py">dashboard</a>(session_id, \*\*<a href="src/langsmith/types/session_dashboard_params.py">params</a>) -> <a href="./src/langsmith/types/custom_charts_section.py">CustomChartsSection</a></code>
+- <code title="delete /api/v2/sessions">client.sessions.<a href="./src/langsmith/resources/sessions/sessions.py">delete_many</a>(\*\*<a href="src/langsmith/types/session_delete_many_params.py">params</a>) -> <a href="./src/langsmith/types/session_delete_many_response.py">SessionDeleteManyResponse</a></code>
+- <code title="delete /api/v2/sessions/{session_id}">client.sessions.<a href="./src/langsmith/resources/sessions/sessions.py">delete_v2</a>(session_id) -> None</code>
+- <code title="get /api/v2/sessions">client.sessions.<a href="./src/langsmith/resources/sessions/sessions.py">list_v2</a>(\*\*<a href="src/langsmith/types/session_list_v2_params.py">params</a>) -> <a href="./src/langsmith/types/session.py">SyncItemsCursorGetPagination[Session]</a></code>
+- <code title="get /api/v1/sessions/resolutions">client.sessions.<a href="./src/langsmith/resources/sessions/sessions.py">resolve</a>(\*\*<a href="src/langsmith/types/session_resolve_params.py">params</a>) -> <a href="./src/langsmith/types/session_resolve_response.py">SessionResolveResponse</a></code>
+- <code title="get /api/v2/sessions/{session_id}">client.sessions.<a href="./src/langsmith/resources/sessions/sessions.py">retrieve_v2</a>(session_id, \*\*<a href="src/langsmith/types/session_retrieve_v2_params.py">params</a>) -> <a href="./src/langsmith/types/session.py">Session</a></code>
+- <code title="patch /api/v2/sessions/{session_id}">client.sessions.<a href="./src/langsmith/resources/sessions/sessions.py">update_v2</a>(session_id, \*\*<a href="src/langsmith/types/session_update_v2_params.py">params</a>) -> <a href="./src/langsmith/types/session.py">Session</a></code>
+
+## Users
+
+Types:
+
+```python
+from langsmith.types.sessions import EndUser
+```
+
+Methods:
+
+- <code title="post /api/v1/platform/sessions/{session_id}/users">client.sessions.users.<a href="./src/langsmith/resources/sessions/users.py">create</a>(session_id, \*\*<a href="src/langsmith/types/sessions/user_create_params.py">params</a>) -> <a href="./src/langsmith/types/sessions/end_user.py">EndUser</a></code>
+- <code title="get /api/v1/platform/sessions/{session_id}/users/{user_id}">client.sessions.users.<a href="./src/langsmith/resources/sessions/users.py">retrieve</a>(user_id, \*, session_id) -> <a href="./src/langsmith/types/sessions/end_user.py">EndUser</a></code>
+- <code title="patch /api/v1/platform/sessions/{session_id}/users/{user_id}">client.sessions.users.<a href="./src/langsmith/resources/sessions/users.py">update</a>(user_id, \*, session_id, \*\*<a href="src/langsmith/types/sessions/user_update_params.py">params</a>) -> <a href="./src/langsmith/types/sessions/end_user.py">EndUser</a></code>
+- <code title="get /api/v1/platform/sessions/{session_id}/users">client.sessions.users.<a href="./src/langsmith/resources/sessions/users.py">list</a>(session_id, \*\*<a href="src/langsmith/types/sessions/user_list_params.py">params</a>) -> <a href="./src/langsmith/types/sessions/end_user.py">SyncItemsCursorGetPagination[EndUser]</a></code>
 
 # Datasets
 

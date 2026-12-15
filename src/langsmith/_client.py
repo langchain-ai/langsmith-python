@@ -67,7 +67,6 @@ if TYPE_CHECKING:
     from .resources.agents import AgentsResource, AsyncAgentsResource
     from .resources.issues import IssuesResource, AsyncIssuesResource
     from .resources.commits import CommitsResource, AsyncCommitsResource
-    from .resources.sessions import SessionsResource, AsyncSessionsResource
     from .resources.ai_search import AISearchResource, AsyncAISearchResource
     from .resources.runs.runs import RunsResource, AsyncRunsResource
     from .resources.evaluators import EvaluatorsResource, AsyncEvaluatorsResource
@@ -82,6 +81,7 @@ if TYPE_CHECKING:
     from .resources.product_feedback import ProductFeedbackResource, AsyncProductFeedbackResource
     from .resources.datasets.datasets import DatasetsResource, AsyncDatasetsResource
     from .resources.online_evaluators import OnlineEvaluatorsResource, AsyncOnlineEvaluatorsResource
+    from .resources.sessions.sessions import SessionsResource, AsyncSessionsResource
     from .resources.workspace_secrets import WorkspaceSecretsResource, AsyncWorkspaceSecretsResource
     from .resources.sandboxes.sandboxes import SandboxesResource, AsyncSandboxesResource
     from .resources.user_groups.user_groups import UserGroupsResource, AsyncUserGroupsResource
