@@ -13,6 +13,7 @@ __all__ = [
     "Byoiam",
     "ByoiamResourceNames",
     "Byovpc",
+    "CustomDomain",
     "CustomerManagedKeys",
     "Ingress",
 ]
@@ -79,6 +80,26 @@ class Byovpc(TypedDict, total=False):
 
     vpc_id: str
     """VPCID is the ID of the existing VPC, for example vpc-0123456789abcdef0."""
+
+
+class CustomDomain(TypedDict, total=False):
+    """CustomDomain serves the data plane at a customer hostname.
+
+    It cannot change after creation.
+    """
+
+    certificate_arn: Required[str]
+    """
+    CertificateARN is an ISSUED ACM certificate for hostname and \\**.hostname, in the
+    data plane region and role_arn account, tagged managed_by=langsmith.
+    """
+
+    hostname: Required[str]
+    """Hostname, such as langsmith.example.com.
+
+    Point it and \\**.hostname at the load balancer. LangSmith creates no public DNS
+    records.
+    """
 
 
 class CustomerManagedKeys(TypedDict, total=False):
@@ -148,6 +169,12 @@ class AwsDataPlaneCreateRequestParam(TypedDict, total=False):
     """BYOVPC deploys into an existing customer VPC instead of creating one.
 
     vpc_cidr must then be omitted.
+    """
+
+    custom_domain: CustomDomain
+    """CustomDomain serves the data plane at a customer hostname.
+
+    It cannot change after creation.
     """
 
     customer_managed_keys: CustomerManagedKeys

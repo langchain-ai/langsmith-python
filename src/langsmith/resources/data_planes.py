@@ -54,6 +54,7 @@ class DataPlanesResource(SyncAPIResource):
         additional_tags: Iterable[data_plane_create_params.AwsDataPlaneCreateRequestAdditionalTag] | Omit = omit,
         byoiam: data_plane_create_params.AwsDataPlaneCreateRequestByoiam | Omit = omit,
         byovpc: data_plane_create_params.AwsDataPlaneCreateRequestByovpc | Omit = omit,
+        custom_domain: data_plane_create_params.AwsDataPlaneCreateRequestCustomDomain | Omit = omit,
         customer_managed_keys: data_plane_create_params.AwsDataPlaneCreateRequestCustomerManagedKeys | Omit = omit,
         eks_api_privatelink_disabled: bool | Omit = omit,
         ingress: data_plane_create_params.AwsDataPlaneCreateRequestIngress | Omit = omit,
@@ -103,6 +104,9 @@ class DataPlanesResource(SyncAPIResource):
 
           byovpc: BYOVPC deploys into an existing customer VPC instead of creating one. vpc_cidr
               must then be omitted.
+
+          custom_domain: CustomDomain serves the data plane at a customer hostname. It cannot change
+              after creation.
 
           customer_managed_keys: CustomerManagedKeys encrypts data plane storage with customer-managed KMS keys.
 
@@ -330,6 +334,7 @@ class DataPlanesResource(SyncAPIResource):
         | data_plane_create_params.AzureDataPlaneCreateRequestByoiam
         | Omit = omit,
         byovpc: data_plane_create_params.AwsDataPlaneCreateRequestByovpc | Omit = omit,
+        custom_domain: data_plane_create_params.AwsDataPlaneCreateRequestCustomDomain | Omit = omit,
         customer_managed_keys: data_plane_create_params.AwsDataPlaneCreateRequestCustomerManagedKeys | Omit = omit,
         eks_api_privatelink_disabled: bool | Omit = omit,
         ingress: data_plane_create_params.AwsDataPlaneCreateRequestIngress | Omit = omit,
@@ -366,6 +371,7 @@ class DataPlanesResource(SyncAPIResource):
                     "additional_tags": additional_tags,
                     "byoiam": byoiam,
                     "byovpc": byovpc,
+                    "custom_domain": custom_domain,
                     "customer_managed_keys": customer_managed_keys,
                     "eks_api_privatelink_disabled": eks_api_privatelink_disabled,
                     "ingress": ingress,
@@ -609,6 +615,7 @@ class AsyncDataPlanesResource(AsyncAPIResource):
         additional_tags: Iterable[data_plane_create_params.AwsDataPlaneCreateRequestAdditionalTag] | Omit = omit,
         byoiam: data_plane_create_params.AwsDataPlaneCreateRequestByoiam | Omit = omit,
         byovpc: data_plane_create_params.AwsDataPlaneCreateRequestByovpc | Omit = omit,
+        custom_domain: data_plane_create_params.AwsDataPlaneCreateRequestCustomDomain | Omit = omit,
         customer_managed_keys: data_plane_create_params.AwsDataPlaneCreateRequestCustomerManagedKeys | Omit = omit,
         eks_api_privatelink_disabled: bool | Omit = omit,
         ingress: data_plane_create_params.AwsDataPlaneCreateRequestIngress | Omit = omit,
@@ -658,6 +665,9 @@ class AsyncDataPlanesResource(AsyncAPIResource):
 
           byovpc: BYOVPC deploys into an existing customer VPC instead of creating one. vpc_cidr
               must then be omitted.
+
+          custom_domain: CustomDomain serves the data plane at a customer hostname. It cannot change
+              after creation.
 
           customer_managed_keys: CustomerManagedKeys encrypts data plane storage with customer-managed KMS keys.
 
@@ -885,6 +895,7 @@ class AsyncDataPlanesResource(AsyncAPIResource):
         | data_plane_create_params.AzureDataPlaneCreateRequestByoiam
         | Omit = omit,
         byovpc: data_plane_create_params.AwsDataPlaneCreateRequestByovpc | Omit = omit,
+        custom_domain: data_plane_create_params.AwsDataPlaneCreateRequestCustomDomain | Omit = omit,
         customer_managed_keys: data_plane_create_params.AwsDataPlaneCreateRequestCustomerManagedKeys | Omit = omit,
         eks_api_privatelink_disabled: bool | Omit = omit,
         ingress: data_plane_create_params.AwsDataPlaneCreateRequestIngress | Omit = omit,
@@ -921,6 +932,7 @@ class AsyncDataPlanesResource(AsyncAPIResource):
                     "additional_tags": additional_tags,
                     "byoiam": byoiam,
                     "byovpc": byovpc,
+                    "custom_domain": custom_domain,
                     "customer_managed_keys": customer_managed_keys,
                     "eks_api_privatelink_disabled": eks_api_privatelink_disabled,
                     "ingress": ingress,
