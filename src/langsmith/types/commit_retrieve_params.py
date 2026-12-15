@@ -13,6 +13,10 @@ class CommitRetrieveParams(TypedDict, total=False):
     repo: Required[str]
 
     get_examples: bool
+    """
+    GetExamples includes the example runs linked to the commit; requires
+    authentication
+    """
 
     include: str
     """Comma-separated list of optional fields: "model", "is_draft" """
@@ -21,3 +25,7 @@ class CommitRetrieveParams(TypedDict, total=False):
     """Deprecated: use Include instead"""
 
     is_view: bool
+    """
+    IsView counts this read as a view instead of a download in the commit's
+    statistics
+    """
