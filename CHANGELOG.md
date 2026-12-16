@@ -1,5 +1,50 @@
 # Changelog
 
+## [0.17.0](https://github.com/langchain-ai/langsmith-python/compare/v0.16.12...v0.17.0) (2026-12-16)
+
+
+### ⚠ BREAKING CHANGES
+
+* **annotation-queues:** items.list returns ItemsBidirectionalCursorGetPagination instead of ItemsCursorGetPagination in Python, TypeScript and Go
+* **runs:** cursor-paginate GET /v2/traces/{trace_id}/runs [closes LSO-5055]
+
+### Features
+
+* **annotation-queues:** expose previous_cursor on items.list pages ([26858af](https://github.com/langchain-ai/langsmith-python/commit/26858af19ab982ca684f379df9da246aa1b89693))
+* **annotation-queues:** items.list returns ItemsBidirectionalCursorGetPagination instead of ItemsCursorGetPagination in Python, TypeScript and Go ([26858af](https://github.com/langchain-ai/langsmith-python/commit/26858af19ab982ca684f379df9da246aa1b89693))
+* **byoc:** set an AWS custom domain on data plane creation ([896685d](https://github.com/langchain-ai/langsmith-python/commit/896685d0741364b6f12284387078df3968810b9c))
+* **byoc:** show GCP custom domain DNS records in the API and UI ([ef48959](https://github.com/langchain-ai/langsmith-python/commit/ef4895956684344f6920bfcf85477cab2062606e))
+* **cli:** expose organization model prices in the SDKs, CLI and MCP catalog ([aa25def](https://github.com/langchain-ai/langsmith-python/commit/aa25deffaaf9c91522734a4343e5ec77b1a708dc))
+* **cli:** expose project end users in the SDKs, CLI and MCP catalog ([9a6e144](https://github.com/langchain-ai/langsmith-python/commit/9a6e144c19f7dbd50f64eb7d22a4765ffea25bd8))
+* **cli:** expose prompt repos and commits in the CLI and MCP catalog ([b8a0af1](https://github.com/langchain-ai/langsmith-python/commit/b8a0af1308b7956c3dcccb25bdbf64149e935d93))
+* **cli:** expose user groups in the SDKs, CLI and MCP catalog ([eb2b74e](https://github.com/langchain-ai/langsmith-python/commit/eb2b74ef30323c414883c1f8372d7bd6f76805a8))
+* **evaluators:** create raven-1 trajectory model evaluators in one API call ([f686743](https://github.com/langchain-ai/langsmith-python/commit/f6867437e8c07a81433a87038a0c0b36416ea377))
+* **fleet:** publish agent and thread operations and generate them in the SDKs ([ac69593](https://github.com/langchain-ai/langsmith-python/commit/ac6959381485875856edc579479cd37a27528a6f))
+* record which rule added each annotation queue item ([9540a92](https://github.com/langchain-ai/langsmith-python/commit/9540a92bd41e8e73c387cc4b6b65a607d59da89d))
+* Report experiment webhook support and set SDK end_time ([56b5d68](https://github.com/langchain-ai/langsmith-python/commit/56b5d686b5e798d2a8ac760e8de53d334f15c150))
+* **run-rules:** turn off rules whose saved filter SmithDB rejects [closes LSO-5316] ([f14364a](https://github.com/langchain-ai/langsmith-python/commit/f14364acb2dd81515afc5aeff0d6a1f78f98d7a3))
+* **runs:** cursor-paginate GET /v2/traces/{trace_id}/runs [closes LSO-5055] ([6eb0a31](https://github.com/langchain-ai/langsmith-python/commit/6eb0a311a5c348cf04798c2f79facbb18c41acc5))
+* **sandboxes:** support regional endpoints for GCS mounts ([48df91f](https://github.com/langchain-ai/langsmith-python/commit/48df91f087ff4d731ae904dd7acc332f85008ebe))
+* **smithdb:** support PostgreSQL extended queries in the gateway ([b5e00d5](https://github.com/langchain-ai/langsmith-python/commit/b5e00d5f1112e1ad4238e45ff1f8f04372de4237))
+
+
+### Bug Fixes
+
+* **python-sdk:** validate scores against explicit feedback configs ([bbb5289](https://github.com/langchain-ai/langsmith-python/commit/bbb5289eca9ad4ffad39cc2a42e56c36a23643f6))
+* **sdk:** reject non-mcp servers in wrap_mcp_server ([ae51c9b](https://github.com/langchain-ai/langsmith-python/commit/ae51c9b53c2e48a661952543c4ad002a0a600a41))
+
+
+### Performance Improvements
+
+* **sdk:** record async spans on the event loop when traces are batched ([7b7c661](https://github.com/langchain-ai/langsmith-python/commit/7b7c661008a06d0baa5711ba900cd22ab2b16e19))
+
+
+### Build System
+
+* **deps-dev:** bump the minor-and-patch group in /sdks/python with 2 updates ([aaece3a](https://github.com/langchain-ai/langsmith-python/commit/aaece3a75861c31a4cbeff36ef1bc01a4195204b))
+* **deps-dev:** bump types-tqdm from 4.70.0.20261106 to 4.70.0.20261204 in /sdks/python ([7703f49](https://github.com/langchain-ai/langsmith-python/commit/7703f49cd783ea43d058a9aaabdcc07eb1474b45))
+* **deps:** bump the minor-and-patch group in /sdks/python with 3 updates ([ec690aa](https://github.com/langchain-ai/langsmith-python/commit/ec690aa4f089f176c2091bb6b8c99dfddeff67ea))
+
 ## [0.16.12](https://github.com/langchain-ai/langsmith-python/compare/v0.16.11...v0.16.12) (2026-12-10)
 
 
