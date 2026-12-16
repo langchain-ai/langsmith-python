@@ -4,12 +4,22 @@ from __future__ import annotations
 
 import uuid
 import warnings
-from typing import Final
+from inspect import signature
+from typing import Final, Protocol, cast
 
 import xxhash
 from uuid_utils.compat import uuid7 as _uuid_utils_uuid7
 
 _NANOS_PER_SECOND: Final = 1_000_000_000
+_UUID7_ACCEPTS_NANOSECONDS: Final = "nanoseconds" in signature(_uuid_utils_uuid7).parameters
+
+
+class _NanosecondUUID7(Protocol):
+    def __call__(self, *, nanoseconds: int) -> uuid.UUID: ...
+
+
+class _SplitTimestampUUID7(Protocol):
+    def __call__(self, *, timestamp: int, nanos: int) -> uuid.UUID: ...
 
 
 def _to_timestamp_and_nanos(nanoseconds: int) -> tuple[int, int]:
@@ -42,8 +52,10 @@ def uuid7(nanoseconds: int | None = None) -> uuid.UUID:
     # For now, just delegate to the uuid_utils implementation
     if nanoseconds is None:
         return _uuid_utils_uuid7()
+    if _UUID7_ACCEPTS_NANOSECONDS:
+        return cast(_NanosecondUUID7, _uuid_utils_uuid7)(nanoseconds=nanoseconds)
     seconds, nanos = _to_timestamp_and_nanos(nanoseconds)
-    return _uuid_utils_uuid7(timestamp=seconds, nanos=nanos)
+    return cast(_SplitTimestampUUID7, _uuid_utils_uuid7)(timestamp=seconds, nanos=nanos)
 
 
 def is_uuid_v7(uuid_obj: uuid.UUID) -> bool:
