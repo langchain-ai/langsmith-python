@@ -434,10 +434,13 @@ class AsyncClient:
         await self.aclose()
 
     async def aclose(self):
-        """Close the async client."""
+        """Close the async client and both of its HTTP transports."""
         if self._cache is not None:
             await self._cache.stop()
-        await self._client.aclose()
+        try:
+            await self._client.aclose()
+        finally:
+            await self._langsmith_api.close()
 
     def __repr__(self) -> str:
         """Return a string representation of the instance.
