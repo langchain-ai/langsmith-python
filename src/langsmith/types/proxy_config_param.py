@@ -81,18 +81,18 @@ class RuleAwsSandboxesProxyAwsRoleConfig(TypedDict, total=False):
     session_tags: Dict[str, str]
     """
     SessionTags are AWS session tags on the role session, for role policies that
-    scope access with ${aws:PrincipalTag/<key>}. The role's trust policy must allow
-    sts:TagSession. At most 50; keys are 1-128 and values 1-256 letters, numbers,
-    spaces or \\__.:=+-@ (keys may also contain /); keys starting with aws: or
-    langsmith: are reserved. Only valid with role_arn, and cannot be changed after
-    creation.
+    scope access with `${aws:PrincipalTag/<key>}`. The role's trust policy must
+    allow sts:TagSession. At most 50; keys are 1-128 and values 1-256 letters,
+    numbers, spaces or \\__.:=+-@ (keys may also contain /); keys starting with aws:
+    or langsmith: are reserved. Only valid with role_arn, and cannot be changed
+    after creation.
     """
 
     subject_scope: str
     """
     SubjectScope picks the token subject the role trusts: "workspace" (the default)
-    or "tag:<tag value id>", which must be one of the sandbox's tag_value_ids. Only
-    valid with role_arn.
+    or `"tag:<tag value id>"`, which must be one of the sandbox's tag_value_ids.
+    Only valid with role_arn.
     """
 
 
@@ -164,7 +164,7 @@ class RuleAzureSandboxesProxyAzureWorkloadIdentityConfig(TypedDict, total=False)
     subject_scope: str
     """
     SubjectScope picks the token subject the federated credential trusts:
-    "workspace" (the default) or "tag:<tag value id>", which must be one of the
+    "workspace" (the default) or `"tag:<tag value id>"`, which must be one of the
     sandbox's tag_value_ids. Only valid with tenant_id.
     """
 
@@ -222,7 +222,7 @@ class RuleGcpSandboxesProxyGcpWorkloadIdentityConfig(TypedDict, total=False):
     WorkloadIdentityProvider federates an OIDC token LangSmith signs for this
     workspace through Workload Identity Federation instead of a service account key.
     Use the full resource name:
-    //iam.googleapis.com/projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>.
+    `//iam.googleapis.com/projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>`.
     Cannot be changed after creation.
     """
 
@@ -241,7 +241,7 @@ class RuleGcpSandboxesProxyGcpWorkloadIdentityConfig(TypedDict, total=False):
     subject_scope: str
     """
     SubjectScope picks the token subject the provider trusts: "workspace" (the
-    default) or "tag:<tag value id>", which must be one of the sandbox's
+    default) or `"tag:<tag value id>"`, which must be one of the sandbox's
     tag_value_ids. Only valid with workload_identity_provider.
     """
 

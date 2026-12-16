@@ -85,8 +85,8 @@ class AuthAwsSandboxesSandboxAwsMountRoleAuthConfig(TypedDict, total=False):
     subject_scope: str
     """
     SubjectScope picks the token subject the role trusts: "workspace" (the default)
-    or "tag:<tag value id>", which must be one of the sandbox's tag_value_ids. Only
-    valid with role_arn.
+    or `"tag:<tag value id>"`, which must be one of the sandbox's tag_value_ids.
+    Only valid with role_arn.
     """
 
 
@@ -145,7 +145,7 @@ class AuthAzureSandboxesSandboxAzureMountWorkloadIdentityAuthConfig(TypedDict, t
     subject_scope: str
     """
     SubjectScope picks the token subject the federated credential trusts:
-    "workspace" (the default) or "tag:<tag value id>", which must be one of the
+    "workspace" (the default) or `"tag:<tag value id>"`, which must be one of the
     sandbox's tag_value_ids. Only valid with tenant_id.
     """
 
@@ -186,7 +186,7 @@ class AuthGcpSandboxesSandboxGcpMountWorkloadIdentityAuthConfig(TypedDict, total
     """
     WorkloadIdentityProvider federates an OIDC token LangSmith signs for this
     workspace through Workload Identity Federation instead of a service account key:
-    //iam.googleapis.com/projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>.
+    `//iam.googleapis.com/projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>`.
     Mutually exclusive with service_account_json. Cannot be changed after creation.
     """
 
@@ -200,7 +200,7 @@ class AuthGcpSandboxesSandboxGcpMountWorkloadIdentityAuthConfig(TypedDict, total
     subject_scope: str
     """
     SubjectScope picks the token subject the provider trusts: "workspace" (the
-    default) or "tag:<tag value id>", which must be one of the sandbox's
+    default) or `"tag:<tag value id>"`, which must be one of the sandbox's
     tag_value_ids. Only valid with workload_identity_provider.
     """
 
@@ -289,7 +289,7 @@ class MountSandboxapiS3BucketMountSpecGcs(TypedDict, total=False):
     location: str
     """
     Location sends the mount's requests to the regional endpoint
-    https://storage.<location>.rep.googleapis.com instead of the global
+    `https://storage.<location>.rep.googleapis.com` instead of the global
     storage.googleapis.com. Set it to the bucket's region, such as europe-west1 or
     asia-southeast1: a regional endpoint serves only buckets in its location, and is
     faster for a bucket far from the sandbox. Leave it unset for a multi-region (US,
@@ -356,7 +356,7 @@ class MountSandboxapiGcsBucketMountSpecGcs(TypedDict, total=False):
     location: str
     """
     Location sends the mount's requests to the regional endpoint
-    https://storage.<location>.rep.googleapis.com instead of the global
+    `https://storage.<location>.rep.googleapis.com` instead of the global
     storage.googleapis.com. Set it to the bucket's region, such as europe-west1 or
     asia-southeast1: a regional endpoint serves only buckets in its location, and is
     faster for a bucket far from the sandbox. Leave it unset for a multi-region (US,
@@ -535,7 +535,7 @@ class MountSandboxapiGitRepoMountSpecGcs(TypedDict, total=False):
     location: str
     """
     Location sends the mount's requests to the regional endpoint
-    https://storage.<location>.rep.googleapis.com instead of the global
+    `https://storage.<location>.rep.googleapis.com` instead of the global
     storage.googleapis.com. Set it to the bucket's region, such as europe-west1 or
     asia-southeast1: a regional endpoint serves only buckets in its location, and is
     faster for a bucket far from the sandbox. Leave it unset for a multi-region (US,
@@ -637,7 +637,7 @@ class MountSandboxapiContextHubRepoMountSpecGcs(TypedDict, total=False):
     location: str
     """
     Location sends the mount's requests to the regional endpoint
-    https://storage.<location>.rep.googleapis.com instead of the global
+    `https://storage.<location>.rep.googleapis.com` instead of the global
     storage.googleapis.com. Set it to the bucket's region, such as europe-west1 or
     asia-southeast1: a regional endpoint serves only buckets in its location, and is
     faster for a bucket far from the sandbox. Leave it unset for a multi-region (US,
@@ -757,7 +757,7 @@ class MountSandboxapiAzureBlobContainerMountSpecGcs(TypedDict, total=False):
     location: str
     """
     Location sends the mount's requests to the regional endpoint
-    https://storage.<location>.rep.googleapis.com instead of the global
+    `https://storage.<location>.rep.googleapis.com` instead of the global
     storage.googleapis.com. Set it to the bucket's region, such as europe-west1 or
     asia-southeast1: a regional endpoint serves only buckets in its location, and is
     faster for a bucket far from the sandbox. Leave it unset for a multi-region (US,
