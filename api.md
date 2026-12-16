@@ -47,16 +47,63 @@ Methods:
 
 # Fleet
 
+## Orgs
+
+Types:
+
+```python
+from langsmith.types.fleet import OrgListResponse
+```
+
+Methods:
+
+- <code title="get /v1/fleet/orgs">client.fleet.orgs.<a href="./src/langsmith/resources/fleet/orgs/orgs.py">list</a>(\*\*<a href="src/langsmith/types/fleet/org_list_params.py">params</a>) -> <a href="./src/langsmith/types/fleet/org_list_response.py">SyncItemsCursorGetPagination[OrgListResponse]</a></code>
+
+### Tenants
+
+Types:
+
+```python
+from langsmith.types.fleet.orgs import TenantListResponse
+```
+
+Methods:
+
+- <code title="get /v1/fleet/orgs/{org_id}/tenants">client.fleet.orgs.tenants.<a href="./src/langsmith/resources/fleet/orgs/tenants.py">list</a>(org_id, \*\*<a href="src/langsmith/types/fleet/orgs/tenant_list_params.py">params</a>) -> <a href="./src/langsmith/types/fleet/orgs/tenant_list_response.py">SyncItemsCursorGetPagination[TenantListResponse]</a></code>
+
+## Agents
+
+Types:
+
+```python
+from langsmith.types.fleet import AgentRetrieveResponse, AgentListResponse
+```
+
+Methods:
+
+- <code title="get /v1/fleet/agents/{agent_id}">client.fleet.agents.<a href="./src/langsmith/resources/fleet/agents.py">retrieve</a>(agent_id, \*\*<a href="src/langsmith/types/fleet/agent_retrieve_params.py">params</a>) -> <a href="./src/langsmith/types/fleet/agent_retrieve_response.py">AgentRetrieveResponse</a></code>
+- <code title="get /v1/fleet/agents">client.fleet.agents.<a href="./src/langsmith/resources/fleet/agents.py">list</a>(\*\*<a href="src/langsmith/types/fleet/agent_list_params.py">params</a>) -> <a href="./src/langsmith/types/fleet/agent_list_response.py">SyncItemsCursorGetPagination[AgentListResponse]</a></code>
+
 ## Threads
 
 Types:
 
 ```python
-from langsmith.types.fleet import ThreadActivateSandboxResponse
+from langsmith.types.fleet import (
+    ThreadCreateResponse,
+    ThreadRetrieveResponse,
+    ThreadUpdateResponse,
+    ThreadListResponse,
+    ThreadActivateSandboxResponse,
+)
 ```
 
 Methods:
 
+- <code title="post /v1/fleet/threads">client.fleet.threads.<a href="./src/langsmith/resources/fleet/threads.py">create</a>(\*\*<a href="src/langsmith/types/fleet/thread_create_params.py">params</a>) -> <a href="./src/langsmith/types/fleet/thread_create_response.py">ThreadCreateResponse</a></code>
+- <code title="get /v1/fleet/threads/{thread_id}">client.fleet.threads.<a href="./src/langsmith/resources/fleet/threads.py">retrieve</a>(thread_id, \*\*<a href="src/langsmith/types/fleet/thread_retrieve_params.py">params</a>) -> <a href="./src/langsmith/types/fleet/thread_retrieve_response.py">ThreadRetrieveResponse</a></code>
+- <code title="patch /v1/fleet/threads/{thread_id}">client.fleet.threads.<a href="./src/langsmith/resources/fleet/threads.py">update</a>(thread_id, \*\*<a href="src/langsmith/types/fleet/thread_update_params.py">params</a>) -> <a href="./src/langsmith/types/fleet/thread_update_response.py">ThreadUpdateResponse</a></code>
+- <code title="get /v1/fleet/threads">client.fleet.threads.<a href="./src/langsmith/resources/fleet/threads.py">list</a>(\*\*<a href="src/langsmith/types/fleet/thread_list_params.py">params</a>) -> <a href="./src/langsmith/types/fleet/thread_list_response.py">SyncItemsCursorGetPagination[ThreadListResponse]</a></code>
 - <code title="post /v1/fleet/threads/{thread_id}/sandbox-activation">client.fleet.threads.<a href="./src/langsmith/resources/fleet/threads.py">activate_sandbox</a>(thread_id) -> <a href="./src/langsmith/types/fleet/thread_activate_sandbox_response.py">ThreadActivateSandboxResponse</a></code>
 
 # Sessions

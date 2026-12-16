@@ -2,6 +2,14 @@
 
 from __future__ import annotations
 
+from .agents import (
+    AgentsResource,
+    AsyncAgentsResource,
+    AgentsResourceWithRawResponse,
+    AsyncAgentsResourceWithRawResponse,
+    AgentsResourceWithStreamingResponse,
+    AsyncAgentsResourceWithStreamingResponse,
+)
 from .threads import (
     ThreadsResource,
     AsyncThreadsResource,
@@ -11,12 +19,28 @@ from .threads import (
     AsyncThreadsResourceWithStreamingResponse,
 )
 from ..._compat import cached_property
+from .orgs.orgs import (
+    OrgsResource,
+    AsyncOrgsResource,
+    OrgsResourceWithRawResponse,
+    AsyncOrgsResourceWithRawResponse,
+    OrgsResourceWithStreamingResponse,
+    AsyncOrgsResourceWithStreamingResponse,
+)
 from ..._resource import SyncAPIResource, AsyncAPIResource
 
 __all__ = ["FleetResource", "AsyncFleetResource"]
 
 
 class FleetResource(SyncAPIResource):
+    @cached_property
+    def orgs(self) -> OrgsResource:
+        return OrgsResource(self._client)
+
+    @cached_property
+    def agents(self) -> AgentsResource:
+        return AgentsResource(self._client)
+
     @cached_property
     def threads(self) -> ThreadsResource:
         return ThreadsResource(self._client)
@@ -42,6 +66,14 @@ class FleetResource(SyncAPIResource):
 
 
 class AsyncFleetResource(AsyncAPIResource):
+    @cached_property
+    def orgs(self) -> AsyncOrgsResource:
+        return AsyncOrgsResource(self._client)
+
+    @cached_property
+    def agents(self) -> AsyncAgentsResource:
+        return AsyncAgentsResource(self._client)
+
     @cached_property
     def threads(self) -> AsyncThreadsResource:
         return AsyncThreadsResource(self._client)
@@ -71,6 +103,14 @@ class FleetResourceWithRawResponse:
         self._fleet = fleet
 
     @cached_property
+    def orgs(self) -> OrgsResourceWithRawResponse:
+        return OrgsResourceWithRawResponse(self._fleet.orgs)
+
+    @cached_property
+    def agents(self) -> AgentsResourceWithRawResponse:
+        return AgentsResourceWithRawResponse(self._fleet.agents)
+
+    @cached_property
     def threads(self) -> ThreadsResourceWithRawResponse:
         return ThreadsResourceWithRawResponse(self._fleet.threads)
 
@@ -78,6 +118,14 @@ class FleetResourceWithRawResponse:
 class AsyncFleetResourceWithRawResponse:
     def __init__(self, fleet: AsyncFleetResource) -> None:
         self._fleet = fleet
+
+    @cached_property
+    def orgs(self) -> AsyncOrgsResourceWithRawResponse:
+        return AsyncOrgsResourceWithRawResponse(self._fleet.orgs)
+
+    @cached_property
+    def agents(self) -> AsyncAgentsResourceWithRawResponse:
+        return AsyncAgentsResourceWithRawResponse(self._fleet.agents)
 
     @cached_property
     def threads(self) -> AsyncThreadsResourceWithRawResponse:
@@ -89,6 +137,14 @@ class FleetResourceWithStreamingResponse:
         self._fleet = fleet
 
     @cached_property
+    def orgs(self) -> OrgsResourceWithStreamingResponse:
+        return OrgsResourceWithStreamingResponse(self._fleet.orgs)
+
+    @cached_property
+    def agents(self) -> AgentsResourceWithStreamingResponse:
+        return AgentsResourceWithStreamingResponse(self._fleet.agents)
+
+    @cached_property
     def threads(self) -> ThreadsResourceWithStreamingResponse:
         return ThreadsResourceWithStreamingResponse(self._fleet.threads)
 
@@ -96,6 +152,14 @@ class FleetResourceWithStreamingResponse:
 class AsyncFleetResourceWithStreamingResponse:
     def __init__(self, fleet: AsyncFleetResource) -> None:
         self._fleet = fleet
+
+    @cached_property
+    def orgs(self) -> AsyncOrgsResourceWithStreamingResponse:
+        return AsyncOrgsResourceWithStreamingResponse(self._fleet.orgs)
+
+    @cached_property
+    def agents(self) -> AsyncAgentsResourceWithStreamingResponse:
+        return AsyncAgentsResourceWithStreamingResponse(self._fleet.agents)
 
     @cached_property
     def threads(self) -> AsyncThreadsResourceWithStreamingResponse:
