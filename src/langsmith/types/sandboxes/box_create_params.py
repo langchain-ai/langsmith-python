@@ -95,7 +95,8 @@ class BoxCreateParams(TypedDict, total=False):
     stop (idle timeout or explicit stop) so the next start resumes from where it
     left off. Default false discards memory and keeps only the filesystem, so the
     next start is a cold boot. Restarts triggered by infrastructure maintenance
-    always preserve memory regardless of this setting.
+    always preserve memory regardless of this setting. Saved memory is deleted 7
+    days after the stop; a later start cold-boots.
     """
 
     proxy_config: ProxyConfigParam
@@ -106,6 +107,9 @@ class BoxCreateParams(TypedDict, total=False):
     nil → if-present: resume from memory when the snapshot has it, else cold-boot
     (default). true → always: resume from memory; rejected if the snapshot has none.
     false → never: always cold-boot.
+
+    A snapshot's memory is deleted 7 days after capture and then counts as none: the
+    default cold-boots, and true is rejected.
 
     Applies to this request only.
     """

@@ -64,7 +64,9 @@ class BoxCreateSnapshotParams(TypedDict, total=False):
     IncludeMemory, when true, captures a full VM memory snapshot alongside the
     filesystem clone. Only honored when the sandbox is running AND Checkpoint is
     omitted (i.e. a fresh in-VM checkpoint is requested). Defaults to false to keep
-    snapshots small unless memory restore is explicitly desired.
+    snapshots small unless memory restore is explicitly desired. The memory is
+    deleted 7 days after capture; after that, sandboxes created from the snapshot
+    cold-boot from its filesystem.
     """
 
     labels: Dict[str, str]

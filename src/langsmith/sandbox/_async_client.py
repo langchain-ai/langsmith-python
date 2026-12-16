@@ -453,11 +453,14 @@ class AsyncSandboxClient:
                 or ``stop_sandbox()``) suspends the sandbox's memory, so the
                 next start resumes running processes instead of cold-booting.
                 Requires a persistent sandbox. Omit to use the server default
-                (off).
+                (off). Saved memory is deleted 7 days after the stop; a later
+                start cold-boots.
             restore_memory: How to handle memory captured in the snapshot,
                 for this create only. True always resumes from it (rejected if
                 the snapshot has none), False always cold-boots. Omit to
                 resume when the snapshot has memory and cold-boot otherwise.
+                A snapshot's memory is deleted 7 days after capture and then
+                counts as none.
             architecture: CPU architecture to run the sandbox on, ``"amd64"``
                 or ``"arm64"``. With no snapshot, or a ``system/`` snapshot,
                 the sandbox boots that architecture's build; any other

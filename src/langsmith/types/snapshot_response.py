@@ -63,9 +63,10 @@ class SnapshotResponse(BaseModel):
 
     memory_snapshot_size_bytes: Optional[int] = None
     """
-    MemorySnapshotSizeBytes is non-nil iff the snapshot was captured with VM memory
-    state. A non-nil value is the canonical signal that this snapshot can
-    warm-restore from memory; nil means rootfs only.
+    MemorySnapshotSizeBytes is non-nil iff the snapshot holds VM memory state it can
+    still restore: it was captured with include_memory, and the memory has not
+    expired. Memory expires 7 days after capture and is then deleted, and sandboxes
+    created from the snapshot cold-boot; nil means rootfs only.
     """
 
     mount_config: Optional[SandboxMountConfig] = None
