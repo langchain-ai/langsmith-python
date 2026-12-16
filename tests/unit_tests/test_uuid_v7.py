@@ -21,6 +21,14 @@ def _uuid_v7_ms(uuid_obj) -> int:
     return int(s[:12], 16)
 
 
+@pytest.mark.parametrize("nanoseconds", [0, 1700000000123456789, 1700000001123456789])
+def test_uuid7_preserves_explicit_nanosecond_timestamp(nanoseconds: int) -> None:
+    result = uuid7(nanoseconds)
+
+    assert result.version == 7
+    assert _uuid_v7_ms(result) == nanoseconds // 1_000_000
+
+
 def test_traceable_uses_uuidv7_and_start_time_matches_run_id() -> None:
     captured: dict[str, Any] = {}
 
