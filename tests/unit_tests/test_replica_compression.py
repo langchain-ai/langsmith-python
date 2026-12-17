@@ -491,11 +491,12 @@ def test_admission_under_concurrency_never_mixes_destinations():
         h.flush()
 
     assert drains, "expected at least one frame to be drained mid-flight"
+    projects = {"https://b": b'"mine"', "https://d": b'"theirs"'}
     for destinations, raw in drains:
         urls = {d.api_url for d in destinations}
-        assert urls == {"https://b"}, urls
+        assert len(urls) == 1, urls
         body = zstandard.ZstdDecompressor().decompressobj().decompress(raw)
-        assert b"theirs" not in body
+        assert {url for url, project in projects.items() if project in body} == urls
 
 
 # --- payload grouping (step 2) ------------------------------------------------
