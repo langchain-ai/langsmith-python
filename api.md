@@ -348,6 +348,7 @@ Methods:
 
 - <code title="get /api/v1/runs/rules">client.evaluators.<a href="./src/langsmith/resources/evaluators.py">list</a>(\*\*<a href="src/langsmith/types/evaluator_list_params.py">params</a>) -> <a href="./src/langsmith/types/evaluator_list_response.py">EvaluatorListResponse</a></code>
 - <code title="post /api/v1/runs/rules/decision-models">client.evaluators.<a href="./src/langsmith/resources/evaluators.py">create_decision_model</a>(\*\*<a href="src/langsmith/types/evaluator_create_decision_model_params.py">params</a>) -> <a href="./src/langsmith/types/evaluator.py">Evaluator</a></code>
+- <code title="post /api/v1/runs/rules">client.evaluators.<a href="./src/langsmith/resources/evaluators.py">create_rule</a>(\*\*<a href="src/langsmith/types/evaluator_create_rule_params.py">params</a>) -> <a href="./src/langsmith/types/evaluator.py">Evaluator</a></code>
 - <code title="post /api/v1/runs/rules/trajectory-models">client.evaluators.<a href="./src/langsmith/resources/evaluators.py">create_trajectory_model</a>(\*\*<a href="src/langsmith/types/evaluator_create_trajectory_model_params.py">params</a>) -> <a href="./src/langsmith/types/evaluator.py">Evaluator</a></code>
 - <code title="get /api/v2/runs/rules">client.evaluators.<a href="./src/langsmith/resources/evaluators.py">list_v2</a>(\*\*<a href="src/langsmith/types/evaluator_list_v2_params.py">params</a>) -> <a href="./src/langsmith/types/rule.py">SyncItemsCursorGetPagination[Rule]</a></code>
 

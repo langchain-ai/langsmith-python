@@ -14,6 +14,7 @@ from langsmith.types import (
     Evaluator,
     EvaluatorListResponse,
 )
+from langsmith._utils import parse_datetime
 from langsmith.pagination import SyncItemsCursorGetPagination, AsyncItemsCursorGetPagination
 
 # pyright: reportDeprecated=false
@@ -154,6 +155,119 @@ class TestEvaluators:
                     "type": "noul",
                 }
             },
+        ) as response:
+            assert not response.is_closed
+            assert response.http_request.headers.get("X-Stainless-Lang") == "python"
+
+            evaluator = response.parse()
+            assert_matches_type(Evaluator, evaluator, path=["response"])
+
+        assert cast(Any, response.is_closed) is True
+
+    @pytest.mark.skip(reason="Mock server tests are disabled")
+    @parametrize
+    def test_method_create_rule(self, client: Langsmith) -> None:
+        evaluator = client.evaluators.create_rule(
+            display_name="display_name",
+            sampling_rate=0,
+        )
+        assert_matches_type(Evaluator, evaluator, path=["response"])
+
+    @pytest.mark.skip(reason="Mock server tests are disabled")
+    @parametrize
+    def test_method_create_rule_with_all_params(self, client: Langsmith) -> None:
+        evaluator = client.evaluators.create_rule(
+            display_name="display_name",
+            sampling_rate=0,
+            add_to_annotation_queue_id="182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
+            add_to_dataset_id="182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
+            add_to_dataset_prefer_correction=True,
+            alerts=[
+                {
+                    "routing_key": "routing_key",
+                    "severity": "critical",
+                    "summary": "summary",
+                    "type": "pagerduty",
+                }
+            ],
+            backfill_from=parse_datetime("2019-12-27T18:11:19.117Z"),
+            code_evaluators=[
+                {
+                    "code": "code",
+                    "advanced_features_enabled": True,
+                    "code_evaluator_input": "thread",
+                    "language": "python",
+                    "require_attachments": True,
+                }
+            ],
+            create_alignment_queue=True,
+            dataset_id="182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
+            evaluator_id="182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
+            evaluator_version=0,
+            evaluators=[
+                {
+                    "structured": {
+                        "hub_ref": "hub_ref",
+                        "model": {"foo": "bar"},
+                        "playground_settings_id": "playground_settings_id",
+                        "prompt": [[{}, {}]],
+                        "schema": {"foo": "bar"},
+                        "template_format": "template_format",
+                        "variable_mapping": {"foo": "string"},
+                    }
+                }
+            ],
+            extend_annotation_queue_trace_retention=True,
+            extend_dataset_trace_retention=True,
+            extend_evaluator_trace_retention=True,
+            extend_only=True,
+            extend_webhook_trace_retention=True,
+            filter="filter",
+            group_by="thread_id",
+            include_extended_stats=True,
+            is_enabled=True,
+            is_tracing_disabled=True,
+            num_few_shot_examples=0,
+            session_id="182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
+            spend_limit={
+                "limit_usd": 1,
+                "window": "weekly",
+            },
+            thread_filter="thread_filter",
+            trace_filter="trace_filter",
+            tracer_session_issue_id="182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
+            transient=True,
+            tree_filter="tree_filter",
+            use_corrections_dataset=True,
+            webhooks=[
+                {
+                    "url": "url",
+                    "headers": {"foo": "string"},
+                }
+            ],
+        )
+        assert_matches_type(Evaluator, evaluator, path=["response"])
+
+    @pytest.mark.skip(reason="Mock server tests are disabled")
+    @parametrize
+    def test_raw_response_create_rule(self, client: Langsmith) -> None:
+
+        response = client.evaluators.with_raw_response.create_rule(
+            display_name="display_name",
+            sampling_rate=0,
+        )
+
+        assert response.is_closed is True
+        assert response.http_request.headers.get("X-Stainless-Lang") == "python"
+        evaluator = response.parse()
+        assert_matches_type(Evaluator, evaluator, path=["response"])
+
+    @pytest.mark.skip(reason="Mock server tests are disabled")
+    @parametrize
+    def test_streaming_response_create_rule(self, client: Langsmith) -> None:
+        with client.evaluators.with_streaming_response.create_rule(
+            display_name="display_name",
+            sampling_rate=0,
         ) as response:
             assert not response.is_closed
             assert response.http_request.headers.get("X-Stainless-Lang") == "python"
@@ -422,6 +536,119 @@ class TestAsyncEvaluators:
                     "type": "noul",
                 }
             },
+        ) as response:
+            assert not response.is_closed
+            assert response.http_request.headers.get("X-Stainless-Lang") == "python"
+
+            evaluator = await response.parse()
+            assert_matches_type(Evaluator, evaluator, path=["response"])
+
+        assert cast(Any, response.is_closed) is True
+
+    @pytest.mark.skip(reason="Mock server tests are disabled")
+    @parametrize
+    async def test_method_create_rule(self, async_client: AsyncLangsmith) -> None:
+        evaluator = await async_client.evaluators.create_rule(
+            display_name="display_name",
+            sampling_rate=0,
+        )
+        assert_matches_type(Evaluator, evaluator, path=["response"])
+
+    @pytest.mark.skip(reason="Mock server tests are disabled")
+    @parametrize
+    async def test_method_create_rule_with_all_params(self, async_client: AsyncLangsmith) -> None:
+        evaluator = await async_client.evaluators.create_rule(
+            display_name="display_name",
+            sampling_rate=0,
+            add_to_annotation_queue_id="182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
+            add_to_dataset_id="182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
+            add_to_dataset_prefer_correction=True,
+            alerts=[
+                {
+                    "routing_key": "routing_key",
+                    "severity": "critical",
+                    "summary": "summary",
+                    "type": "pagerduty",
+                }
+            ],
+            backfill_from=parse_datetime("2019-12-27T18:11:19.117Z"),
+            code_evaluators=[
+                {
+                    "code": "code",
+                    "advanced_features_enabled": True,
+                    "code_evaluator_input": "thread",
+                    "language": "python",
+                    "require_attachments": True,
+                }
+            ],
+            create_alignment_queue=True,
+            dataset_id="182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
+            evaluator_id="182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
+            evaluator_version=0,
+            evaluators=[
+                {
+                    "structured": {
+                        "hub_ref": "hub_ref",
+                        "model": {"foo": "bar"},
+                        "playground_settings_id": "playground_settings_id",
+                        "prompt": [[{}, {}]],
+                        "schema": {"foo": "bar"},
+                        "template_format": "template_format",
+                        "variable_mapping": {"foo": "string"},
+                    }
+                }
+            ],
+            extend_annotation_queue_trace_retention=True,
+            extend_dataset_trace_retention=True,
+            extend_evaluator_trace_retention=True,
+            extend_only=True,
+            extend_webhook_trace_retention=True,
+            filter="filter",
+            group_by="thread_id",
+            include_extended_stats=True,
+            is_enabled=True,
+            is_tracing_disabled=True,
+            num_few_shot_examples=0,
+            session_id="182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
+            spend_limit={
+                "limit_usd": 1,
+                "window": "weekly",
+            },
+            thread_filter="thread_filter",
+            trace_filter="trace_filter",
+            tracer_session_issue_id="182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
+            transient=True,
+            tree_filter="tree_filter",
+            use_corrections_dataset=True,
+            webhooks=[
+                {
+                    "url": "url",
+                    "headers": {"foo": "string"},
+                }
+            ],
+        )
+        assert_matches_type(Evaluator, evaluator, path=["response"])
+
+    @pytest.mark.skip(reason="Mock server tests are disabled")
+    @parametrize
+    async def test_raw_response_create_rule(self, async_client: AsyncLangsmith) -> None:
+
+        response = await async_client.evaluators.with_raw_response.create_rule(
+            display_name="display_name",
+            sampling_rate=0,
+        )
+
+        assert response.is_closed is True
+        assert response.http_request.headers.get("X-Stainless-Lang") == "python"
+        evaluator = await response.parse()
+        assert_matches_type(Evaluator, evaluator, path=["response"])
+
+    @pytest.mark.skip(reason="Mock server tests are disabled")
+    @parametrize
+    async def test_streaming_response_create_rule(self, async_client: AsyncLangsmith) -> None:
+        async with async_client.evaluators.with_streaming_response.create_rule(
+            display_name="display_name",
+            sampling_rate=0,
         ) as response:
             assert not response.is_closed
             assert response.http_request.headers.get("X-Stainless-Lang") == "python"
