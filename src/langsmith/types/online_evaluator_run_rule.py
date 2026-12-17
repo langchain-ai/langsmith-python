@@ -17,6 +17,13 @@ class OnlineEvaluatorRunRule(BaseModel):
 
     dataset_name: Optional[str] = None
 
+    feedback_key_fallback: Optional[str] = None
+    """
+    The feedback key a scalar-returning code evaluator records under for this thread
+    rule (the rule's display name). Set only when the evaluator declares no feedback
+    keys.
+    """
+
     group_by: Optional[str] = None
 
     num_few_shot_examples: Optional[int] = None
