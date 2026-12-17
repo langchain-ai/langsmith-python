@@ -46,4 +46,7 @@ class BoxGenerateDownloadURLParams(TypedDict, total=False):
     """
 
     expires_in_seconds: int
-    """ExpiresInSeconds is optional; a link with no expiry never expires."""
+    """
+    ExpiresInSeconds is optional; omitted, the link works for as long as the sandbox
+    exists.
+    """
