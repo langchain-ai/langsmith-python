@@ -33,10 +33,9 @@ class RunQueryV2Params(TypedDict, total=False):
     filter: str
     """
     `filter` narrows results to runs matching this LangSmith filter expression,
-    evaluated against each individual run. For example: and(eq(run_type, "llm"),
-    gt(latency, 5)) or eq(status, "error"). See
-    https://docs.langchain.com/langsmith/trace-query-syntax#filter-query-language
-    for syntax.
+    evaluated against each individual run. For example: run_type:llm AND latency:>5
+    or status:error. See
+    https://docs.langchain.com/langsmith/filter-traces#query-syntax for syntax.
     """
 
     has_error: bool
@@ -64,9 +63,8 @@ class RunQueryV2Params(TypedDict, total=False):
     """
     `max_feedback_modified_at` is the exclusive upper bound (RFC3339) on feedback
     `modified_at`, applied to the feedback conditions in `filter`, `trace_filter`,
-    or `tree_filter` (for example eq(feedback_key, "correctness")). Requires at
-    least one feedback condition. Runs must still fall within the `start_time`
-    window.
+    or `tree_filter` (for example feedback.correctness:\\**). Requires at least one
+    feedback condition. Runs must still fall within the `start_time` window.
     """
 
     max_start_time: Annotated[Union[str, datetime], PropertyInfo(format="iso8601")]
@@ -79,9 +77,8 @@ class RunQueryV2Params(TypedDict, total=False):
     """
     `min_feedback_modified_at` is the inclusive lower bound (RFC3339) on feedback
     `modified_at`, applied to the feedback conditions in `filter`, `trace_filter`,
-    or `tree_filter` (for example eq(feedback_key, "correctness")). Requires at
-    least one feedback condition. Runs must still fall within the `start_time`
-    window.
+    or `tree_filter` (for example feedback.correctness:\\**). Requires at least one
+    feedback condition. Runs must still fall within the `start_time` window.
     """
 
     min_start_time: Annotated[Union[str, datetime], PropertyInfo(format="iso8601")]
@@ -140,10 +137,8 @@ class RunQueryV2Params(TypedDict, total=False):
     """
     `trace_filter` narrows results to runs whose root trace matches this LangSmith
     filter expression. Use this to filter by properties of the trace's root run —
-    for example eq(status, "success") to include only traces that completed without
-    error. See
-    https://docs.langchain.com/langsmith/trace-query-syntax#filter-query-language
-    for syntax.
+    for example status:success to include only traces that completed without error.
+    See https://docs.langchain.com/langsmith/filter-traces#query-syntax for syntax.
     """
 
     trace_id: str
@@ -154,10 +149,8 @@ class RunQueryV2Params(TypedDict, total=False):
     `tree_filter` narrows results to runs that belong to a trace containing at least
     one run matching this LangSmith filter expression anywhere in the run tree (not
     just the root). Use this to find runs inside traces that involved a specific
-    tool, tag, or model — for example has(tags, "production") or eq(name,
-    "my_tool"). See
-    https://docs.langchain.com/langsmith/trace-query-syntax#filter-query-language
-    for syntax.
+    tool, tag, or model — for example tags:production or name:my_tool. See
+    https://docs.langchain.com/langsmith/filter-traces#query-syntax for syntax.
     """
 
     accept: Annotated[str, PropertyInfo(alias="Accept")]

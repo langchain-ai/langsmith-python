@@ -34,9 +34,9 @@ class TestStreaming:
             page_size=20,
             project_id="0190a1b2-c3d4-7ef0-a5b6-6ea3a82e9328",
             sem_filter="x",
-            thread_filter="gte(turn_count, 3)",
-            trace_filter='eq(status, "error")',
-            tree_filter='has(tags, "production")',
+            thread_filter="turn_count:>=3",
+            trace_filter="status:error",
+            tree_filter="tags:production",
             accept="Accept",
         )
         streaming_stream.response.close()
@@ -87,9 +87,9 @@ class TestAsyncStreaming:
             page_size=20,
             project_id="0190a1b2-c3d4-7ef0-a5b6-6ea3a82e9328",
             sem_filter="x",
-            thread_filter="gte(turn_count, 3)",
-            trace_filter='eq(status, "error")',
-            tree_filter='has(tags, "production")',
+            thread_filter="turn_count:>=3",
+            trace_filter="status:error",
+            tree_filter="tags:production",
             accept="Accept",
         )
         await streaming_stream.response.aclose()
