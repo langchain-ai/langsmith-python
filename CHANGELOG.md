@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.18.0](https://github.com/langchain-ai/langsmith-python/compare/v0.17.0...v0.18.0) (2026-12-17)
+
+
+### ⚠ BREAKING CHANGES
+
+* **sdk:** sandboxes on the main LangSmith client; deprecate SandboxClient
+
+### Features
+
+* chart thread evaluator feedback on coding agent overviews ([536ba49](https://github.com/langchain-ai/langsmith-python/commit/536ba49b9eacb6df5cff50e4ed1b6bfe0c17c137))
+* **sandboxes:** 7-day sandbox memory lifetime, enforced per workspace by flag, warn-only by default ([4a0254c](https://github.com/langchain-ai/langsmith-python/commit/4a0254cfcd7dbf915221b7c4776d089abddebccd))
+* **sandboxes:** serve download links from a stored copy behind a 16-character token ([bc3d030](https://github.com/langchain-ai/langsmith-python/commit/bc3d030133a192cdffd40f8bd19ebeea3889e0f3))
+* **sdk:** sandboxes on the main LangSmith client; deprecate SandboxClient ([1888ec8](https://github.com/langchain-ai/langsmith-python/commit/1888ec81bb07708dec4e739678f1bc2e7b2b45b7))
+* show elapsed duration in the Threads table ([52dad85](https://github.com/langchain-ai/langsmith-python/commit/52dad85cc95b1e0111658a3dad8dcf9b30cd0f99))
+
+
+### Documentation
+
+* **sandboxes:** backtick placeholder URLs in API field descriptions ([0c7903c](https://github.com/langchain-ai/langsmith-python/commit/0c7903ca543b38558f11843e23c8512094819e1d))
+
+
+### Build System
+
+* **python-sdk:** bump uuid-utils to 1.3.0 with UUIDv7 compatibility ([6fc9118](https://github.com/langchain-ai/langsmith-python/commit/6fc911884e925c61e4b1fbcf3f1801aabe3045b6))
+
 ## [0.17.0](https://github.com/langchain-ai/langsmith-python/compare/v0.16.12...v0.17.0) (2026-12-16)
 
 
