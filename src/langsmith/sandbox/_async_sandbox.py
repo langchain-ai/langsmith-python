@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Literal, Optional, Union, overload
 
 from langsmith._httpx import httpx
+from langsmith.sandbox._auth import aclient_ws_headers
 from langsmith.sandbox._access_delegation import (
     AccessDelegation,
     _access_delegation_from_dict,
@@ -75,8 +76,8 @@ from langsmith.sandbox._ws_execute import (
 )
 
 if TYPE_CHECKING:
-    from langsmith.sandbox._async_client import AsyncSandboxClient
-    from langsmith.sandbox._client import SandboxClient
+    from langsmith.sandbox._async_client import AsyncSandboxes
+    from langsmith.sandbox._client import Sandboxes
     from langsmith.sandbox._sandbox import Sandbox
 
 
@@ -87,7 +88,7 @@ RequestHeaders = Optional[Mapping[str, str]]
 class AsyncSandbox:
     """Represents an active sandbox for running commands and file operations async.
 
-    This class is typically obtained from AsyncSandboxClient.sandbox() and supports
+    This class is typically obtained from ``client.sandboxes.sandbox()`` and supports
     the async context manager protocol for automatic cleanup.
 
     Attributes:
@@ -159,26 +160,28 @@ class AsyncSandbox:
     architecture: Optional[SandboxArchitecture] = None
 
     # Internal fields (not from API)
-    _client: AsyncSandboxClient = field(repr=False, default=None)  # type: ignore
+    _client: AsyncSandboxes = field(repr=False, default=None)  # type: ignore
     _auto_delete: bool = field(repr=False, default=True)
 
     @classmethod
     def from_dict(
         cls,
         data: dict[str, Any],
-        client: AsyncSandboxClient,
+        client: AsyncSandboxes,
         auto_delete: bool = True,
     ) -> AsyncSandbox:
         """Create an AsyncSandbox from API response dict.
 
         Args:
             data: API response dictionary containing sandbox data.
-            client: Parent AsyncSandboxClient for operations.
+            client: Parent AsyncSandboxes for operations.
             auto_delete: Whether to delete the sandbox on context exit.
 
         Returns:
             AsyncSandbox instance.
         """
+        # ``data`` is a control plane response: its data plane may receive the client's credentials.
+        client._trust_dataplane_url(data.get("dataplane_url"))
         return cls(
             name=data.get("name", ""),
             dataplane_url=data.get("dataplane_url"),
@@ -203,7 +206,7 @@ class AsyncSandbox:
             _auto_delete=auto_delete,
         )
 
-    def to_sync(self, *, client: Optional[SandboxClient] = None) -> Sandbox:
+    def to_sync(self, *, client: Optional[Sandboxes] = None) -> Sandbox:
         """Create a Sandbox for the same underlying sandbox.
 
         The returned instance has ``auto_delete`` disabled so the sandbox's
@@ -211,15 +214,18 @@ class AsyncSandbox:
         server-side sandbox.
 
         Args:
-            client: SandboxClient to use for operations. If not provided,
+            client: Sandboxes to use for operations. If not provided,
                 one is created with the same configuration as this sandbox's
-                client (see :meth:`AsyncSandboxClient.to_sync`).
+                client (see :meth:`AsyncSandboxes.to_sync`).
 
         Returns:
             Sandbox referring to the same sandbox.
         """
         from langsmith.sandbox._sandbox import Sandbox
 
+        target_client = client if client is not None else self._client.to_sync()
+        if self._client._trusts_dataplane_url(self.dataplane_url):
+            target_client._trust_dataplane_url(self.dataplane_url)
         return Sandbox(
             name=self.name,
             dataplane_url=self.dataplane_url,
@@ -240,7 +246,7 @@ class AsyncSandbox:
             preserve_memory_on_stop=self.preserve_memory_on_stop,
             labels=self.labels,
             architecture=self.architecture,
-            _client=client if client is not None else self._client.to_sync(),
+            _client=target_client,
             _auto_delete=False,
         )
 
@@ -495,13 +501,16 @@ class AsyncSandbox:
             ws_kwargs["run_config"] = run_config
         if close_stdin:
             ws_kwargs["close_stdin"] = True
-        merged = self._client._ws_default_headers(headers)
-        if merged:
-            ws_kwargs["headers"] = merged
 
         attempt = 0
         deadline = connect_deadline()
         while True:
+            # Read for each handshake: the wrapped client's credentials may have been renewed since the last.
+            merged = await aclient_ws_headers(self._client, dataplane_url, self._client._ws_default_headers(headers))
+            if merged:
+                ws_kwargs["headers"] = merged
+            else:
+                ws_kwargs.pop("headers", None)
             ws_kwargs["open_timeout"] = open_timeout_for(deadline)
             msg_stream, control = await run_ws_stream_async(
                 dataplane_url,
@@ -658,7 +667,7 @@ class AsyncSandbox:
             "stdout_offset": stdout_offset,
             "stderr_offset": stderr_offset,
         }
-        merged = self._client._ws_default_headers(headers)
+        merged = await aclient_ws_headers(self._client, dataplane_url, self._client._ws_default_headers(headers))
         if merged:
             reconnect_kwargs["headers"] = merged
 
@@ -1012,6 +1021,7 @@ class AsyncSandbox:
             local_port=local_port,
             max_reconnects=max_reconnects,
             headers=headers,
+            auth_headers=None if api_key else self._client._tunnel_auth_headers(dataplane_url, headers),
         )
         loop = asyncio.get_running_loop()
         await loop.run_in_executor(None, t._tunnel._start)

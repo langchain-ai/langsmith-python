@@ -3,38 +3,43 @@
 This module provides sandboxed code execution capabilities through the
 LangSmith Sandbox API.
 
+Sandboxes are reached through the main LangSmith client. ``client.sandboxes``
+is async on ``Client`` and ``AsyncClient`` alike, as their other generated
+resources are; ``Sandboxes`` is the sync form. ``SandboxClient`` and
+``AsyncSandboxClient`` are deprecated and get no new features.
+
 Example:
-    from langsmith.sandbox import SandboxClient
+    from langsmith.sandbox import Sandboxes
 
-    # Uses LANGSMITH_ENDPOINT and LANGSMITH_API_KEY from environment
-    client = SandboxClient()
+    # Uses the environment or the ``langsmith auth login`` profile
+    sandboxes = Sandboxes()
 
-    snapshot = client.create_snapshot(
+    snapshot = sandboxes.create_snapshot(
         docker_image="python:3.12-slim", name="python-snapshot"
     )
-    with client.sandbox(snapshot_id=snapshot.id) as sb:
+    with sandboxes.sandbox(snapshot_id=snapshot.id) as sb:
         result = sb.run("python --version")
         print(result.stdout)
 
     # Or async:
-    from langsmith.sandbox import AsyncSandboxClient
+    from langsmith import AsyncClient
 
-    async with AsyncSandboxClient() as client:
-        snapshot = await client.create_snapshot(
-            docker_image="python:3.12-slim", name="python-snapshot"
-        )
-        async with await client.sandbox(snapshot_id=snapshot.id) as sb:
-            result = await sb.run("python --version")
-            print(result.stdout)
+    sandboxes = AsyncClient().sandboxes
+    snapshot = await sandboxes.create_snapshot(
+        docker_image="python:3.12-slim", name="python-snapshot"
+    )
+    async with await sandboxes.sandbox(snapshot_id=snapshot.id) as sb:
+        result = await sb.run("python --version")
+        print(result.stdout)
 """
 
 from langsmith.sandbox._access_delegation import (
     AccessDelegation,
     AccessDelegationMode,
 )
-from langsmith.sandbox._async_client import AsyncSandboxClient
+from langsmith.sandbox._async_client import AsyncSandboxClient, AsyncSandboxes
 from langsmith.sandbox._async_sandbox import AsyncSandbox
-from langsmith.sandbox._client import SandboxClient
+from langsmith.sandbox._client import SandboxClient, Sandboxes
 from langsmith.sandbox._exceptions import (
     CommandTimeoutError,
     DataplaneNotConfiguredError,
@@ -135,6 +140,8 @@ from langsmith.sandbox._verify import (
 
 __all__ = [
     # Main classes
+    "Sandboxes",
+    "AsyncSandboxes",
     "SandboxClient",
     "AsyncSandboxClient",
     "Sandbox",

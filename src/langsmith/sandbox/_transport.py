@@ -12,9 +12,13 @@ import asyncio
 import logging
 import random
 import time
+from typing import TYPE_CHECKING
 
 from langsmith._httpx import httpx
 from langsmith.sandbox._exceptions import SandboxConnectionError
+
+if TYPE_CHECKING:
+    from langsmith.sandbox._auth import WrappedClient
 
 logger = logging.getLogger(__name__)
 
@@ -207,3 +211,36 @@ def _parse_retry_after(response: httpx.Response) -> float:
         return max(float(raw), 0.0)
     except (ValueError, TypeError):
         return 1.0
+
+
+class ClientTransport(httpx.BaseTransport):
+    """Send on the wrapped ``langsmith.Client``'s own HTTP transport.
+
+    The sandbox client shares the main client's connection pool, TLS and proxy
+    settings this way. Only the transport is used: retries stay with
+    ``RetryTransport`` around this one, not the main client's retry policy.
+    """
+
+    def __init__(self, client: WrappedClient) -> None:
+        self._client = client
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        http = self._client._get_langsmith_api_sync()._client
+        transport_for_url = getattr(http, "_transport_for_url", None)
+        if transport_for_url is None:
+            return http.send(request, stream=True, follow_redirects=False)
+        return transport_for_url(request.url).handle_request(request)
+
+
+class AsyncClientTransport(httpx.AsyncBaseTransport):
+    """Async equivalent of ``ClientTransport``."""
+
+    def __init__(self, client: WrappedClient) -> None:
+        self._client = client
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        http = self._client._get_langsmith_api()._client
+        transport_for_url = getattr(http, "_transport_for_url", None)
+        if transport_for_url is None:
+            return await http.send(request, stream=True, follow_redirects=False)
+        return await transport_for_url(request.url).handle_async_request(request)

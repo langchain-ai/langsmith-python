@@ -5,24 +5,24 @@ Sandboxed code execution for LangSmith. Run untrusted code safely in isolated co
 ## Quick Start
 
 ```python
-from langsmith.sandbox import SandboxClient
+from langsmith.sandbox import Sandboxes
 
 # Client uses LANGSMITH_ENDPOINT and LANGSMITH_API_KEY from environment
-client = SandboxClient()
+sandboxes = Sandboxes()
 
 # Create a sandbox with the default runtime and run code
-with client.sandbox() as sb:
+with sandboxes.sandbox() as sb:
     result = sb.run("python -c 'print(2 + 2)'")
     print(result.stdout)  # "4\n"
     print(result.success)  # True
 
 # Or create a sandbox to keep
-sb = client.create_sandbox()
+sb = sandboxes.create_sandbox()
 result = sb.run("python -c 'print(2 + 2)'")
-client.delete_sandbox(sb.name)  # Don't forget to clean up when done
+sandboxes.delete_sandbox(sb.name)  # Don't forget to clean up when done
 
 # Or use an existing sandbox by name
-sb = client.get_sandbox(name="your-sandbox")
+sb = sandboxes.get_sandbox(name="your-sandbox")
 result = sb.run("python -c 'print(2 + 2)'")
 ```
 
@@ -57,21 +57,58 @@ sandboxes, leave metadata unchanged.
 
 ## Configuration
 
-The client automatically uses LangSmith environment variables:
+Sandboxes work through the main LangSmith client and use its endpoint,
+workspace and credentials: the LangSmith environment variables, or the
+`langsmith auth login` profile when no API key is set.
+
+`client.sandboxes` is async, on `Client` and `AsyncClient` alike, as those
+clients' other generated resources are. `Sandboxes` is the sync form.
 
 ```python
+from langsmith import Client
+from langsmith.sandbox import Sandboxes
+
+# Sync. Uses LANGSMITH_ENDPOINT and LANGSMITH_API_KEY, or the signed-in profile
+sandboxes = Sandboxes()
+
+# Sync, through a client you configured, with a different timeout
+client = Client(api_url="https://api.smith.langchain.com", api_key="your-api-key")
+sandboxes = Sandboxes(client=client, timeout=30.0)
+sandboxes = client.sandboxes.to_sync()  # same, with the defaults
+
+# Async
+async_sandboxes = client.sandboxes
+```
+
+The generated sandbox API resources are on the same object: `sandboxes.boxes`,
+`sandboxes.snapshots`, `sandboxes.volumes`, `sandboxes.registries`.
+
+### Migrating from `SandboxClient`
+
+`SandboxClient` and `AsyncSandboxClient` are deprecated. They keep working,
+warn once per process, and get no new features. `Sandboxes` and
+`client.sandboxes` have the same methods, so only the construction changes:
+
+```python
+# Before
 from langsmith.sandbox import SandboxClient
 
-# Uses LANGSMITH_ENDPOINT and LANGSMITH_API_KEY
 client = SandboxClient()
+sb = client.create_sandbox()
 
-# Or configure explicitly
-client = SandboxClient(
-    api_endpoint="https://api.smith.langchain.com/v2/sandboxes",
-    api_key="your-api-key",
-    timeout=30.0,
-)
+# After
+from langsmith.sandbox import Sandboxes
+
+sandboxes = Sandboxes()
+sb = sandboxes.create_sandbox()
 ```
+
+| Before | After |
+|--------|-------|
+| `SandboxClient()` | `Sandboxes()` |
+| `AsyncSandboxClient()` | `AsyncClient().sandboxes` or `Client().sandboxes` |
+| `SandboxClient(api_key=..., api_endpoint=".../api/v2/sandboxes")` | `Sandboxes(client=Client(api_key=..., api_url="..."))` |
+| `SandboxClient(timeout=..., max_retries=..., headers=...)` | `Sandboxes(client=Client(), timeout=..., max_retries=..., headers=...)` |
 
 ## AWS Auth Proxy
 
@@ -85,13 +122,13 @@ for your workspace. Then reference those secret names in the proxy config:
 
 ```python
 from langsmith.sandbox import (
-    SandboxClient,
+    Sandboxes,
     aws_auth,
     proxy_config,
     workspace_secret,
 )
 
-client = SandboxClient()
+sandboxes = Sandboxes()
 auth_config = proxy_config(
     rules=[
         aws_auth(
@@ -101,7 +138,7 @@ auth_config = proxy_config(
     ],
 )
 
-with client.sandbox(
+with sandboxes.sandbox(
     name="aws-sandbox",
     proxy_config=auth_config,
 ) as sb:
@@ -151,13 +188,13 @@ that secret name in the proxy config:
 
 ```python
 from langsmith.sandbox import (
-    SandboxClient,
+    Sandboxes,
     gcp_auth,
     proxy_config,
     workspace_secret,
 )
 
-client = SandboxClient()
+sandboxes = Sandboxes()
 auth_config = proxy_config(
     rules=[
         gcp_auth(
@@ -167,7 +204,7 @@ auth_config = proxy_config(
     ],
 )
 
-with client.sandbox(
+with sandboxes.sandbox(
     name="gcp-sandbox",
     proxy_config=auth_config,
 ) as sb:
@@ -219,7 +256,7 @@ mount_cfg = mount_config(
     ],
 )
 
-with client.sandbox(
+with sandboxes.sandbox(
     name="s3-mount-sandbox",
     mount_config=mount_cfg,
 ) as sb:
@@ -255,7 +292,7 @@ mount_cfg = mount_config(
     ],
 )
 
-with client.sandbox(
+with sandboxes.sandbox(
     name="gcs-mount-sandbox",
     mount_config=mount_cfg,
 ) as sb:
@@ -286,7 +323,7 @@ mount_cfg = mount_config(
     ],
 )
 
-with client.sandbox(
+with sandboxes.sandbox(
     name="git-mount-sandbox",
     mount_config=mount_cfg,
 ) as sb:
@@ -309,7 +346,8 @@ target any path outside the system directories — not just paths under
 `/mnt/mounts`. The caller's API key must have access to the repo:
 
 ```python
-from langsmith.sandbox import AsyncSandboxClient, context_hub_mount, mount_config
+from langsmith import AsyncClient
+from langsmith.sandbox import context_hub_mount, mount_config
 
 mount_cfg = mount_config(
     mounts=[
@@ -323,8 +361,9 @@ mount_cfg = mount_config(
 
 
 async def main():
-    async with AsyncSandboxClient() as client:
-        async with await client.sandbox(
+    async with AsyncClient() as ls_client:
+        sandboxes = ls_client.sandboxes
+        async with await sandboxes.sandbox(
             name="context-hub-mount-sandbox",
             mount_config=mount_cfg,
         ) as sb:
@@ -380,7 +419,7 @@ mount_cfg = mount_config(
 ## Running Commands
 
 ```python
-with client.sandbox(snapshot_id=snapshot_id) as sb:
+with sandboxes.sandbox(snapshot_id=snapshot_id) as sb:
     # Run a command
     result = sb.run("echo 'Hello, World!'")
 
@@ -407,7 +446,7 @@ The simplest way to get real-time output. Blocks until the command completes.
 ```python
 import sys
 
-with client.sandbox(snapshot_id=snapshot_id) as sb:
+with sandboxes.sandbox(snapshot_id=snapshot_id) as sb:
     result = sb.run(
         "make build",
         timeout=600,
@@ -423,7 +462,7 @@ For full control — access to the process handle, stream identity, kill, and
 reconnection.
 
 ```python
-with client.sandbox(snapshot_id=snapshot_id) as sb:
+with sandboxes.sandbox(snapshot_id=snapshot_id) as sb:
     handle = sb.run("make build", timeout=600, wait=False)
 
     print(f"Command ID: {handle.command_id}")
@@ -442,7 +481,7 @@ with client.sandbox(snapshot_id=snapshot_id) as sb:
 import threading
 import time
 
-with client.sandbox(snapshot_id=snapshot_id) as sb:
+with sandboxes.sandbox(snapshot_id=snapshot_id) as sb:
     handle = sb.run("sleep 3600", timeout=7200, wait=False)
 
     # Kill after 10 seconds from another thread
@@ -462,7 +501,7 @@ with client.sandbox(snapshot_id=snapshot_id) as sb:
 ### Sending Stdin Input
 
 ```python
-with client.sandbox(snapshot_id=snapshot_id) as sb:
+with sandboxes.sandbox(snapshot_id=snapshot_id) as sb:
     handle = sb.run(
         'python -c \'name = input("Name: "); print(f"Hello {name}")\'',
         timeout=30,
@@ -484,7 +523,7 @@ reconnects on transient disconnects — hot-reloads, network blips, etc. No user
 code needed:
 
 ```python
-with client.sandbox(snapshot_id=snapshot_id) as sb:
+with sandboxes.sandbox(snapshot_id=snapshot_id) as sb:
     handle = sb.run("make build", timeout=600, wait=False)
 
     # Auto-reconnects on transient errors (hot-reload, network blips)
@@ -497,7 +536,7 @@ with client.sandbox(snapshot_id=snapshot_id) as sb:
 For manual reconnection across process restarts:
 
 ```python
-with client.sandbox(snapshot_id=snapshot_id) as sb:
+with sandboxes.sandbox(snapshot_id=snapshot_id) as sb:
     handle = sb.run("make build", timeout=600, wait=False)
     command_id = handle.command_id
 
@@ -517,7 +556,7 @@ and callbacks. Useful for long-lived processes like dev servers, file watchers,
 or background tasks that you control via `kill()`.
 
 ```python
-with client.sandbox(snapshot_id=snapshot_id) as sb:
+with sandboxes.sandbox(snapshot_id=snapshot_id) as sb:
     handle = sb.run("python server.py", timeout=0, wait=False)
 
     for chunk in handle:
@@ -545,7 +584,7 @@ period. During this window you can still reconnect to retrieve output. After the
 TTL expires, the session is cleaned up and `reconnect()` will raise an error.
 
 ```python
-with client.sandbox(snapshot_id=snapshot_id) as sb:
+with sandboxes.sandbox(snapshot_id=snapshot_id) as sb:
     handle = sb.run("make build", wait=False)
     command_id = handle.command_id
 
@@ -568,7 +607,7 @@ Set to `-1` for no idle timeout (the command runs indefinitely until explicitly
 killed or it exits on its own).
 
 ```python
-with client.sandbox(snapshot_id=snapshot_id) as sb:
+with sandboxes.sandbox(snapshot_id=snapshot_id) as sb:
     # Start a long-running command with a 30-minute idle timeout
     handle = sb.run(
         "python server.py",
@@ -594,7 +633,7 @@ reconnected to later. Set `kill_on_disconnect=True` to kill the command
 immediately when the last client disconnects:
 
 ```python
-with client.sandbox(snapshot_id=snapshot_id) as sb:
+with sandboxes.sandbox(snapshot_id=snapshot_id) as sb:
     # Command is killed as soon as the client disconnects
     handle = sb.run(
         "python server.py",
@@ -614,7 +653,7 @@ with client.sandbox(snapshot_id=snapshot_id) as sb:
 All lifecycle parameters can be combined:
 
 ```python
-with client.sandbox(snapshot_id=snapshot_id) as sb:
+with sandboxes.sandbox(snapshot_id=snapshot_id) as sb:
     # Long-running task: 30-min idle timeout, 1-hour session TTL
     handle = sb.run(
         "python train.py",
@@ -640,7 +679,7 @@ Set `pty=True` to allocate a pseudo-terminal for the command. This is useful
 for interactive programs and commands that detect terminal capabilities:
 
 ```python
-with client.sandbox(snapshot_id=snapshot_id) as sb:
+with sandboxes.sandbox(snapshot_id=snapshot_id) as sb:
     # Run an interactive Python REPL with PTY
     handle = sb.run("python", pty=True, wait=False)
 
@@ -668,7 +707,7 @@ with client.sandbox(snapshot_id=snapshot_id) as sb:
 Read and write files in the sandbox:
 
 ```python
-with client.sandbox(snapshot_id=snapshot_id) as sb:
+with sandboxes.sandbox(snapshot_id=snapshot_id) as sb:
     # Write a file
     sb.write("/app/script.py", "print('Hello from file!')")
 
@@ -701,13 +740,13 @@ starts Postgres automatically:
 ```python
 import psycopg2
 
-postgres_snapshot = client.create_snapshot(
+postgres_snapshot = sandboxes.create_snapshot(
     "postgres-snapshot",
     docker_image="postgres:16",
     fs_capacity_bytes=4 * 1024**3,
 )
 
-sb = client.create_sandbox(snapshot_id=postgres_snapshot.id)
+sb = sandboxes.create_sandbox(snapshot_id=postgres_snapshot.id)
 pg_handle = sb.run(
     "POSTGRES_HOST_AUTH_METHOD=trust docker-entrypoint.sh postgres",
     timeout=0,
@@ -730,7 +769,7 @@ try:
         conn.close()
 finally:
     pg_handle.kill()
-    client.delete_sandbox(sb.name)
+    sandboxes.delete_sandbox(sb.name)
 ```
 
 ### Basic Usage — Redis
@@ -740,13 +779,13 @@ Build a snapshot from the `redis:7` image. Redis self-daemonizes:
 ```python
 import redis
 
-redis_snapshot = client.create_snapshot(
+redis_snapshot = sandboxes.create_snapshot(
     "redis-snapshot",
     docker_image="redis:7",
     fs_capacity_bytes=2 * 1024**3,
 )
 
-with client.sandbox(snapshot_id=redis_snapshot.id) as sb:
+with sandboxes.sandbox(snapshot_id=redis_snapshot.id) as sb:
     sb.run("redis-server --daemonize yes", timeout=10)
 
     with sb.tunnel(remote_port=6379, local_port=26379) as t:
@@ -761,7 +800,7 @@ Works with any TCP service. Start long-running services with `wait=False` and
 `timeout=0` so they stay alive across commands:
 
 ```python
-sb = client.create_sandbox(snapshot_id=snapshot_id)
+sb = sandboxes.create_sandbox(snapshot_id=snapshot_id)
 http_handle = sb.run("python3 -m http.server 3000", timeout=0, wait=False)
 import time
 
@@ -775,7 +814,7 @@ try:
         print(resp.status)  # 200
 finally:
     http_handle.kill()
-    client.delete_sandbox(sb.name)
+    sandboxes.delete_sandbox(sb.name)
 ```
 
 ### Multiple Tunnels
@@ -811,7 +850,7 @@ t.close()
 ### Async Usage
 
 ```python
-async with await client.sandbox(snapshot_id=snapshot_id) as sb:
+async with await sandboxes.sandbox(snapshot_id=snapshot_id) as sb:
     async with await sb.tunnel(remote_port=5432) as t:
         conn = await asyncpg.connect(host="127.0.0.1", port=t.local_port)
 ```
@@ -826,7 +865,7 @@ for you.
 ### Basic Usage
 
 ```python
-with client.sandbox(snapshot_id=snapshot_id) as sb:
+with sandboxes.sandbox(snapshot_id=snapshot_id) as sb:
     # Start a web server inside the sandbox
     handle = sb.run("python -m http.server 3000", timeout=0, wait=False)
     import time
@@ -876,7 +915,7 @@ resp = svc.get("/api/status")
 ### Async Usage
 
 ```python
-async with await client.sandbox(snapshot_id=snapshot_id) as sb:
+async with await sandboxes.sandbox(snapshot_id=snapshot_id) as sb:
     svc = await sb.service(port=3000)
 
     # Async HTTP helpers
@@ -951,25 +990,25 @@ same snapshot.
 ### Build a Snapshot from a Docker Image
 
 ```python
-from langsmith.sandbox import SandboxClient
+from langsmith.sandbox import Sandboxes
 
-client = SandboxClient()
+sandboxes = Sandboxes()
 
 # Build a snapshot — blocks until ready (default timeout=60s)
-snapshot = client.create_snapshot(
+snapshot = sandboxes.create_snapshot(
     "my-python-env",
     docker_image="python:3.12-slim",
     fs_capacity_bytes=4 * 1024**3,  # 4 GB
 )
 
 # Optionally create a sandbox from the snapshot (by ID)
-with client.sandbox(snapshot_id=snapshot.id) as sb:
+with sandboxes.sandbox(snapshot_id=snapshot.id) as sb:
     result = sb.run("python --version")
     print(result.stdout)
 
 # Or resolve by reference: a bare name means `name:latest`. This is optional;
 # omitting the snapshot entirely uses the default runtime.
-with client.sandbox(snapshot="my-python-env") as sb:
+with sandboxes.sandbox(snapshot="my-python-env") as sb:
     result = sb.run("python --version")
     print(result.stdout)
 ```
@@ -984,19 +1023,19 @@ set to the sandbox it was captured from, and can be used as the
 `snapshot_id` for any later `create_sandbox` / `sandbox(...)` call.
 
 ```python
-sb = client.create_sandbox(snapshot_id=base_snapshot_id, name="setup-box")
+sb = sandboxes.create_sandbox(snapshot_id=base_snapshot_id, name="setup-box")
 sb.run("pip install numpy pandas scikit-learn", timeout=180)
 sb.write("/opt/config.yaml", "model: gpt-5\n")
 
 # Either form works; the instance method just forwards to the client.
 snapshot = sb.capture_snapshot("ml-ready", timeout=300)
-# snapshot = client.capture_snapshot(sb.name, "ml-ready", timeout=300)
+# snapshot = sandboxes.capture_snapshot(sb.name, "ml-ready", timeout=300)
 print(snapshot.id, snapshot.source_sandbox_id)
 
 sb.delete()
 
 # Later: spin up sandboxes from the captured snapshot
-with client.sandbox(snapshot_id=snapshot.id) as sb:
+with sandboxes.sandbox(snapshot_id=snapshot.id) as sb:
     sb.run("python -c 'import numpy; print(numpy.__version__)'")
     assert sb.read("/opt/config.yaml") == b"model: gpt-5\n"
 ```
@@ -1011,15 +1050,15 @@ is assigned by the call that creates the snapshot it points at.
 
 ```python
 # Publish a new build under an existing name
-snapshot = client.capture_snapshot(sb.name, "my-python-env", tag="v2")
+snapshot = sandboxes.capture_snapshot(sb.name, "my-python-env", tag="v2")
 assert "v2" in snapshot.tags
 
 # Boot from a tag. `snapshot` accepts an id, `name:tag`, or a bare name.
-with client.sandbox(snapshot="my-python-env:v2") as box:
+with sandboxes.sandbox(snapshot="my-python-env:v2") as box:
     box.run("python --version")
 
 # See every tag published under a name, and what each resolves to
-for tag in client.list_snapshot_tags("my-python-env"):
+for tag in sandboxes.list_snapshot_tags("my-python-env"):
     print(tag.tag, tag.snapshot_id)
 ```
 
@@ -1038,25 +1077,25 @@ else's name needs the `snapshots:update` permission and otherwise fails with
 
 ```python
 # List snapshots (server paginates with a default page size of 50)
-snapshots = client.list_snapshots()
+snapshots = sandboxes.list_snapshots()
 
 # Filter and paginate — all three kwargs are optional and independent.
 # `limit` must be between 1 and 500 (inclusive); `offset` must be >= 0.
-snapshots = client.list_snapshots(
+snapshots = sandboxes.list_snapshots(
     name_contains="python",  # case-insensitive substring match on name
     limit=100,
     offset=0,
 )
 
 # Get a snapshot by ID, by `name:tag`, or by a bare name (which means `name:latest`)
-snapshot = client.get_snapshot("550e8400-...")
-snapshot = client.get_snapshot("my-python-env:v2")
+snapshot = sandboxes.get_snapshot("550e8400-...")
+snapshot = sandboxes.get_snapshot("my-python-env:v2")
 
 # Delete a snapshot
-client.delete_snapshot("550e8400-...")
+sandboxes.delete_snapshot("550e8400-...")
 
 # Build with longer timeout for large images
-snapshot = client.create_snapshot(
+snapshot = sandboxes.create_snapshot(
     "heavy-image",
     docker_image="nvidia/cuda:12.0-devel-ubuntu22.04",
     fs_capacity_bytes=16 * 1024**3,
@@ -1070,7 +1109,7 @@ Snapshot-based sandboxes can be stopped and restarted. The sandbox files are
 preserved across stop/start cycles.
 
 ```python
-sb = client.create_sandbox(snapshot_id=snapshot.id, name="my-vm")
+sb = sandboxes.create_sandbox(snapshot_id=snapshot.id, name="my-vm")
 sb.run("echo 'hello' > /tmp/state.txt")
 
 # Stop the sandbox (preserves sandbox files)
@@ -1086,8 +1125,8 @@ assert result.stdout.strip() == "hello"
 You can also use the client methods directly:
 
 ```python
-client.stop_sandbox("my-vm")
-sandbox = client.start_sandbox("my-vm")
+sandboxes.stop_sandbox("my-vm")
+sandbox = sandboxes.start_sandbox("my-vm")
 ```
 
 ## Sandbox Lifetime & TTL
@@ -1116,18 +1155,18 @@ running ──(idle for idle_ttl_seconds)──▶ stopped ──(delete_after_s
 
 ```python
 # Default retention (server defaults: 10 min idle stop, 14 day delete)
-with client.sandbox(snapshot_id=snapshot_id) as sb:
+with sandboxes.sandbox(snapshot_id=snapshot_id) as sb:
     result = sb.run("echo hello")
 
 # Aggressive: stop after 5 min idle, delete 1 hour after stop
-sb = client.create_sandbox(
+sb = sandboxes.create_sandbox(
     snapshot_id=snapshot_id,
     idle_ttl_seconds=300,
     delete_after_stop_seconds=3600,
 )
 
 # Long-running: never auto-stop, delete 7 days after manual stop
-sb = client.create_sandbox(
+sb = sandboxes.create_sandbox(
     snapshot_id=snapshot_id,
     idle_ttl_seconds=0,
     delete_after_stop_seconds=604800,
@@ -1147,13 +1186,13 @@ its deletion deadline (`stopped_at + delete_after_stop_seconds`):
 
 ```python
 # Extend the idle stop to 30 minutes
-sb = client.update_sandbox("my-sandbox", idle_ttl_seconds=1800)
+sb = sandboxes.update_sandbox("my-sandbox", idle_ttl_seconds=1800)
 
 # Push the deletion deadline out to 30 days after stop
-sb = client.update_sandbox("my-sandbox", delete_after_stop_seconds=2592000)
+sb = sandboxes.update_sandbox("my-sandbox", delete_after_stop_seconds=2592000)
 
 # Disable both — sandbox keeps running and never auto-deletes
-sb = client.update_sandbox(
+sb = sandboxes.update_sandbox(
     "my-sandbox",
     idle_ttl_seconds=0,
     delete_after_stop_seconds=0,
@@ -1171,15 +1210,15 @@ Get a sandbox that's already running:
 
 ```python
 # Create a sandbox (requires explicit cleanup)
-sb = client.create_sandbox(snapshot_id=snapshot_id)
+sb = sandboxes.create_sandbox(snapshot_id=snapshot_id)
 print(sb.name)  # e.g., "sandbox-abc123"
 
 # Later, get the same sandbox
-sb = client.get_sandbox("sandbox-abc123")
+sb = sandboxes.get_sandbox("sandbox-abc123")
 result = sb.run("echo 'Still running!'")
 
 # Clean up when done
-client.delete_sandbox("sandbox-abc123")
+sandboxes.delete_sandbox("sandbox-abc123")
 ```
 
 ## Async Sandbox Creation
@@ -1189,11 +1228,11 @@ non-blocking creation, pass `wait_for_ready=False`:
 
 ```python
 # Returns immediately with status="provisioning"
-sb = client.create_sandbox(snapshot_id=snapshot_id, wait_for_ready=False)
+sb = sandboxes.create_sandbox(snapshot_id=snapshot_id, wait_for_ready=False)
 print(sb.status)  # "provisioning"
 
 # Poll until ready using the lightweight status endpoint
-sb = client.wait_for_sandbox(sb.name, timeout=120, poll_interval=1.0)
+sb = sandboxes.wait_for_sandbox(sb.name, timeout=120, poll_interval=1.0)
 print(sb.status)  # "ready"
 
 # Now the sandbox is usable
@@ -1203,12 +1242,12 @@ result = sb.run("echo hello")
 You can also poll manually for more control:
 
 ```python
-sb = client.create_sandbox(snapshot_id=snapshot_id, wait_for_ready=False)
+sb = sandboxes.create_sandbox(snapshot_id=snapshot_id, wait_for_ready=False)
 
 while True:
-    status = client.get_sandbox_status(sb.name)
+    status = sandboxes.get_sandbox_status(sb.name)
     if status.status == "ready":
-        sb = client.get_sandbox(sb.name)
+        sb = sandboxes.get_sandbox(sb.name)
         break
     if status.status == "failed":
         print(f"Failed: {status.status_message}")
@@ -1224,20 +1263,21 @@ while True:
 Full async support for all operations:
 
 ```python
-from langsmith.sandbox import AsyncSandboxClient
+from langsmith import AsyncClient
 
 
 async def main():
-    async with AsyncSandboxClient() as client:
+    async with AsyncClient() as ls_client:
+        sandboxes = ls_client.sandboxes
         # Build a snapshot first
-        snapshot = await client.create_snapshot(
+        snapshot = await sandboxes.create_snapshot(
             "async-python",
             docker_image="python:3.12-slim",
             fs_capacity_bytes=4 * 1024**3,
         )
 
         # Use the snapshot
-        async with await client.sandbox(snapshot_id=snapshot.id) as sb:
+        async with await sandboxes.sandbox(snapshot_id=snapshot.id) as sb:
             result = await sb.run("python -c 'print(1 + 1)'")
             print(result.stdout)  # "2\n"
 
@@ -1249,7 +1289,7 @@ async def main():
 ### Async Streaming
 
 ```python
-async with await client.sandbox(snapshot_id=snapshot_id) as sb:
+async with await sandboxes.sandbox(snapshot_id=snapshot_id) as sb:
     handle = await sb.run("make build", timeout=600, wait=False)
 
     async for chunk in handle:
@@ -1279,7 +1319,7 @@ from langsmith.sandbox import (
 )
 
 try:
-    with client.sandbox(snapshot_id=snapshot_id) as sb:
+    with sandboxes.sandbox(snapshot_id=snapshot_id) as sb:
         result = sb.run("sleep 999", timeout=10)
 except CommandTimeoutError as e:
     print(f"Command timed out: {e}")
@@ -1297,7 +1337,9 @@ except SandboxClientError as e:
 
 ## API Reference
 
-### SandboxClient
+### `client.sandboxes`
+
+The methods of `Sandboxes`; `client.sandboxes` has the same ones as coroutines.
 
 | Method | Description |
 |--------|-------------|
@@ -1358,7 +1400,7 @@ except SandboxClientError as e:
 
 ### ResourceStatus
 
-Returned by `client.get_sandbox_status()`.
+Returned by `sandboxes.get_sandbox_status()`.
 
 | Property | Description |
 |----------|-------------|

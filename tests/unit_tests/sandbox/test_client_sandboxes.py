@@ -1,0 +1,415 @@
+"""``client.sandboxes`` (async on both main clients), its sync form, and the deprecated sandbox clients."""
+
+from __future__ import annotations
+
+import datetime
+import json
+import warnings
+from pathlib import Path
+from typing import Any, Optional
+from unittest.mock import patch
+
+import pytest
+from pytest_httpx import HTTPXMock
+from typing_extensions import assert_type
+
+from langsmith import AsyncClient, Client
+from langsmith import schemas as ls_schemas
+from langsmith import utils as ls_utils
+from langsmith._internal._beta_decorator import LangSmithDeprecationWarning
+from langsmith.resources.sandboxes.boxes import AsyncBoxesResource, BoxesResource
+from langsmith.resources.sandboxes.registries import RegistriesResource
+from langsmith.resources.sandboxes.sandboxes import (
+    AsyncSandboxesResource,
+    SandboxesResource,
+    SandboxesResourceWithRawResponse,
+)
+from langsmith.sandbox import AsyncSandboxClient, AsyncSandboxes, SandboxClient, Sandboxes, _deprecation
+from langsmith.sandbox._async_sandbox import AsyncSandbox
+from langsmith.sandbox._sandbox import Sandbox
+
+API = "https://ls.example.com"
+SANDBOX_API = f"{API}/api/v2/sandboxes"
+DATAPLANE = "https://box-1.dataplane.example.net"
+BOX = {"name": "box", "id": "0190a1b2-0000-7000-8000-000000000001", "dataplane_url": DATAPLANE, "status": "ready"}
+INFO = ls_schemas.LangSmithInfo()
+
+
+def _expiry(seconds: int) -> str:
+    when = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(seconds=seconds)
+    return when.isoformat().replace("+00:00", "Z")
+
+
+@pytest.fixture
+def config_path(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    for name in ("API_KEY", "ENDPOINT", "WORKSPACE_ID"):
+        for namespace in ("LANGSMITH", "LANGCHAIN"):
+            monkeypatch.delenv(f"{namespace}_{name}", raising=False)
+    path = tmp_path / "config.json"
+    monkeypatch.setenv("LANGSMITH_CONFIG_FILE", str(path))
+    ls_utils.get_env_var.cache_clear()
+    return path
+
+
+@pytest.fixture
+def expired_profile(config_path: Path) -> Path:
+    """A signed-in profile on ``API`` whose access token is due for renewal."""
+    profile = {
+        "api_url": API,
+        "workspace_id": "workspace-1",
+        "oauth": {"access_token": "token-0", "refresh_token": "refresh-0", "expires_at": _expiry(-5)},
+    }
+    config_path.write_text(json.dumps({"current_profile": "dev", "profiles": {"dev": profile}}), encoding="utf-8")
+    return config_path
+
+
+@pytest.fixture
+def renewals() -> Any:
+    """Count token renewals; each returns a token that is already due for the next one."""
+    issued: list[str] = []
+
+    def renew(api_url: Optional[str], refresh_token: str, **_: Any) -> dict[str, Any]:
+        issued.append(refresh_token)
+        n = len(issued)
+        return {"access_token": f"token-{n}", "refresh_token": f"refresh-{n}", "expires_in": 1}
+
+    with patch("langsmith._internal._profiles._refresh_profile_oauth_token", side_effect=renew):
+        yield issued
+
+
+def _async_client(**kwargs: Any) -> AsyncClient:
+    client = AsyncClient(**kwargs)
+    client._info = INFO  # keep the backend version check off the network
+    return client
+
+
+def _auth_of(request: Any) -> tuple[Optional[str], Optional[str]]:
+    return request.headers.get("authorization"), request.headers.get("x-api-key")
+
+
+# --- the sync client ------------------------------------------------------------------
+
+
+async def test_sync_client_gives_an_async_surface_like_its_other_resources(
+    config_path: Path, httpx_mock: HTTPXMock
+) -> None:
+    httpx_mock.add_response(url=f"{SANDBOX_API}/boxes", json={"sandboxes": [BOX]})
+    httpx_mock.add_response(url=f"{SANDBOX_API}/usage", json={})
+    client = Client(api_url=API, api_key="the-key", workspace_id="workspace-1", info=INFO)
+
+    sandboxes = client.sandboxes
+    listed = await sandboxes.list_sandboxes()
+    await sandboxes.retrieve_usage()  # awaited, as before this surface existed
+
+    assert type(sandboxes) is AsyncSandboxes
+    assert client.sandboxes is sandboxes
+    assert isinstance(sandboxes.boxes, AsyncBoxesResource)
+    assert [type(sandbox) for sandbox in listed] == [AsyncSandbox]
+    for request in httpx_mock.get_requests():
+        assert _auth_of(request) == (None, "the-key")
+        assert request.headers["x-tenant-id"] == "workspace-1"
+
+
+def test_sync_surface_of_a_client(config_path: Path, httpx_mock: HTTPXMock) -> None:
+    httpx_mock.add_response(url=f"{SANDBOX_API}/boxes", json={"sandboxes": [BOX]})
+    httpx_mock.add_response(url=f"{SANDBOX_API}/boxes", json={"sandboxes": [BOX]})
+    httpx_mock.add_response(url=f"{SANDBOX_API}/usage", json={})
+    client = Client(api_url=API, api_key="the-key", workspace_id="workspace-1", info=INFO)
+
+    converted = client.sandboxes.to_sync()
+    constructed = Sandboxes(client=client)
+    listed = converted.list_sandboxes() + constructed.list_sandboxes()
+    usage = constructed.retrieve_usage()
+
+    assert type(converted) is Sandboxes
+    assert isinstance(constructed.boxes, BoxesResource)
+    assert not hasattr(usage, "__await__")
+    assert [type(sandbox) for sandbox in listed] == [Sandbox, Sandbox]
+    for request in httpx_mock.get_requests():
+        assert _auth_of(request) == (None, "the-key")
+        assert request.headers["x-tenant-id"] == "workspace-1"
+
+
+def test_sync_surface_uses_the_profile_per_request(
+    expired_profile: Path, renewals: list[str], httpx_mock: HTTPXMock
+) -> None:
+    httpx_mock.add_response(url=f"{SANDBOX_API}/boxes", json={"sandboxes": []})
+    httpx_mock.add_response(url=f"{SANDBOX_API}/boxes", json={"sandboxes": []})
+    sandboxes = Sandboxes(client=Client(info=INFO))
+
+    sandboxes.list_sandboxes()
+    sandboxes.list_sandboxes()
+
+    first, second = httpx_mock.get_requests()
+    assert first.headers["authorization"] != second.headers["authorization"]
+    assert {first.headers["authorization"], second.headers["authorization"]} <= {
+        f"Bearer token-{n}" for n in range(1, len(renewals) + 1)
+    }
+    assert first.headers["x-tenant-id"] == "workspace-1"
+
+
+def test_sync_exec_handshake_reads_the_token_per_connect(
+    expired_profile: Path, renewals: list[str], httpx_mock: HTTPXMock
+) -> None:
+    httpx_mock.add_response(url=f"{SANDBOX_API}/boxes/box", json=BOX)
+    sandbox = Sandboxes(client=Client(info=INFO)).get_sandbox("box")
+    with patch("langsmith.sandbox._ws_execute.run_ws_stream") as run_ws_stream:
+        run_ws_stream.side_effect = ConnectionAbortedError("stop after the handshake")
+        for _ in range(2):
+            with pytest.raises(ConnectionAbortedError):
+                sandbox.run("true", wait=False)
+
+    first, second = (call.kwargs["headers"] for call in run_ws_stream.call_args_list)
+    assert all(call.args[1] is None for call in run_ws_stream.call_args_list)  # no API key
+    assert first["Authorization"].startswith("Bearer token-")
+    assert second["Authorization"].startswith("Bearer token-")
+    assert first["Authorization"] != second["Authorization"]
+    assert first["X-Tenant-Id"] == "workspace-1"
+
+
+def test_sync_exec_handshake_sends_the_clients_key(config_path: Path, httpx_mock: HTTPXMock) -> None:
+    httpx_mock.add_response(url=f"{SANDBOX_API}/boxes/box", json=BOX)
+    client = Client(api_url=API, api_key="the-key", info=INFO)
+
+    sandbox = Sandboxes(client=client).get_sandbox("box")
+    with patch("langsmith.sandbox._ws_execute.run_ws_stream") as run_ws_stream:
+        run_ws_stream.side_effect = ConnectionAbortedError("stop after the handshake")
+        with pytest.raises(ConnectionAbortedError):
+            sandbox.run("true", wait=False)
+
+    assert run_ws_stream.call_args.kwargs["headers"]["X-API-Key"] == "the-key"
+
+
+def test_surface_does_not_close_its_client(config_path: Path, httpx_mock: HTTPXMock) -> None:
+    httpx_mock.add_response(url=f"{SANDBOX_API}/boxes", json={"sandboxes": []})
+    httpx_mock.add_response(url=f"{SANDBOX_API}/usage", json={})
+    client = Client(api_url=API, api_key="the-key", info=INFO)
+
+    with Sandboxes(client=client, timeout=30.0) as sandboxes:
+        sandboxes.list_sandboxes()
+
+    Sandboxes(client=client).retrieve_usage()  # the client's own API still works
+
+
+# --- the async client -----------------------------------------------------------------
+
+
+async def test_async_client_gives_an_async_surface(config_path: Path, httpx_mock: HTTPXMock) -> None:
+    httpx_mock.add_response(url=f"{SANDBOX_API}/boxes", json={"sandboxes": [BOX]})
+    httpx_mock.add_response(url=f"{SANDBOX_API}/usage", json={})
+    client = _async_client(api_url=API, api_key="the-key", workspace_id="workspace-1")
+
+    sandboxes = client.sandboxes
+    listed = await sandboxes.list_sandboxes()
+    await sandboxes.retrieve_usage()
+
+    assert type(sandboxes) is AsyncSandboxes
+    assert client.sandboxes is sandboxes
+    assert isinstance(sandboxes.boxes, AsyncBoxesResource)
+    assert [type(sandbox) for sandbox in listed] == [AsyncSandbox]
+    for request in httpx_mock.get_requests():
+        assert _auth_of(request) == (None, "the-key")
+        assert request.headers["x-tenant-id"] == "workspace-1"
+    await client.aclose()
+
+
+async def test_async_surface_uses_the_profile_per_request_and_connect(
+    expired_profile: Path, renewals: list[str], httpx_mock: HTTPXMock
+) -> None:
+    httpx_mock.add_response(url=f"{SANDBOX_API}/boxes/box", json=BOX)
+    client = _async_client(prefer_profile_auth=True)
+
+    sandbox = await client.sandboxes.get_sandbox("box")
+    with patch("langsmith.sandbox._ws_execute.run_ws_stream_async") as run_ws_stream:
+        run_ws_stream.side_effect = ConnectionAbortedError("stop after the handshake")
+        for _ in range(2):
+            with pytest.raises(ConnectionAbortedError):
+                await sandbox.run("true", wait=False)
+
+    request = httpx_mock.get_requests()[0]
+    assert request.headers["authorization"].startswith("Bearer token-")
+    assert request.headers["x-tenant-id"] == "workspace-1"
+    first, second = (call.kwargs["headers"] for call in run_ws_stream.call_args_list)
+    assert first["Authorization"].startswith("Bearer token-")
+    assert first["Authorization"] != second["Authorization"]
+    assert first["Authorization"] != request.headers["authorization"]
+    await client.aclose()
+
+
+async def test_async_surface_converts_to_a_sync_one(config_path: Path, httpx_mock: HTTPXMock) -> None:
+    httpx_mock.add_response(url=f"{SANDBOX_API}/boxes", json={"sandboxes": []})
+    client = _async_client(api_url=API, api_key="the-key")
+
+    with client.sandboxes.to_sync() as sandboxes:
+        sandboxes.list_sandboxes()
+
+    assert type(sandboxes) is Sandboxes
+    assert httpx_mock.get_requests()[0].headers["x-api-key"] == "the-key"
+    await client.aclose()
+
+
+# --- the generated types --------------------------------------------------------------
+
+
+async def test_surfaces_are_the_generated_resources(config_path: Path) -> None:
+    client = Client(api_url=API, api_key="the-key", info=INFO)
+    async_client = _async_client(api_url=API, api_key="the-key")
+
+    # Checked by mypy and pyright: `sandboxes` keeps the generated type it had on both clients,
+    # and the sync form is the generated sync resource.
+    on_sync_client: AsyncSandboxesResource = client.sandboxes
+    on_async_client: AsyncSandboxesResource = async_client.sandboxes
+    sync_resource: SandboxesResource = client.sandboxes.to_sync()
+    assert_type(client.sandboxes.boxes, AsyncBoxesResource)
+    assert_type(async_client.sandboxes.boxes, AsyncBoxesResource)
+    assert_type(sync_resource.boxes, BoxesResource)
+    assert_type(Sandboxes(client=client).registries, RegistriesResource)
+    assert_type(Sandboxes(client=client).with_raw_response, SandboxesResourceWithRawResponse)
+
+    assert isinstance(on_sync_client, AsyncSandboxesResource)
+    assert isinstance(on_async_client, AsyncSandboxesResource)
+    assert isinstance(sync_resource, SandboxesResource)
+    assert isinstance(SandboxClient(api_endpoint=SANDBOX_API, api_key="the-key"), SandboxesResource)
+    # Generated members are inherited, not forwarded.
+    assert "boxes" not in vars(Sandboxes) and "__getattr__" not in vars(Sandboxes)
+    assert "boxes" not in vars(AsyncSandboxes) and "__getattr__" not in vars(AsyncSandboxes)
+    await async_client.aclose()
+
+
+# --- closing the main client ----------------------------------------------------------
+
+
+async def test_async_client_closes_the_pools_its_sandboxes_used(config_path: Path, httpx_mock: HTTPXMock) -> None:
+    httpx_mock.add_response(url=f"{SANDBOX_API}/boxes", json={"sandboxes": []}, is_reusable=True)
+
+    async with _async_client(api_url=API, api_key="the-key") as client:
+        await client.sandboxes.list_sandboxes()
+        client.sandboxes.to_sync().list_sandboxes()
+        api, api_sync = client._langsmith_api, client._langsmith_api_sync
+        assert api_sync is not None and not api.is_closed() and not api_sync.is_closed()
+
+    assert api.is_closed() and api_sync.is_closed()
+    assert client._langsmith_api_sync is None
+
+
+def test_sync_client_closes_the_pool_its_sync_sandboxes_used(config_path: Path, httpx_mock: HTTPXMock) -> None:
+    httpx_mock.add_response(url=f"{SANDBOX_API}/boxes", json={"sandboxes": []}, is_reusable=True)
+    client = Client(api_url=API, api_key="the-key", info=INFO)
+    Sandboxes(client=client).list_sandboxes()
+    api_sync = client._get_langsmith_api_sync()
+
+    client.close(timeout=0)
+
+    assert api_sync.is_closed()
+    # Like its session, a closed client reconnects, for surfaces made after the close.
+    after = Sandboxes(client=client)
+    after.list_sandboxes()
+    assert after._client is client._get_langsmith_api_sync() is not api_sync
+
+
+async def test_closing_a_surface_leaves_a_passed_async_client_open(config_path: Path, httpx_mock: HTTPXMock) -> None:
+    httpx_mock.add_response(url=f"{SANDBOX_API}/boxes", json={"sandboxes": []}, is_reusable=True)
+    client = _async_client(api_url=API, api_key="the-key")
+
+    async with AsyncSandboxes(client=client) as sandboxes:
+        await sandboxes.list_sandboxes()
+    with client.sandboxes.to_sync() as sync_sandboxes:
+        sync_sandboxes.list_sandboxes()
+
+    assert not client._langsmith_api.is_closed()
+    assert client._langsmith_api_sync is not None and not client._langsmith_api_sync.is_closed()
+    await client.aclose()
+
+
+# --- raw and streaming responses ------------------------------------------------------
+
+OTHER_API = "https://other.example.com"
+
+
+def test_raw_and_streaming_registries_stay_on_the_wrapped_client(config_path: Path, httpx_mock: HTTPXMock) -> None:
+    httpx_mock.add_response(url=f"{SANDBOX_API}/registries/build-images", json={}, is_reusable=True)
+    client = Client(api_url=API, api_key="main-key", info=INFO)
+    sandboxes = Sandboxes(client=client, api_endpoint=f"{OTHER_API}/api/v2/sandboxes", api_key="other-key")
+
+    sandboxes.with_raw_response.registries.delete("build-images")
+    with sandboxes.with_streaming_response.registries.delete("build-images"):
+        pass
+
+    requests = httpx_mock.get_requests()
+    assert [str(r.url) for r in requests] == [f"{SANDBOX_API}/registries/build-images"] * 2
+    assert {r.headers["x-api-key"] for r in requests} == {"main-key"}
+
+
+async def test_async_raw_and_streaming_registries_stay_on_the_wrapped_client(
+    config_path: Path, httpx_mock: HTTPXMock
+) -> None:
+    httpx_mock.add_response(url=f"{SANDBOX_API}/registries/build-images", json={}, is_reusable=True)
+    client = _async_client(api_url=API, api_key="main-key")
+    sandboxes = AsyncSandboxes(client=client, api_endpoint=f"{OTHER_API}/api/v2/sandboxes", api_key="other-key")
+
+    await sandboxes.with_raw_response.registries.delete("build-images")
+    async with sandboxes.with_streaming_response.registries.delete("build-images"):
+        pass
+
+    requests = httpx_mock.get_requests()
+    assert [str(r.url) for r in requests] == [f"{SANDBOX_API}/registries/build-images"] * 2
+    assert {r.headers["x-api-key"] for r in requests} == {"main-key"}
+    await client.aclose()
+
+
+# --- the deprecated clients -----------------------------------------------------------
+
+
+@pytest.fixture
+def fresh_deprecations(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(_deprecation, "_warned", set())
+
+
+@pytest.mark.parametrize(
+    "deprecated, replacement",
+    [(SandboxClient, "langsmith.sandbox.Sandboxes"), (AsyncSandboxClient, "langsmith.Client().sandboxes")],
+)
+def test_deprecated_client_warns_once_and_names_the_replacement(
+    fresh_deprecations: None, deprecated: Any, replacement: str
+) -> None:
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        deprecated(api_endpoint=SANDBOX_API, api_key="the-key")
+        deprecated(api_endpoint=SANDBOX_API, api_key="the-key")
+
+    deprecations = [w for w in caught if issubclass(w.category, LangSmithDeprecationWarning)]
+    assert len(deprecations) == 1
+    assert deprecated.__name__ in str(deprecations[0].message)
+    assert replacement in str(deprecations[0].message)
+    assert deprecations[0].filename == __file__  # points at the caller
+
+
+def test_the_surface_and_conversions_do_not_warn(fresh_deprecations: None, config_path: Path) -> None:
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", LangSmithDeprecationWarning)
+        client = Client(api_url=API, api_key="the-key", info=INFO)
+        assert type(client.sandboxes) is AsyncSandboxes
+        assert type(client.sandboxes.to_sync()) is Sandboxes
+        assert type(Sandboxes(client=client).to_async().to_sync()) is Sandboxes
+
+
+def test_deprecated_clients_are_the_surface_and_convert_to_each_other(config_path: Path) -> None:
+    client = SandboxClient(api_endpoint=SANDBOX_API, api_key="the-key")
+    converted = client.to_async()
+
+    assert isinstance(client, Sandboxes)
+    assert type(converted) is AsyncSandboxClient
+    assert isinstance(converted, AsyncSandboxes)
+    assert type(converted.to_sync()) is SandboxClient
+    assert repr(client) == f"SandboxClient (API URL: {SANDBOX_API})"
+    assert repr(converted) == f"AsyncSandboxClient (API URL: {SANDBOX_API})"
+
+
+def test_deprecated_client_survives_warnings_as_errors_after_the_first(
+    fresh_deprecations: None, config_path: Path
+) -> None:
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", LangSmithDeprecationWarning)
+        with pytest.raises(LangSmithDeprecationWarning):
+            SandboxClient(api_endpoint=SANDBOX_API, api_key="the-key")
+        SandboxClient(api_endpoint=SANDBOX_API, api_key="the-key").close()

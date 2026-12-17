@@ -366,9 +366,7 @@ if TYPE_CHECKING:
         AsyncPublicResource,
     )
     from langsmith.resources.runs import AsyncRunsResource
-    from langsmith.resources.sandboxes.sandboxes import (
-        AsyncSandboxesResource,
-    )
+    from langsmith.sandbox._async_client import AsyncSandboxes
     from langsmith.resources.sessions import AsyncSessionsResource
     from langsmith.resources.threads import AsyncThreadsResource
     from langsmith.resources.traces import AsyncTracesResource
@@ -1059,6 +1057,7 @@ class Client:
         "_profile_auth_headers",
         "_langsmith_api",
         "_langsmith_api_sync",
+        "_sandboxes",
         "_session_provided",
     ]
 
@@ -1072,6 +1071,7 @@ class Client:
     _profile_auth_headers: dict[str, str]
     _langsmith_api: Optional[LangsmithOpenAPIClient]
     _langsmith_api_sync: Optional[SyncLangsmithOpenAPIClient]
+    _sandboxes: Optional[AsyncSandboxes]
     _session_provided: bool
 
     def __init__(
@@ -1594,6 +1594,7 @@ class Client:
 
         self._langsmith_api = None
         self._langsmith_api_sync = None
+        self._sandboxes = None
 
     # ------------------------------------------------------------------
     # Stainless v2 resource accessors
@@ -1676,10 +1677,32 @@ class Client:
         return self._get_langsmith_api().online_evaluators
 
     @property
-    def sandboxes(self) -> AsyncSandboxesResource:
-        """Access the sandboxes resource (registries, snapshots, boxes)."""
+    def sandboxes(self) -> AsyncSandboxes:
+        """Sandboxes of this deployment: create and run them, snapshots, registries.
+
+        Async, like this client's other generated resources (``runs``,
+        ``datasets``, ...). It offers the methods of ``langsmith.sandbox``
+        (``sandbox()``, ``create_sandbox()``, ``create_snapshot()``, ...) on
+        top of the generated sandbox API resources (``boxes``, ``snapshots``,
+        ``volumes``, ``registries``, ...), all with this client's endpoint,
+        workspace and credentials.
+
+        For sync code use ``client.sandboxes.to_sync()`` or
+        ``langsmith.sandbox.Sandboxes(client=client)``.
+
+        Example:
+            async with await client.sandboxes.sandbox() as sandbox:
+                print((await sandbox.run("python --version")).stdout)
+
+            with client.sandboxes.to_sync().sandbox() as sandbox:
+                print(sandbox.run("python --version").stdout)
+        """
         _check_backend_version(self.info.version, min_version="0.16.0")
-        return self._get_langsmith_api().sandboxes
+        if self._sandboxes is None:
+            from langsmith.sandbox._async_client import AsyncSandboxes
+
+            self._sandboxes = AsyncSandboxes(client=self)
+        return self._sandboxes
 
     @property
     def datasets(self) -> AsyncDatasetsResource:
@@ -10587,7 +10610,10 @@ class Client:
         Calls :meth:`cleanup` to drain pending traces and stop background
         threads, then closes the underlying ``requests.Session`` and
         unregisters the ``atexit`` handler so the session is not pinned in
-        memory for the remainder of the process lifetime.
+        memory for the remainder of the process lifetime. Also closes the
+        sync generated API client: a ``langsmith.sandbox.Sandboxes`` or other
+        sync resource taken from this client before the call must not be used
+        after it; take a new one.
 
         Safe to call multiple times.
 
@@ -10613,6 +10639,17 @@ class Client:
                 close_session(session)
             except Exception as e:
                 logger.warning("Error closing client session: %s", e)
+        # The sync generated API client has a connection pool of its own. This
+        # client builds a new one when next asked for it, as the session above
+        # reconnects, but a resource or ``Sandboxes`` taken before this call keeps
+        # the closed one. The async one (``runs``, ``sandboxes``, ...) can only be
+        # closed from its event loop.
+        api_sync, self._langsmith_api_sync = self._langsmith_api_sync, None
+        if api_sync is not None:
+            try:
+                api_sync.close()
+            except Exception as e:
+                logger.warning("Error closing generated API client: %s", e)
 
     @overload
     def evaluate(

@@ -71,9 +71,7 @@ if TYPE_CHECKING:
     from langsmith.resources.public.public import (
         AsyncPublicResource,
     )
-    from langsmith.resources.sandboxes.sandboxes import (
-        AsyncSandboxesResource,
-    )
+    from langsmith.sandbox._async_client import AsyncSandboxes
     from langsmith.resources.threads import AsyncThreadsResource
     from langsmith.resources.traces import AsyncTracesResource
 
@@ -94,6 +92,8 @@ class AsyncClient:
         "_profile_auth",
         "_profile_auth_headers",
         "_langsmith_api",
+        "_langsmith_api_sync",
+        "_sandboxes",
         "_info",
         "_checked_min_versions",
         "_version_check_tasks",
@@ -106,6 +106,7 @@ class AsyncClient:
     _profile_auth: Optional[_profiles.ProfileAuth]
     _profile_auth_headers: dict[str, str]
     _info: Optional[ls_schemas.LangSmithInfo]
+    _sandboxes: Optional[AsyncSandboxes]
 
     def _compute_headers(self) -> dict[str, str]:
         headers = {**self._custom_headers}
@@ -327,6 +328,9 @@ class AsyncClient:
         else:
             self._cache = None
 
+        self._sandboxes = None
+        # Opened by a sync sandbox surface of this client (``sandboxes.to_sync()``), closed with it.
+        self._langsmith_api_sync: Optional[_openapi_auth.SyncClient] = None
         self._langsmith_api = _openapi_auth.AsyncClient(
             header_provider=self._current_openapi_headers,
             api_key=self._api_key,
@@ -379,10 +383,26 @@ class AsyncClient:
         return self._langsmith_api.online_evaluators
 
     @property
-    def sandboxes(self) -> AsyncSandboxesResource:
-        """Access the sandboxes resource (registries, snapshots, boxes)."""
+    def sandboxes(self) -> AsyncSandboxes:
+        """Sandboxes of this deployment: create and run them, snapshots, registries.
+
+        The entry point for sandbox work, async like this client. It offers
+        the methods of ``langsmith.sandbox`` (``sandbox()``,
+        ``create_sandbox()``, ``create_snapshot()``, ...) and the generated
+        sandbox API resources (``boxes``, ``snapshots``, ``volumes``,
+        ``registries``, ...), all with this client's endpoint, workspace and
+        credentials.
+
+        Example:
+            async with await client.sandboxes.sandbox() as sandbox:
+                print((await sandbox.run("python --version")).stdout)
+        """
         self._schedule_backend_version_check("0.16.0")
-        return self._langsmith_api.sandboxes
+        if self._sandboxes is None:
+            from langsmith.sandbox._async_client import AsyncSandboxes
+
+            self._sandboxes = AsyncSandboxes(client=self)
+        return self._sandboxes
 
     @property
     def datasets(self) -> AsyncDatasetsResource:
@@ -438,6 +458,12 @@ class AsyncClient:
         if self._cache is not None:
             await self._cache.stop()
         await self._client.aclose()
+        # The generated API client has a connection pool of its own, which the
+        # generated resources and ``sandboxes`` send through.
+        await self._langsmith_api.close()
+        api_sync, self._langsmith_api_sync = self._langsmith_api_sync, None
+        if api_sync is not None:
+            api_sync.close()
 
     def __repr__(self) -> str:
         """Return a string representation of the instance.
