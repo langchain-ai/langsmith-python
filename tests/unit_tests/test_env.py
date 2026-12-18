@@ -148,6 +148,19 @@ def test_env_var_metadata_revision_id(monkeypatch: pytest.MonkeyPatch, env: dict
     assert "LANGCHAIN_REVISION_ID" not in metadata
 
 
+@pytest.mark.parametrize("name", ["LANGSMITH_RUNS_ENDPOINTS", "LANGCHAIN_RUNS_ENDPOINTS"])
+def test_env_var_metadata_excludes_runs_endpoints(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    monkeypatch.setenv(name, '[{"api_url":"https://replica.example.invalid"}]')
+    monkeypatch.setenv("LANGSMITH_LANGGRAPH_API_VARIANT", "local")
+    get_langchain_env_var_metadata.cache_clear()
+    try:
+        metadata = get_langchain_env_var_metadata()
+        assert name not in metadata
+        assert metadata["LANGSMITH_LANGGRAPH_API_VARIANT"] == "local"
+    finally:
+        get_langchain_env_var_metadata.cache_clear()
+
+
 @pytest.mark.parametrize(
     "agent_var",
     [

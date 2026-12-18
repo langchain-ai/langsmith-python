@@ -179,6 +179,7 @@ def get_langchain_env_var_metadata() -> dict:
     excluded = {
         "LANGCHAIN_API_KEY",
         "LANGCHAIN_ENDPOINT",
+        "LANGCHAIN_RUNS_ENDPOINTS",
         "LANGCHAIN_TRACING_V2",
         "LANGCHAIN_PROJECT",
         "LANGCHAIN_SESSION",
