@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Dict, Iterable
+from typing import Dict, Union, Iterable
 from typing_extensions import Literal, Required, TypedDict
 
 from ..._types import SequenceNotStr
@@ -133,6 +133,20 @@ class BoxCreateParams(TypedDict, total=False):
     """
     SnapshotName is a synonym for Snapshot, accepted for compatibility with clients
     that predate it. Set one or the other.
+    """
+
+    startup_command: Union[str, SequenceNotStr[str]]
+    """
+    StartupCommand is a command the sandbox keeps running in the background, as its
+    run_config user and in its work_dir. It starts at create and at every start
+    after a stop that discarded memory, and again whenever it exits: a second later
+    at first, waiting twice as long after each quick exit, up to five minutes. It
+    must stay in the foreground, as a container's main process does: once it exits,
+    whatever it left running (`cmd &`, a daemon that forked) is killed before it
+    restarts. A start that restores memory keeps it running as it was. A string runs
+    through the sandbox's shell; an array is an argv. Omitted, the sandbox takes its
+    snapshot's; an empty string or array sets none. Anyone who can read the sandbox
+    sees it, so pass credentials in run_config.env_vars, not on its command line.
     """
 
     tag_value_ids: SequenceNotStr[str]

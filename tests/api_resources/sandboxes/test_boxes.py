@@ -195,6 +195,7 @@ class TestBoxes:
             snapshot="snapshot",
             snapshot_id="snapshot_id",
             snapshot_name="snapshot_name",
+            startup_command="string",
             tag_value_ids=["string"],
             vcpus=0,
             volumes=[
@@ -368,6 +369,7 @@ class TestBoxes:
                 "user": "user",
                 "work_dir": "work_dir",
             },
+            startup_command="string",
             tag_value_ids=["string"],
             vcpus=0,
         )
@@ -569,6 +571,7 @@ class TestBoxes:
                 "user": "user",
                 "work_dir": "work_dir",
             },
+            startup_command="string",
             tag="tag",
         )
         assert_matches_type(SnapshotResponse, box, path=["response"])
@@ -1135,6 +1138,7 @@ class TestAsyncBoxes:
             snapshot="snapshot",
             snapshot_id="snapshot_id",
             snapshot_name="snapshot_name",
+            startup_command="string",
             tag_value_ids=["string"],
             vcpus=0,
             volumes=[
@@ -1308,6 +1312,7 @@ class TestAsyncBoxes:
                 "user": "user",
                 "work_dir": "work_dir",
             },
+            startup_command="string",
             tag_value_ids=["string"],
             vcpus=0,
         )
@@ -1509,6 +1514,7 @@ class TestAsyncBoxes:
                 "user": "user",
                 "work_dir": "work_dir",
             },
+            startup_command="string",
             tag="tag",
         )
         assert_matches_type(SnapshotResponse, box, path=["response"])

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Dict, List, Iterable
+from typing import Dict, List, Union, Iterable
 from typing_extensions import Literal
 
 from ..._httpx import httpx
@@ -85,6 +85,7 @@ class BoxesResource(SyncAPIResource):
         snapshot: str | Omit = omit,
         snapshot_id: str | Omit = omit,
         snapshot_name: str | Omit = omit,
+        startup_command: Union[str, SequenceNotStr[str]] | Omit = omit,
         tag_value_ids: SequenceNotStr[str] | Omit = omit,
         vcpus: int | Omit = omit,
         volumes: Iterable[box_create_params.Volume] | Omit = omit,
@@ -172,6 +173,17 @@ class BoxesResource(SyncAPIResource):
           snapshot_name: SnapshotName is a synonym for Snapshot, accepted for compatibility with clients
               that predate it. Set one or the other.
 
+          startup_command: StartupCommand is a command the sandbox keeps running in the background, as its
+              run_config user and in its work_dir. It starts at create and at every start
+              after a stop that discarded memory, and again whenever it exits: a second later
+              at first, waiting twice as long after each quick exit, up to five minutes. It
+              must stay in the foreground, as a container's main process does: once it exits,
+              whatever it left running (`cmd &`, a daemon that forked) is killed before it
+              restarts. A start that restores memory keeps it running as it was. A string runs
+              through the sandbox's shell; an array is an argv. Omitted, the sandbox takes its
+              snapshot's; an empty string or array sets none. Anyone who can read the sandbox
+              sees it, so pass credentials in run_config.env_vars, not on its command line.
+
           volumes: Volumes (beta) attaches existing volumes at mount paths inside the sandbox. At
               most 4; requires sandbox volumes to be enabled for your workspace. Attaching a
               volume requires being its creator or holding sandboxes:exec.
@@ -208,6 +220,7 @@ class BoxesResource(SyncAPIResource):
                     "snapshot": snapshot,
                     "snapshot_id": snapshot_id,
                     "snapshot_name": snapshot_name,
+                    "startup_command": startup_command,
                     "tag_value_ids": tag_value_ids,
                     "vcpus": vcpus,
                     "volumes": volumes,
@@ -266,6 +279,7 @@ class BoxesResource(SyncAPIResource):
         body_name: str | Omit = omit,
         proxy_config: ProxyConfigParam | Omit = omit,
         run_config: box_update_params.RunConfig | Omit = omit,
+        startup_command: Union[str, SequenceNotStr[str]] | Omit = omit,
         tag_value_ids: SequenceNotStr[str] | Omit = omit,
         vcpus: int | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
@@ -287,6 +301,12 @@ class BoxesResource(SyncAPIResource):
           run_config: RunConfig changes what subsequent commands run with: user and work_dir replace
               the current values, env_vars merge over them. Commands already running are
               unaffected.
+
+          startup_command: StartupCommand replaces the command the sandbox keeps running, from its next
+              start: that start stops the old command and starts the new one, even when it
+              restores memory. An empty string or array removes it. The running sandbox is
+              unaffected until then. Anyone who can read the sandbox sees it, so pass
+              credentials in run_config.env_vars, not on its command line.
 
           extra_headers: Send extra headers
 
@@ -310,6 +330,7 @@ class BoxesResource(SyncAPIResource):
                     "body_name": body_name,
                     "proxy_config": proxy_config,
                     "run_config": run_config,
+                    "startup_command": startup_command,
                     "tag_value_ids": tag_value_ids,
                     "vcpus": vcpus,
                 },
@@ -498,6 +519,7 @@ class BoxesResource(SyncAPIResource):
         include_memory: bool | Omit = omit,
         labels: Dict[str, str] | Omit = omit,
         run_config: box_create_snapshot_params.RunConfig | Omit = omit,
+        startup_command: Union[str, SequenceNotStr[str]] | Omit = omit,
         tag: str | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
         # The extra values given here take precedence over values defined on the client or passed to this method.
@@ -554,6 +576,11 @@ class BoxesResource(SyncAPIResource):
               docker_image export, the image's USER, WORKDIR and ENV; for a capture of the
               running VM, the sandbox's own. user and work_dir replace, env_vars merge.
 
+          startup_command: StartupCommand replaces the command the snapshot carries for sandboxes created
+              from it to keep running in the background. By default a capture of the running
+              VM keeps the sandbox's own and a docker_image export carries none; an empty
+              string or array sets none.
+
           tag: mutable Docker-style tag; defaults to "latest"
 
           extra_headers: Send extra headers
@@ -581,6 +608,7 @@ class BoxesResource(SyncAPIResource):
                     "include_memory": include_memory,
                     "labels": labels,
                     "run_config": run_config,
+                    "startup_command": startup_command,
                     "tag": tag,
                 },
                 box_create_snapshot_params.BoxCreateSnapshotParams,
@@ -1009,6 +1037,7 @@ class AsyncBoxesResource(AsyncAPIResource):
         snapshot: str | Omit = omit,
         snapshot_id: str | Omit = omit,
         snapshot_name: str | Omit = omit,
+        startup_command: Union[str, SequenceNotStr[str]] | Omit = omit,
         tag_value_ids: SequenceNotStr[str] | Omit = omit,
         vcpus: int | Omit = omit,
         volumes: Iterable[box_create_params.Volume] | Omit = omit,
@@ -1096,6 +1125,17 @@ class AsyncBoxesResource(AsyncAPIResource):
           snapshot_name: SnapshotName is a synonym for Snapshot, accepted for compatibility with clients
               that predate it. Set one or the other.
 
+          startup_command: StartupCommand is a command the sandbox keeps running in the background, as its
+              run_config user and in its work_dir. It starts at create and at every start
+              after a stop that discarded memory, and again whenever it exits: a second later
+              at first, waiting twice as long after each quick exit, up to five minutes. It
+              must stay in the foreground, as a container's main process does: once it exits,
+              whatever it left running (`cmd &`, a daemon that forked) is killed before it
+              restarts. A start that restores memory keeps it running as it was. A string runs
+              through the sandbox's shell; an array is an argv. Omitted, the sandbox takes its
+              snapshot's; an empty string or array sets none. Anyone who can read the sandbox
+              sees it, so pass credentials in run_config.env_vars, not on its command line.
+
           volumes: Volumes (beta) attaches existing volumes at mount paths inside the sandbox. At
               most 4; requires sandbox volumes to be enabled for your workspace. Attaching a
               volume requires being its creator or holding sandboxes:exec.
@@ -1132,6 +1172,7 @@ class AsyncBoxesResource(AsyncAPIResource):
                     "snapshot": snapshot,
                     "snapshot_id": snapshot_id,
                     "snapshot_name": snapshot_name,
+                    "startup_command": startup_command,
                     "tag_value_ids": tag_value_ids,
                     "vcpus": vcpus,
                     "volumes": volumes,
@@ -1190,6 +1231,7 @@ class AsyncBoxesResource(AsyncAPIResource):
         body_name: str | Omit = omit,
         proxy_config: ProxyConfigParam | Omit = omit,
         run_config: box_update_params.RunConfig | Omit = omit,
+        startup_command: Union[str, SequenceNotStr[str]] | Omit = omit,
         tag_value_ids: SequenceNotStr[str] | Omit = omit,
         vcpus: int | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
@@ -1211,6 +1253,12 @@ class AsyncBoxesResource(AsyncAPIResource):
           run_config: RunConfig changes what subsequent commands run with: user and work_dir replace
               the current values, env_vars merge over them. Commands already running are
               unaffected.
+
+          startup_command: StartupCommand replaces the command the sandbox keeps running, from its next
+              start: that start stops the old command and starts the new one, even when it
+              restores memory. An empty string or array removes it. The running sandbox is
+              unaffected until then. Anyone who can read the sandbox sees it, so pass
+              credentials in run_config.env_vars, not on its command line.
 
           extra_headers: Send extra headers
 
@@ -1234,6 +1282,7 @@ class AsyncBoxesResource(AsyncAPIResource):
                     "body_name": body_name,
                     "proxy_config": proxy_config,
                     "run_config": run_config,
+                    "startup_command": startup_command,
                     "tag_value_ids": tag_value_ids,
                     "vcpus": vcpus,
                 },
@@ -1422,6 +1471,7 @@ class AsyncBoxesResource(AsyncAPIResource):
         include_memory: bool | Omit = omit,
         labels: Dict[str, str] | Omit = omit,
         run_config: box_create_snapshot_params.RunConfig | Omit = omit,
+        startup_command: Union[str, SequenceNotStr[str]] | Omit = omit,
         tag: str | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
         # The extra values given here take precedence over values defined on the client or passed to this method.
@@ -1478,6 +1528,11 @@ class AsyncBoxesResource(AsyncAPIResource):
               docker_image export, the image's USER, WORKDIR and ENV; for a capture of the
               running VM, the sandbox's own. user and work_dir replace, env_vars merge.
 
+          startup_command: StartupCommand replaces the command the snapshot carries for sandboxes created
+              from it to keep running in the background. By default a capture of the running
+              VM keeps the sandbox's own and a docker_image export carries none; an empty
+              string or array sets none.
+
           tag: mutable Docker-style tag; defaults to "latest"
 
           extra_headers: Send extra headers
@@ -1505,6 +1560,7 @@ class AsyncBoxesResource(AsyncAPIResource):
                     "include_memory": include_memory,
                     "labels": labels,
                     "run_config": run_config,
+                    "startup_command": startup_command,
                     "tag": tag,
                 },
                 box_create_snapshot_params.BoxCreateSnapshotParams,

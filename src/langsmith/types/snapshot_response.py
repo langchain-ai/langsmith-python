@@ -1,6 +1,6 @@
 # File generated from our OpenAPI spec by Stainless. See CONTRIBUTING.md for details.
 
-from typing import Dict, List, Optional
+from typing import Dict, List, Union, Optional
 from typing_extensions import Literal
 
 from .._models import BaseModel
@@ -102,6 +102,13 @@ class SnapshotResponse(BaseModel):
     """
 
     source_sandbox_id: Optional[str] = None
+
+    startup_command: Union[str, List[str], None] = None
+    """
+    StartupCommand is what sandboxes from this snapshot keep running in the
+    background, unless their create request sets their own. Absent when it carries
+    none.
+    """
 
     status: Optional[str] = None
 

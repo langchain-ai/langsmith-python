@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Dict
+from typing import Dict, Union
 from typing_extensions import Literal
 
 from ..._httpx import httpx
@@ -57,6 +57,7 @@ class SnapshotsResource(SyncAPIResource):
         nested_virtualization: bool | Omit = omit,
         registry_id: str | Omit = omit,
         run_config: snapshot_create_params.RunConfig | Omit = omit,
+        startup_command: Union[str, SequenceNotStr[str]] | Omit = omit,
         tag: str | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
         # The extra values given here take precedence over values defined on the client or passed to this method.
@@ -93,6 +94,13 @@ class SnapshotsResource(SyncAPIResource):
               its ENV beneath the sandbox's own env_vars; user and work_dir given here replace
               the image's, and env_vars merge over it.
 
+          startup_command: StartupCommand is what sandboxes created from the snapshot keep running in the
+              background, unless their create request sets their own. A string runs through
+              the sandbox's shell; an array is an argv. Unlike a Docker image's CMD, it runs
+              in the background alongside the sandbox rather than as its main process. Anyone
+              who can read the snapshot sees it, so pass credentials in run_config.env_vars,
+              not on its command line.
+
           tag: mutable Docker-style tag; defaults to "latest"
 
           extra_headers: Send extra headers
@@ -116,6 +124,7 @@ class SnapshotsResource(SyncAPIResource):
                     "nested_virtualization": nested_virtualization,
                     "registry_id": registry_id,
                     "run_config": run_config,
+                    "startup_command": startup_command,
                     "tag": tag,
                 },
                 snapshot_create_params.SnapshotCreateParams,
@@ -354,6 +363,7 @@ class AsyncSnapshotsResource(AsyncAPIResource):
         nested_virtualization: bool | Omit = omit,
         registry_id: str | Omit = omit,
         run_config: snapshot_create_params.RunConfig | Omit = omit,
+        startup_command: Union[str, SequenceNotStr[str]] | Omit = omit,
         tag: str | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
         # The extra values given here take precedence over values defined on the client or passed to this method.
@@ -390,6 +400,13 @@ class AsyncSnapshotsResource(AsyncAPIResource):
               its ENV beneath the sandbox's own env_vars; user and work_dir given here replace
               the image's, and env_vars merge over it.
 
+          startup_command: StartupCommand is what sandboxes created from the snapshot keep running in the
+              background, unless their create request sets their own. A string runs through
+              the sandbox's shell; an array is an argv. Unlike a Docker image's CMD, it runs
+              in the background alongside the sandbox rather than as its main process. Anyone
+              who can read the snapshot sees it, so pass credentials in run_config.env_vars,
+              not on its command line.
+
           tag: mutable Docker-style tag; defaults to "latest"
 
           extra_headers: Send extra headers
@@ -413,6 +430,7 @@ class AsyncSnapshotsResource(AsyncAPIResource):
                     "nested_virtualization": nested_virtualization,
                     "registry_id": registry_id,
                     "run_config": run_config,
+                    "startup_command": startup_command,
                     "tag": tag,
                 },
                 snapshot_create_params.SnapshotCreateParams,

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Dict, List, Iterable
+from typing import Dict, List, Union, Iterable
 from typing_extensions import Literal, Required, Annotated, TypedDict
 
 from ..._types import SequenceNotStr
@@ -77,6 +77,14 @@ class BoxCreateSnapshotParams(TypedDict, total=False):
     RunConfig overrides the runtime configuration the snapshot carries: for a
     docker_image export, the image's USER, WORKDIR and ENV; for a capture of the
     running VM, the sandbox's own. user and work_dir replace, env_vars merge.
+    """
+
+    startup_command: Union[str, SequenceNotStr[str]]
+    """
+    StartupCommand replaces the command the snapshot carries for sandboxes created
+    from it to keep running in the background. By default a capture of the running
+    VM keeps the sandbox's own and a docker_image export carries none; an empty
+    string or array sets none.
     """
 
     tag: str
