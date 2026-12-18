@@ -369,6 +369,7 @@ class ItemsResource(SyncAPIResource):
         queue_id: str,
         *,
         item_ids: SequenceNotStr[str] | Omit = omit,
+        run_ids: SequenceNotStr[str] | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
         # The extra values given here take precedence over values defined on the client or passed to this method.
         extra_headers: Headers | None = None,
@@ -376,10 +377,10 @@ class ItemsResource(SyncAPIResource):
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
     ) -> ItemDeleteAllResponse:
-        """Remove RUN or THREAD items from a single annotation queue by item ID.
-
-        Both
-        active and completed items can be removed.
+        """
+        Remove RUN or THREAD items from a single annotation queue by item ID, or remove
+        RUN items by run ID. Provide item_ids or run_ids, not both. Both active and
+        completed items can be removed. With run_ids, every item of each run is removed.
 
         Args:
           extra_headers: Send extra headers
@@ -394,7 +395,13 @@ class ItemsResource(SyncAPIResource):
             raise ValueError(f"Expected a non-empty value for `queue_id` but received {queue_id!r}")
         return self._post(
             path_template("/api/v1/platform/annotation-queues/{queue_id}/items/delete", queue_id=queue_id),
-            body=maybe_transform({"item_ids": item_ids}, item_delete_all_params.ItemDeleteAllParams),
+            body=maybe_transform(
+                {
+                    "item_ids": item_ids,
+                    "run_ids": run_ids,
+                },
+                item_delete_all_params.ItemDeleteAllParams,
+            ),
             options=make_request_options(
                 extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
             ),
@@ -1015,6 +1022,7 @@ class AsyncItemsResource(AsyncAPIResource):
         queue_id: str,
         *,
         item_ids: SequenceNotStr[str] | Omit = omit,
+        run_ids: SequenceNotStr[str] | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
         # The extra values given here take precedence over values defined on the client or passed to this method.
         extra_headers: Headers | None = None,
@@ -1022,10 +1030,10 @@ class AsyncItemsResource(AsyncAPIResource):
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
     ) -> ItemDeleteAllResponse:
-        """Remove RUN or THREAD items from a single annotation queue by item ID.
-
-        Both
-        active and completed items can be removed.
+        """
+        Remove RUN or THREAD items from a single annotation queue by item ID, or remove
+        RUN items by run ID. Provide item_ids or run_ids, not both. Both active and
+        completed items can be removed. With run_ids, every item of each run is removed.
 
         Args:
           extra_headers: Send extra headers
@@ -1040,7 +1048,13 @@ class AsyncItemsResource(AsyncAPIResource):
             raise ValueError(f"Expected a non-empty value for `queue_id` but received {queue_id!r}")
         return await self._post(
             path_template("/api/v1/platform/annotation-queues/{queue_id}/items/delete", queue_id=queue_id),
-            body=await async_maybe_transform({"item_ids": item_ids}, item_delete_all_params.ItemDeleteAllParams),
+            body=await async_maybe_transform(
+                {
+                    "item_ids": item_ids,
+                    "run_ids": run_ids,
+                },
+                item_delete_all_params.ItemDeleteAllParams,
+            ),
             options=make_request_options(
                 extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
             ),

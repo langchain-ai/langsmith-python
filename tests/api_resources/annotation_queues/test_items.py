@@ -354,6 +354,7 @@ class TestItems:
         item = client.annotation_queues.items.delete_all(
             queue_id="queue_id",
             item_ids=["string"],
+            run_ids=["string"],
         )
         assert_matches_type(ItemDeleteAllResponse, item, path=["response"])
 
@@ -1047,6 +1048,7 @@ class TestAsyncItems:
         item = await async_client.annotation_queues.items.delete_all(
             queue_id="queue_id",
             item_ids=["string"],
+            run_ids=["string"],
         )
         assert_matches_type(ItemDeleteAllResponse, item, path=["response"])
 
