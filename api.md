@@ -538,12 +538,14 @@ Methods:
 Types:
 
 ```python
-from langsmith.types.annotation_queues import ReviewerListResponse
+from langsmith.types.annotation_queues import ReviewerCreateResponse, ReviewerListResponse
 ```
 
 Methods:
 
+- <code title="post /api/v1/platform/annotation-queues/{queue_id}/reviewers">client.annotation_queues.reviewers.<a href="./src/langsmith/resources/annotation_queues/reviewers.py">create</a>(queue_id, \*\*<a href="src/langsmith/types/annotation_queues/reviewer_create_params.py">params</a>) -> <a href="./src/langsmith/types/annotation_queues/reviewer_create_response.py">ReviewerCreateResponse</a></code>
 - <code title="get /api/v1/platform/annotation-queues/{queue_id}/reviewers">client.annotation_queues.reviewers.<a href="./src/langsmith/resources/annotation_queues/reviewers.py">list</a>(queue_id, \*\*<a href="src/langsmith/types/annotation_queues/reviewer_list_params.py">params</a>) -> <a href="./src/langsmith/types/annotation_queues/reviewer_list_response.py">SyncItemsCursorGetPagination[ReviewerListResponse]</a></code>
+- <code title="delete /api/v1/platform/annotation-queues/{queue_id}/reviewers/{identity_id}">client.annotation_queues.reviewers.<a href="./src/langsmith/resources/annotation_queues/reviewers.py">delete</a>(identity_id, \*, queue_id) -> None</code>
 
 # PromptWebhooks
 
