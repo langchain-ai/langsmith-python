@@ -15,6 +15,14 @@ from .users import (
     UsersResourceWithStreamingResponse,
     AsyncUsersResourceWithStreamingResponse,
 )
+from .views import (
+    ViewsResource,
+    AsyncViewsResource,
+    ViewsResourceWithRawResponse,
+    AsyncViewsResourceWithRawResponse,
+    ViewsResourceWithStreamingResponse,
+    AsyncViewsResourceWithStreamingResponse,
+)
 from ...types import (
     session_create_params,
     session_update_params,
@@ -52,6 +60,10 @@ __all__ = ["SessionsResource", "AsyncSessionsResource"]
 
 
 class SessionsResource(SyncAPIResource):
+    @cached_property
+    def views(self) -> ViewsResource:
+        return ViewsResource(self._client)
+
     @cached_property
     def users(self) -> UsersResource:
         return UsersResource(self._client)
@@ -839,6 +851,10 @@ class SessionsResource(SyncAPIResource):
 
 
 class AsyncSessionsResource(AsyncAPIResource):
+    @cached_property
+    def views(self) -> AsyncViewsResource:
+        return AsyncViewsResource(self._client)
+
     @cached_property
     def users(self) -> AsyncUsersResource:
         return AsyncUsersResource(self._client)
@@ -1677,6 +1693,10 @@ class SessionsResourceWithRawResponse:
         )
 
     @cached_property
+    def views(self) -> ViewsResourceWithRawResponse:
+        return ViewsResourceWithRawResponse(self._sessions.views)
+
+    @cached_property
     def users(self) -> UsersResourceWithRawResponse:
         return UsersResourceWithRawResponse(self._sessions.users)
 
@@ -1729,6 +1749,10 @@ class AsyncSessionsResourceWithRawResponse:
         self.update_v2 = async_to_raw_response_wrapper(
             sessions.update_v2,
         )
+
+    @cached_property
+    def views(self) -> AsyncViewsResourceWithRawResponse:
+        return AsyncViewsResourceWithRawResponse(self._sessions.views)
 
     @cached_property
     def users(self) -> AsyncUsersResourceWithRawResponse:
@@ -1785,6 +1809,10 @@ class SessionsResourceWithStreamingResponse:
         )
 
     @cached_property
+    def views(self) -> ViewsResourceWithStreamingResponse:
+        return ViewsResourceWithStreamingResponse(self._sessions.views)
+
+    @cached_property
     def users(self) -> UsersResourceWithStreamingResponse:
         return UsersResourceWithStreamingResponse(self._sessions.users)
 
@@ -1837,6 +1865,10 @@ class AsyncSessionsResourceWithStreamingResponse:
         self.update_v2 = async_to_streamed_response_wrapper(
             sessions.update_v2,
         )
+
+    @cached_property
+    def views(self) -> AsyncViewsResourceWithStreamingResponse:
+        return AsyncViewsResourceWithStreamingResponse(self._sessions.views)
 
     @cached_property
     def users(self) -> AsyncUsersResourceWithStreamingResponse:

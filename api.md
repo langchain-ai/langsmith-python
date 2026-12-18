@@ -141,6 +141,18 @@ Methods:
 - <code title="get /api/v2/sessions/{session_id}">client.sessions.<a href="./src/langsmith/resources/sessions/sessions.py">retrieve_v2</a>(session_id, \*\*<a href="src/langsmith/types/session_retrieve_v2_params.py">params</a>) -> <a href="./src/langsmith/types/session.py">Session</a></code>
 - <code title="patch /api/v2/sessions/{session_id}">client.sessions.<a href="./src/langsmith/resources/sessions/sessions.py">update_v2</a>(session_id, \*\*<a href="src/langsmith/types/session_update_v2_params.py">params</a>) -> <a href="./src/langsmith/types/session.py">Session</a></code>
 
+## Views
+
+Types:
+
+```python
+from langsmith.types.sessions import FilterView
+```
+
+Methods:
+
+- <code title="get /api/v2/sessions/{session_id}/views">client.sessions.views.<a href="./src/langsmith/resources/sessions/views.py">list</a>(session_id, \*\*<a href="src/langsmith/types/sessions/view_list_params.py">params</a>) -> <a href="./src/langsmith/types/sessions/filter_view.py">SyncItemsCursorGetPagination[FilterView]</a></code>
+
 ## Users
 
 Types:
