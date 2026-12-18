@@ -241,6 +241,7 @@ class DataPlanesResource(SyncAPIResource):
         byoiam_enabled: bool | Omit = omit,
         certificate_secret_id: str | Omit = omit,
         custom_hostname: str | Omit = omit,
+        image_registry: data_plane_create_params.GcpDataPlaneCreateRequestImageRegistry | Omit = omit,
         mtu_bytes: int | Omit = omit,
         public_load_balancer: bool | Omit = omit,
         sandboxes_enabled: bool | Omit = omit,
@@ -298,6 +299,15 @@ class DataPlanesResource(SyncAPIResource):
               LangSmith makes no public DNS records and no certificate for it. It cannot
               change after creation. Omit it for <data plane ID>.<LangSmith BYOC zone>.
 
+          image_registry: ImageRegistry is an Artifact Registry Docker repository in gcp_project_id that
+              LangSmith copies its images into, for the data plane to pull them from. The
+              customer creates it. With byoiam_enabled, the customer also creates the
+              langsmith-image-mirror service account and gives it
+              roles/artifactregistry.writer on the repository; otherwise LangSmith grants
+              that. LangSmith never deletes images from it. Until a rollout first copies the
+              images, the data plane pulls them from LangSmith's registry. Omit it to always
+              pull from LangSmith's registry.
+
           mtu_bytes: MTUBytes is the VPC network's MTU, 1300 to 8896, for example 1440 to match a
               peered network or interconnect. Defaults to GCP's 1460.
 
@@ -352,6 +362,7 @@ class DataPlanesResource(SyncAPIResource):
         provisioner_service_account: str | Omit = omit,
         byoiam_enabled: bool | Omit = omit,
         certificate_secret_id: str | Omit = omit,
+        image_registry: data_plane_create_params.GcpDataPlaneCreateRequestImageRegistry | Omit = omit,
         mtu_bytes: int | Omit = omit,
         sandboxes_enabled: bool | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
@@ -389,6 +400,7 @@ class DataPlanesResource(SyncAPIResource):
                     "provisioner_service_account": provisioner_service_account,
                     "byoiam_enabled": byoiam_enabled,
                     "certificate_secret_id": certificate_secret_id,
+                    "image_registry": image_registry,
                     "mtu_bytes": mtu_bytes,
                     "sandboxes_enabled": sandboxes_enabled,
                 },
@@ -802,6 +814,7 @@ class AsyncDataPlanesResource(AsyncAPIResource):
         byoiam_enabled: bool | Omit = omit,
         certificate_secret_id: str | Omit = omit,
         custom_hostname: str | Omit = omit,
+        image_registry: data_plane_create_params.GcpDataPlaneCreateRequestImageRegistry | Omit = omit,
         mtu_bytes: int | Omit = omit,
         public_load_balancer: bool | Omit = omit,
         sandboxes_enabled: bool | Omit = omit,
@@ -859,6 +872,15 @@ class AsyncDataPlanesResource(AsyncAPIResource):
               LangSmith makes no public DNS records and no certificate for it. It cannot
               change after creation. Omit it for <data plane ID>.<LangSmith BYOC zone>.
 
+          image_registry: ImageRegistry is an Artifact Registry Docker repository in gcp_project_id that
+              LangSmith copies its images into, for the data plane to pull them from. The
+              customer creates it. With byoiam_enabled, the customer also creates the
+              langsmith-image-mirror service account and gives it
+              roles/artifactregistry.writer on the repository; otherwise LangSmith grants
+              that. LangSmith never deletes images from it. Until a rollout first copies the
+              images, the data plane pulls them from LangSmith's registry. Omit it to always
+              pull from LangSmith's registry.
+
           mtu_bytes: MTUBytes is the VPC network's MTU, 1300 to 8896, for example 1440 to match a
               peered network or interconnect. Defaults to GCP's 1460.
 
@@ -913,6 +935,7 @@ class AsyncDataPlanesResource(AsyncAPIResource):
         provisioner_service_account: str | Omit = omit,
         byoiam_enabled: bool | Omit = omit,
         certificate_secret_id: str | Omit = omit,
+        image_registry: data_plane_create_params.GcpDataPlaneCreateRequestImageRegistry | Omit = omit,
         mtu_bytes: int | Omit = omit,
         sandboxes_enabled: bool | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
@@ -950,6 +973,7 @@ class AsyncDataPlanesResource(AsyncAPIResource):
                     "provisioner_service_account": provisioner_service_account,
                     "byoiam_enabled": byoiam_enabled,
                     "certificate_secret_id": certificate_secret_id,
+                    "image_registry": image_registry,
                     "mtu_bytes": mtu_bytes,
                     "sandboxes_enabled": sandboxes_enabled,
                 },

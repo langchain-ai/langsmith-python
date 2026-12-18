@@ -199,6 +199,10 @@ class TestDataPlanes:
             byoiam_enabled=True,
             certificate_secret_id="certificate_secret_id",
             custom_hostname="custom_hostname",
+            image_registry={
+                "location": "location",
+                "repository_id": "repository_id",
+            },
             mtu_bytes=0,
             public_load_balancer=True,
             sandboxes_enabled=True,
@@ -627,6 +631,10 @@ class TestAsyncDataPlanes:
             byoiam_enabled=True,
             certificate_secret_id="certificate_secret_id",
             custom_hostname="custom_hostname",
+            image_registry={
+                "location": "location",
+                "repository_id": "repository_id",
+            },
             mtu_bytes=0,
             public_load_balancer=True,
             sandboxes_enabled=True,

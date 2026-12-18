@@ -11,6 +11,7 @@ __all__ = [
     "CustomDomainDNSRecord",
     "Firewall",
     "FleetOidc",
+    "ImageRegistry",
     "Ingress",
     "ProvisioningSettings",
     "ProvisioningSettingsByoiam",
@@ -99,6 +100,21 @@ class FleetOidc(BaseModel):
     """TenantMappings maps tenant claim values to workspace UUIDs.
 
     At most 500 mappings.
+    """
+
+
+class ImageRegistry(BaseModel):
+    """
+    ImageRegistry is the customer's repository a GCP data plane pulls LangSmith's images from. Omitted when it pulls them from LangSmith's registry.
+    """
+
+    location: str
+    """Location is the repository's location, such as us-central1."""
+
+    repository_id: str
+    """
+    RepositoryID is the repository's ID: 1 to 63 lowercase letters, digits or
+    hyphens, starting with a letter and ending with a letter or digit.
     """
 
 
@@ -275,6 +291,12 @@ class DataPlane(BaseModel):
     firewall: Optional[Firewall] = None
 
     fleet_oidc: Optional[FleetOidc] = None
+
+    image_registry: Optional[ImageRegistry] = None
+    """
+    ImageRegistry is the customer's repository a GCP data plane pulls LangSmith's
+    images from. Omitted when it pulls them from LangSmith's registry.
+    """
 
     ingress: Optional[Ingress] = None
 
