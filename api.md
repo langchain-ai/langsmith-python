@@ -642,6 +642,19 @@ Methods:
 - <code title="get /api/v1/workspaces/current/tag-keys/{tag_key_id}/tag-values">client.workspace_tags.keys.values.<a href="./src/langsmith/resources/workspace_tags/keys/values.py">list</a>(tag_key_id) -> <a href="./src/langsmith/types/workspace_tags/keys/value_list_response.py">ValueListResponse</a></code>
 - <code title="delete /api/v1/workspaces/current/tag-keys/{tag_key_id}/tag-values/{tag_value_id}">client.workspace_tags.keys.values.<a href="./src/langsmith/resources/workspace_tags/keys/values.py">delete</a>(tag_value_id, \*, tag_key_id) -> None</code>
 
+# AuditLogs
+
+Types:
+
+```python
+from langsmith.types import AuditLogListResponse, AuditLogListOperationsResponse
+```
+
+Methods:
+
+- <code title="get /api/v1/audit-logs">client.audit_logs.<a href="./src/langsmith/resources/audit_logs.py">list</a>(\*\*<a href="src/langsmith/types/audit_log_list_params.py">params</a>) -> <a href="./src/langsmith/types/audit_log_list_response.py">SyncItemsCursorLegacyGetPagination[AuditLogListResponse]</a></code>
+- <code title="get /api/v1/audit-logs/operations">client.audit_logs.<a href="./src/langsmith/resources/audit_logs.py">list_operations</a>() -> <a href="./src/langsmith/types/audit_log_list_operations_response.py">AuditLogListOperationsResponse</a></code>
+
 # UserGroups
 
 Types:

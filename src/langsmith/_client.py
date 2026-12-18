@@ -51,6 +51,7 @@ if TYPE_CHECKING:
         sessions,
         ai_search,
         sandboxes,
+        audit_logs,
         evaluators,
         data_planes,
         user_groups,
@@ -69,6 +70,7 @@ if TYPE_CHECKING:
     from .resources.commits import CommitsResource, AsyncCommitsResource
     from .resources.ai_search import AISearchResource, AsyncAISearchResource
     from .resources.runs.runs import RunsResource, AsyncRunsResource
+    from .resources.audit_logs import AuditLogsResource, AsyncAuditLogsResource
     from .resources.evaluators import EvaluatorsResource, AsyncEvaluatorsResource
     from .resources.data_planes import DataPlanesResource, AsyncDataPlanesResource
     from .resources.fleet.fleet import FleetResource, AsyncFleetResource
@@ -289,6 +291,12 @@ class Langsmith(SyncAPIClient):
         from .resources.workspace_tags import WorkspaceTagsResource
 
         return WorkspaceTagsResource(self)
+
+    @cached_property
+    def audit_logs(self) -> AuditLogsResource:
+        from .resources.audit_logs import AuditLogsResource
+
+        return AuditLogsResource(self)
 
     @cached_property
     def user_groups(self) -> UserGroupsResource:
@@ -651,6 +659,12 @@ class AsyncLangsmith(AsyncAPIClient):
         return AsyncWorkspaceTagsResource(self)
 
     @cached_property
+    def audit_logs(self) -> AsyncAuditLogsResource:
+        from .resources.audit_logs import AsyncAuditLogsResource
+
+        return AsyncAuditLogsResource(self)
+
+    @cached_property
     def user_groups(self) -> AsyncUserGroupsResource:
         from .resources.user_groups import AsyncUserGroupsResource
 
@@ -947,6 +961,12 @@ class LangsmithWithRawResponse:
         return WorkspaceTagsResourceWithRawResponse(self._client.workspace_tags)
 
     @cached_property
+    def audit_logs(self) -> audit_logs.AuditLogsResourceWithRawResponse:
+        from .resources.audit_logs import AuditLogsResourceWithRawResponse
+
+        return AuditLogsResourceWithRawResponse(self._client.audit_logs)
+
+    @cached_property
     def user_groups(self) -> user_groups.UserGroupsResourceWithRawResponse:
         from .resources.user_groups import UserGroupsResourceWithRawResponse
 
@@ -1102,6 +1122,12 @@ class AsyncLangsmithWithRawResponse:
         from .resources.workspace_tags import AsyncWorkspaceTagsResourceWithRawResponse
 
         return AsyncWorkspaceTagsResourceWithRawResponse(self._client.workspace_tags)
+
+    @cached_property
+    def audit_logs(self) -> audit_logs.AsyncAuditLogsResourceWithRawResponse:
+        from .resources.audit_logs import AsyncAuditLogsResourceWithRawResponse
+
+        return AsyncAuditLogsResourceWithRawResponse(self._client.audit_logs)
 
     @cached_property
     def user_groups(self) -> user_groups.AsyncUserGroupsResourceWithRawResponse:
@@ -1261,6 +1287,12 @@ class LangsmithWithStreamedResponse:
         return WorkspaceTagsResourceWithStreamingResponse(self._client.workspace_tags)
 
     @cached_property
+    def audit_logs(self) -> audit_logs.AuditLogsResourceWithStreamingResponse:
+        from .resources.audit_logs import AuditLogsResourceWithStreamingResponse
+
+        return AuditLogsResourceWithStreamingResponse(self._client.audit_logs)
+
+    @cached_property
     def user_groups(self) -> user_groups.UserGroupsResourceWithStreamingResponse:
         from .resources.user_groups import UserGroupsResourceWithStreamingResponse
 
@@ -1416,6 +1448,12 @@ class AsyncLangsmithWithStreamedResponse:
         from .resources.workspace_tags import AsyncWorkspaceTagsResourceWithStreamingResponse
 
         return AsyncWorkspaceTagsResourceWithStreamingResponse(self._client.workspace_tags)
+
+    @cached_property
+    def audit_logs(self) -> audit_logs.AsyncAuditLogsResourceWithStreamingResponse:
+        from .resources.audit_logs import AsyncAuditLogsResourceWithStreamingResponse
+
+        return AsyncAuditLogsResourceWithStreamingResponse(self._client.audit_logs)
 
     @cached_property
     def user_groups(self) -> user_groups.AsyncUserGroupsResourceWithStreamingResponse:

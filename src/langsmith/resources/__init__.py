@@ -120,6 +120,14 @@ from .sandboxes import (
     SandboxesResourceWithStreamingResponse,
     AsyncSandboxesResourceWithStreamingResponse,
 )
+from .audit_logs import (
+    AuditLogsResource,
+    AsyncAuditLogsResource,
+    AuditLogsResourceWithRawResponse,
+    AsyncAuditLogsResourceWithRawResponse,
+    AuditLogsResourceWithStreamingResponse,
+    AsyncAuditLogsResourceWithStreamingResponse,
+)
 from .evaluators import (
     EvaluatorsResource,
     AsyncEvaluatorsResource,
@@ -322,6 +330,12 @@ __all__ = [
     "AsyncWorkspaceTagsResourceWithRawResponse",
     "WorkspaceTagsResourceWithStreamingResponse",
     "AsyncWorkspaceTagsResourceWithStreamingResponse",
+    "AuditLogsResource",
+    "AsyncAuditLogsResource",
+    "AuditLogsResourceWithRawResponse",
+    "AsyncAuditLogsResourceWithRawResponse",
+    "AuditLogsResourceWithStreamingResponse",
+    "AsyncAuditLogsResourceWithStreamingResponse",
     "UserGroupsResource",
     "AsyncUserGroupsResource",
     "UserGroupsResourceWithRawResponse",
