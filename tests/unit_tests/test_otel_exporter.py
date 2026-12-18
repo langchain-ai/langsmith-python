@@ -168,6 +168,22 @@ def otel_sdk_exporter():
         provider.shutdown()
 
 
+@pytest.mark.parametrize(("error", "expected_status"), [(None, "OK"), ("service unavailable", "ERROR")])
+def test_span_status_after_progress_update(otel_sdk_exporter, error, expected_status):
+    provider, sink = otel_sdk_exporter
+    exporter = OTELExporter(tracer_provider=provider)
+    run_id = uuid.uuid4()
+    exporter.export_batch([_otel_run_op("post", run_id, run_id, "work")], {})
+    exporter.export_batch([_otel_run_op("patch", run_id, run_id, "work", outputs={"progress": 1})], {})
+    exporter.export_batch(
+        [_otel_run_op("patch", run_id, run_id, "work", end_time="2026-01-01T00:00:02Z", error=error)],
+        {},
+    )
+
+    (span,) = sink.get_finished_spans()
+    assert span.status.status_code.name == expected_status
+
+
 @pytest.mark.parametrize("ended_by", ["post", "patch"])
 def test_ended_span_keeps_only_its_context(otel_sdk_exporter, ended_by):
     """An ended run keeps only its span context, and children exported later still link to it."""
