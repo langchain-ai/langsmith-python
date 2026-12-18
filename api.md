@@ -262,6 +262,18 @@ Methods:
 - <code title="post /api/v2/runs/{run_id}/share">client.runs.share.<a href="./src/langsmith/resources/runs/share.py">create</a>(run_id, \*\*<a href="src/langsmith/types/runs/share_create_params.py">params</a>) -> <a href="./src/langsmith/types/runs/share_create_response.py">ShareCreateResponse</a></code>
 - <code title="delete /api/v2/runs/{trace_id}/share">client.runs.share.<a href="./src/langsmith/resources/runs/share.py">delete</a>(trace_id, \*\*<a href="src/langsmith/types/runs/share_delete_params.py">params</a>) -> None</code>
 
+## Users
+
+Types:
+
+```python
+from langsmith.types.runs import UserQueryResponse
+```
+
+Methods:
+
+- <code title="post /api/v2/runs/users/query">client.runs.users.<a href="./src/langsmith/resources/runs/users.py">query</a>(\*\*<a href="src/langsmith/types/runs/user_query_params.py">params</a>) -> <a href="./src/langsmith/types/runs/user_query_response.py">UserQueryResponse</a></code>
+
 # Threads
 
 Types:

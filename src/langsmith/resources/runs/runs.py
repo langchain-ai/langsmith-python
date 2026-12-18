@@ -14,6 +14,14 @@ from .share import (
     ShareResourceWithStreamingResponse,
     AsyncShareResourceWithStreamingResponse,
 )
+from .users import (
+    UsersResource,
+    AsyncUsersResource,
+    UsersResourceWithRawResponse,
+    AsyncUsersResourceWithRawResponse,
+    UsersResourceWithStreamingResponse,
+    AsyncUsersResourceWithStreamingResponse,
+)
 from ...types import RunType, run_get_url_params, run_query_v2_params, run_retrieve_v2_params
 from ..._httpx import httpx
 from ..._types import Body, Omit, Query, Headers, NotGiven, SequenceNotStr, omit, not_given
@@ -52,6 +60,10 @@ class RunsResource(SyncAPIResource):
     @cached_property
     def share(self) -> ShareResource:
         return ShareResource(self._client)
+
+    @cached_property
+    def users(self) -> UsersResource:
+        return UsersResource(self._client)
 
     @cached_property
     def with_raw_response(self) -> RunsResourceWithRawResponse:
@@ -450,6 +462,10 @@ class AsyncRunsResource(AsyncAPIResource):
     @cached_property
     def share(self) -> AsyncShareResource:
         return AsyncShareResource(self._client)
+
+    @cached_property
+    def users(self) -> AsyncUsersResource:
+        return AsyncUsersResource(self._client)
 
     @cached_property
     def with_raw_response(self) -> AsyncRunsResourceWithRawResponse:
@@ -868,6 +884,10 @@ class RunsResourceWithRawResponse:
     def share(self) -> ShareResourceWithRawResponse:
         return ShareResourceWithRawResponse(self._runs.share)
 
+    @cached_property
+    def users(self) -> UsersResourceWithRawResponse:
+        return UsersResourceWithRawResponse(self._runs.users)
+
 
 class AsyncRunsResourceWithRawResponse:
     def __init__(self, runs: AsyncRunsResource) -> None:
@@ -896,6 +916,10 @@ class AsyncRunsResourceWithRawResponse:
     @cached_property
     def share(self) -> AsyncShareResourceWithRawResponse:
         return AsyncShareResourceWithRawResponse(self._runs.share)
+
+    @cached_property
+    def users(self) -> AsyncUsersResourceWithRawResponse:
+        return AsyncUsersResourceWithRawResponse(self._runs.users)
 
 
 class RunsResourceWithStreamingResponse:
@@ -926,6 +950,10 @@ class RunsResourceWithStreamingResponse:
     def share(self) -> ShareResourceWithStreamingResponse:
         return ShareResourceWithStreamingResponse(self._runs.share)
 
+    @cached_property
+    def users(self) -> UsersResourceWithStreamingResponse:
+        return UsersResourceWithStreamingResponse(self._runs.users)
+
 
 class AsyncRunsResourceWithStreamingResponse:
     def __init__(self, runs: AsyncRunsResource) -> None:
@@ -954,3 +982,7 @@ class AsyncRunsResourceWithStreamingResponse:
     @cached_property
     def share(self) -> AsyncShareResourceWithStreamingResponse:
         return AsyncShareResourceWithStreamingResponse(self._runs.share)
+
+    @cached_property
+    def users(self) -> AsyncUsersResourceWithStreamingResponse:
+        return AsyncUsersResourceWithStreamingResponse(self._runs.users)
