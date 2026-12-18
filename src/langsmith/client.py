@@ -895,6 +895,30 @@ def _serialize_run_key(run: ls_schemas.RunKey, index: int) -> dict[str, str]:
     return body
 
 
+_AQ_ITEMS_MAX_PER_REQUEST = 100
+
+
+def _supports_annotation_queue_items(instance_flags: Optional[dict[str, Any]]) -> bool:
+    return (instance_flags or {}).get("annotation_queue_run_methods_on_items_supported") is True
+
+
+def _annotation_queue_item_batches(
+    *,
+    run_ids: Optional[list[ID_TYPE]],
+    runs: Optional[Sequence[ls_schemas.RunKey]],
+) -> list[list[dict[str, str]]]:
+    """Build `POST .../items` bodies for `add_runs_to_annotation_queue`, at most 100 items each."""
+    if runs is not None:
+        items = [{"item_type": "RUN", **_serialize_run_key(run, i)} for i, run in enumerate(runs)]
+    else:
+        items = [
+            {"item_type": "RUN", "run_id": str(_as_uuid(id_, f"run_ids[{i}]"))} for i, id_ in enumerate(run_ids or [])
+        ]
+    return [
+        items[start : start + _AQ_ITEMS_MAX_PER_REQUEST] for start in range(0, len(items), _AQ_ITEMS_MAX_PER_REQUEST)
+    ]
+
+
 @typing.overload
 def _ensure_uuid(value: Optional[Union[str, uuid.UUID]]) -> uuid.UUID: ...
 
@@ -9386,8 +9410,14 @@ class Client:
         Returns:
             None
         """
-        if runs is not None and run_ids is not None:
+        if (runs is None) == (run_ids is None):
             raise ls_utils.LangSmithUserError("Provide exactly one of `runs` or `run_ids`.")
+        if _supports_annotation_queue_items(self.info.instance_flags):
+            path = _platform_path(self.api_url, f"annotation-queues/{_as_uuid(queue_id, 'queue_id')}/items")
+            for batch in _annotation_queue_item_batches(run_ids=run_ids, runs=runs):
+                response = self.request_with_retries("POST", path, json={"items": batch})
+                ls_utils.raise_for_status_with_text(response)
+            return
         json_body: Union[list[str], list[dict[str, str]]]
         if runs is not None:
             path = f"/annotation-queues/{_as_uuid(queue_id, 'queue_id')}/runs/by-key"
@@ -9423,6 +9453,14 @@ class Client:
         Returns:
             None
         """
+        if _supports_annotation_queue_items(self.info.instance_flags):
+            response = self.request_with_retries(
+                "POST",
+                _platform_path(self.api_url, f"annotation-queues/{_as_uuid(queue_id, 'queue_id')}/items/delete"),
+                json={"run_ids": [str(_as_uuid(run_id, "run_id"))]},
+            )
+            ls_utils.raise_for_status_with_text(response)
+            return
         response = self.request_with_retries(
             "DELETE",
             f"/annotation-queues/{_as_uuid(queue_id, 'queue_id')}/runs/{_as_uuid(run_id, 'run_id')}",

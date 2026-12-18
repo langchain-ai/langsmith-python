@@ -958,6 +958,25 @@ async def test_async_client_info_falls_back_on_error(
 
 @mock.patch("langsmith.async_client.httpx.AsyncClient")
 @pytest.mark.asyncio
+async def test_async_client_info_propagates_cancellation(
+    mock_client_cls: mock.Mock,
+) -> None:
+    """A cancelled /info call stays cancelled, so callers waiting on it stop too."""
+    mock_httpx_client = AsyncMock()
+    mock_httpx_client.base_url = httpx.URL("http://localhost:1984")
+    mock_httpx_client.headers = httpx.Headers()
+    mock_httpx_client.timeout = httpx.Timeout(10)
+    mock_client_cls.return_value = mock_httpx_client
+
+    mock_httpx_client.request.side_effect = asyncio.CancelledError()
+
+    client = AsyncClient(api_url="http://localhost:1984", api_key="test")
+    with pytest.raises(asyncio.CancelledError):
+        await client.info()
+
+
+@mock.patch("langsmith.async_client.httpx.AsyncClient")
+@pytest.mark.asyncio
 @pytest.mark.parametrize("version,expect_warning", [("0.15.9", True), ("0.16.0", False)])
 async def test_async_client_resource_version_check(
     mock_client_cls: mock.Mock,

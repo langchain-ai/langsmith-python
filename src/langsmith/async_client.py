@@ -171,7 +171,7 @@ class AsyncClient:
             )
             ls_utils.raise_for_status_with_text(response)
             self._info = ls_schemas.LangSmithInfo(**response.json())
-        except BaseException as e:
+        except Exception as e:
             logger.warning(f"Failed to get info from {self._api_url}: {repr(e)}")
             self._info = ls_schemas.LangSmithInfo()
         return self._info
@@ -1663,8 +1663,17 @@ class AsyncClient:
             runs (Optional[Sequence[RunKey]]): The runs to add, each with
                 its full lookup key.
         """
-        if runs is not None and run_ids is not None:
+        if (runs is None) == (run_ids is None):
             raise ls_utils.LangSmithUserError("Provide exactly one of `runs` or `run_ids`.")
+        info = await self.info()
+        if ls_client._supports_annotation_queue_items(info.instance_flags):
+            path = ls_client._platform_path(
+                self._api_url, f"annotation-queues/{ls_client._as_uuid(queue_id, 'queue_id')}/items"
+            )
+            for batch in ls_client._annotation_queue_item_batches(run_ids=run_ids, runs=runs):
+                response = await self._arequest_with_retries("POST", path, json={"items": batch})
+                ls_utils.raise_for_status_with_text(response)
+            return
         base = f"/annotation-queues/{ls_client._as_uuid(queue_id, 'queue_id')}/runs"
         json_body: Union[list[str], list[dict[str, str]]]
         if runs is not None:
@@ -1697,6 +1706,17 @@ class AsyncClient:
             run_id (Union[UUID, str]): The ID of the run to be added to the annotation
                 queue.
         """
+        info = await self.info()
+        if ls_client._supports_annotation_queue_items(info.instance_flags):
+            response = await self._arequest_with_retries(
+                "POST",
+                ls_client._platform_path(
+                    self._api_url, f"annotation-queues/{ls_client._as_uuid(queue_id, 'queue_id')}/items/delete"
+                ),
+                json={"run_ids": [str(ls_client._as_uuid(run_id, "run_id"))]},
+            )
+            ls_utils.raise_for_status_with_text(response)
+            return
         response = await self._arequest_with_retries(
             "DELETE",
             f"/annotation-queues/{ls_client._as_uuid(queue_id, 'queue_id')}/runs/{ls_client._as_uuid(run_id, 'run_id')}",

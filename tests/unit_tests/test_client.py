@@ -8382,6 +8382,155 @@ async def test_async_annotation_queue_run_methods_are_deprecated(method: str, re
     assert f"Use {replacement} instead." in messages[0]
 
 
+def _aq_requests(request_mock: mock.Mock) -> list[tuple[str, str, Any]]:
+    return [(c.args[0], c.args[1], c.kwargs["json"]) for c in request_mock.call_args_list]
+
+
+def _aq_flags(enabled: Optional[bool] = True) -> dict[str, Any]:
+    return {} if enabled is None else {"annotation_queue_run_methods_on_items_supported": enabled}
+
+
+@pytest.mark.parametrize("flag,uses_items", [(True, True), (False, False), (None, False)])
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+def test_add_runs_to_annotation_queue_routes_by_instance_flag(flag: Optional[bool], uses_items: bool) -> None:
+    """Backends that report the flag get the items route; others keep the legacy one."""
+    client = Client(
+        api_url="http://localhost:1984",
+        api_key="123",
+        session=mock.Mock(),
+        info=ls_schemas.LangSmithInfo(instance_flags=_aq_flags(flag)),
+    )
+    queue_id = uuid.uuid4()
+    run_id = uuid.uuid4()
+
+    with mock.patch.object(Client, "request_with_retries", return_value=mock.Mock(status_code=200)) as request:
+        client.add_runs_to_annotation_queue(queue_id, run_ids=[run_id])
+
+    if uses_items:
+        expected = (
+            "POST",
+            f"/v1/platform/annotation-queues/{queue_id}/items",
+            {"items": [{"item_type": "RUN", "run_id": str(run_id)}]},
+        )
+    else:
+        expected = ("POST", f"/annotation-queues/{queue_id}/runs", [str(run_id)])
+    assert _aq_requests(request) == [expected]
+
+
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+def test_add_runs_to_annotation_queue_items_stops_at_failed_batch() -> None:
+    """A failed batch raises, and later batches are not sent."""
+    client = Client(
+        api_url="http://localhost:1984",
+        api_key="123",
+        session=mock.Mock(),
+        info=ls_schemas.LangSmithInfo(instance_flags=_aq_flags()),
+    )
+
+    with mock.patch.object(Client, "request_with_retries", side_effect=ls_utils.LangSmithError("boom")) as request:
+        with pytest.raises(ls_utils.LangSmithError):
+            client.add_runs_to_annotation_queue(uuid.uuid4(), run_ids=[uuid.uuid4() for _ in range(101)])
+
+    assert request.call_count == 1
+
+
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+def test_add_runs_to_annotation_queue_items_sends_run_keys_in_batches() -> None:
+    """Run keys keep their lookup fields, and more than 100 runs take several requests."""
+    client = Client(
+        api_url="http://localhost:1984",
+        api_key="123",
+        session=mock.Mock(),
+        info=ls_schemas.LangSmithInfo(instance_flags=_aq_flags()),
+    )
+    queue_id = uuid.uuid4()
+    session_id = uuid.uuid4()
+    start_time = datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
+    runs = [{"run_id": uuid.uuid4(), "session_id": session_id, "start_time": start_time} for _ in range(101)]
+
+    with mock.patch.object(Client, "request_with_retries", return_value=mock.Mock(status_code=200)) as request:
+        client.add_runs_to_annotation_queue(queue_id, runs=runs)
+
+    sent = _aq_requests(request)
+    assert [len(body["items"]) for _, _, body in sent] == [100, 1]
+    assert sent[0][2]["items"][0] == {
+        "item_type": "RUN",
+        "run_id": str(runs[0]["run_id"]),
+        "session_id": str(session_id),
+        "start_time": start_time.isoformat(),
+    }
+
+
+@pytest.mark.parametrize("flag,uses_items", [(True, True), (False, False), (None, False)])
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+def test_delete_run_from_annotation_queue_routes_by_instance_flag(flag: Optional[bool], uses_items: bool) -> None:
+    """Backends that delete items by run ID get the items route; others keep the legacy one."""
+    client = Client(
+        api_url="http://localhost:1984",
+        api_key="123",
+        session=mock.Mock(),
+        info=ls_schemas.LangSmithInfo(instance_flags=_aq_flags(flag)),
+    )
+    queue_id = uuid.uuid4()
+    run_id = uuid.uuid4()
+
+    with mock.patch.object(Client, "request_with_retries", return_value=mock.Mock(status_code=200)) as request:
+        client.delete_run_from_annotation_queue(queue_id, run_id=run_id)
+
+    call = request.call_args
+    if uses_items:
+        assert call.args == ("POST", f"/v1/platform/annotation-queues/{queue_id}/items/delete")
+        assert call.kwargs["json"] == {"run_ids": [str(run_id)]}
+    else:
+        assert call.args == ("DELETE", f"/annotation-queues/{queue_id}/runs/{run_id}")
+
+
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+async def test_async_delete_run_from_annotation_queue_uses_items() -> None:
+    from langsmith.async_client import AsyncClient
+
+    client = AsyncClient(api_url="http://localhost:1984", api_key="123")
+    client._info = ls_schemas.LangSmithInfo(instance_flags=_aq_flags())
+    queue_id = uuid.uuid4()
+    run_id = uuid.uuid4()
+
+    with mock.patch.object(
+        AsyncClient,
+        "_arequest_with_retries",
+        new=mock.AsyncMock(return_value=mock.Mock(status_code=200)),
+    ) as request:
+        await client.delete_run_from_annotation_queue(queue_id, run_id=run_id)
+
+    assert _aq_requests(request) == [
+        ("POST", f"/v1/platform/annotation-queues/{queue_id}/items/delete", {"run_ids": [str(run_id)]})
+    ]
+
+
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+async def test_async_add_runs_to_annotation_queue_uses_items() -> None:
+    from langsmith.async_client import AsyncClient
+
+    client = AsyncClient(api_url="http://localhost:1984", api_key="123")
+    client._info = ls_schemas.LangSmithInfo(instance_flags=_aq_flags())
+    queue_id = uuid.uuid4()
+    run_id = uuid.uuid4()
+
+    with mock.patch.object(
+        AsyncClient,
+        "_arequest_with_retries",
+        new=mock.AsyncMock(return_value=mock.Mock(status_code=200)),
+    ) as request:
+        await client.add_runs_to_annotation_queue(queue_id, run_ids=[run_id])
+
+    assert _aq_requests(request) == [
+        (
+            "POST",
+            f"/v1/platform/annotation-queues/{queue_id}/items",
+            {"items": [{"item_type": "RUN", "run_id": str(run_id)}]},
+        )
+    ]
+
+
 def _gtr_example_id() -> uuid.UUID:
     return uuid.UUID("11111111-1111-1111-1111-111111111111")
 
