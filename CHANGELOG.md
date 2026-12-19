@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.18.1](https://github.com/langchain-ai/langsmith-python/compare/v0.18.0...v0.18.1) (2026-12-19)
+
+
+### Features
+
+* **annotation-queues:** delete queue items by run ID ([b0e280b](https://github.com/langchain-ai/langsmith-python/commit/b0e280b691f1974b7de19a45606bc62ed485b772))
+* **annotation-queues:** expose queue reviewers in the SDKs, CLI and MCP ([dbdaa8a](https://github.com/langchain-ai/langsmith-python/commit/dbdaa8af2dc872e96c954c0814725e0fa4e8ff4d))
+* **byoc:** let GCP data planes name a customer image registry at creation ([b5e25b0](https://github.com/langchain-ai/langsmith-python/commit/b5e25b0a0fde16bcb42ca15c930d4f60ab5f9f81))
+* **cli:** add projects update-v2 and deprecate projects update ([faf5292](https://github.com/langchain-ai/langsmith-python/commit/faf5292b173e7ad09dc10eb7c1c8b47bffb9dd50))
+* **cli:** expose audit logs in the SDKs, CLI and MCP catalog ([abca895](https://github.com/langchain-ai/langsmith-python/commit/abca8959407959d73ee664efb99e6274f8be411e))
+* **cli:** expose run rule create as evaluators create-rule ([ad74aff](https://github.com/langchain-ai/langsmith-python/commit/ad74aff992ee24eccc3561fe29fd26df79b678f8))
+* **cli:** expose the runs users query in the SDKs, CLI and MCP catalog ([da15e34](https://github.com/langchain-ai/langsmith-python/commit/da15e34d66010d798e30f5bb31e4733314e8ff60))
+* **fleet:** show agents shared across workspaces ([494777a](https://github.com/langchain-ai/langsmith-python/commit/494777a289afc78ab6191371fb891fe20d805b63))
+* **sandboxes:** run a startup command on every boot without memory ([1feb5e5](https://github.com/langchain-ai/langsmith-python/commit/1feb5e55c425b80df51deabb0217272dc1fb4c27))
+* **saved-views:** add a cursor-paginated v2 list of a project's saved views ([59486d8](https://github.com/langchain-ai/langsmith-python/commit/59486d807f14a47addd7a96938c194b87fd22235))
+* **sdks:** move legacy annotation queue methods to the items endpoints ([ff2782f](https://github.com/langchain-ai/langsmith-python/commit/ff2782f8583b2e868c68616bedf63f02985747e3))
+
+
+### Bug Fixes
+
+* **fleet:** enforce ownership, inventory, and grant cleanup boundaries ([c249c9b](https://github.com/langchain-ai/langsmith-python/commit/c249c9b241e7cb69b46fbf3c22dff5dc2cd16aa6))
+* **sdk:** exclude replica endpoints from trace metadata ([d00afc6](https://github.com/langchain-ai/langsmith-python/commit/d00afc6e0ca74df19ca2acaa789418def907ab88))
+
+
+### Documentation
+
+* use v2 filters in query API references ([f717e25](https://github.com/langchain-ai/langsmith-python/commit/f717e251d374c81ba5cdc97dc36779d551311319))
+
 ## [0.18.0](https://github.com/langchain-ai/langsmith-python/compare/v0.17.0...v0.18.0) (2026-12-17)
 
 
