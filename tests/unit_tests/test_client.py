@@ -3128,6 +3128,78 @@ def test__dumps_json_type_object_serializes_as_str():
     assert isinstance(_orjson.loads(_dumps_json({"cls": WithClassLevelToDict}))["cls"], str)
 
 
+def test__dumps_json_plain_container_cycles():
+    """Plain dict/list cycles are collapsed to markers instead of raising RecursionError."""
+    d: dict = {}
+    d["self"] = d
+    assert _orjson.loads(_dumps_json({"cyclic": d})) == {"cyclic": {"self": "{...}"}}
+
+    lst: list = []
+    lst.append(lst)
+    assert _orjson.loads(_dumps_json({"cyclic": lst})) == {"cyclic": ["[...]"]}
+
+    # A cycle that alternates between container types, at the top level.
+    outer: dict = {"a": [1]}
+    outer["a"].append(outer)
+    assert _orjson.loads(_dumps_json(outer)) == {"a": [1, "{...}"]}
+
+    # A cycle through a tuple, which can only be built via a mutable member.
+    holder: list = []
+    tup = (holder,)
+    holder.append(tup)
+    assert _orjson.loads(_dumps_json({"t": tup})) == {"t": [["(...)"]]}
+
+
+def test__dumps_json_cycle_keeps_shared_references_and_fallback_behavior():
+    shared = {"k": 1}
+    d: dict = {"a": shared, "b": shared, "c": [shared, shared], (1, 2): "tuple key"}
+    d["self"] = d
+    # Repeated (non-cyclic) references are serialized in full; non-str keys
+    # are still normalized on the retry.
+    assert _orjson.loads(_dumps_json(d)) == {
+        "a": {"k": 1},
+        "b": {"k": 1},
+        "c": [{"k": 1}, {"k": 1}],
+        "(1, 2)": "tuple key",
+        "self": "{...}",
+    }
+
+
+def test__dumps_json_cycle_still_masks_secrets():
+    from langsmith.secret import LANGSMITH_SECRET_MASK, LangSmithSecret
+
+    d: dict = {"key": LangSmithSecret("sk-very-secret")}
+    d["self"] = d
+    serialized = _dumps_json({"cyclic": d})
+    assert b"sk-very-secret" not in serialized
+    assert _orjson.loads(serialized) == {"cyclic": {"key": LANGSMITH_SECRET_MASK, "self": "{...}"}}
+
+
+def _nested_dicts(depth: int) -> dict:
+    root: dict = {}
+    node = root
+    for _ in range(depth):
+        node["k"] = {}
+        node = node["k"]
+    return root
+
+
+def test__dumps_json_nesting_deeper_than_the_stack():
+    serialized = _dumps_json({"deep": _nested_dicts(sys.getrecursionlimit() * 2)})
+    assert b'"{...}"' in serialized
+    # Still valid JSON (stdlib json, since orjson.loads caps nesting depth).
+    assert json.loads(serialized)["deep"]["k"]["k"]
+
+
+def test__dumps_json_moderate_nesting_is_unchanged():
+    # Deeper than orjson's limit, so this takes the stdlib fallback, but well
+    # within the stack: it must still serialize in full, without markers.
+    value = {"deep": _nested_dicts(300)}
+    serialized = _dumps_json(value)
+    assert b"{...}" not in serialized
+    assert json.loads(serialized) == value
+
+
 @patch("langsmith.client.requests.Session", autospec=True)
 def test_host_url(_: MagicMock) -> None:
     client = Client(api_url="https://api.foobar.com/api", api_key="API_KEY")
