@@ -94,9 +94,29 @@ def endpoint(socket_enabled):
 
 @pytest.fixture
 def no_sleep():
-    """Keep urllib3's backoff decisions, drop the wall-clock cost."""
-    with mock.patch("urllib3.util.retry.time.sleep") as slept:
-        yield slept
+    """Keep urllib3's backoff decisions, drop the wall-clock cost.
+
+    Patching ``time.sleep`` is process-wide -- ``urllib3.util.retry.time``
+    is the stdlib ``time`` module -- so a mock would also record sleeps from
+    background threads (e.g. a client retrying ``GET /info`` against the
+    real API when there is no network). Only sleeps from the thread running
+    the test count; the client retries under test are synchronous and run
+    on that thread.
+    """
+    test_thread = threading.get_ident()
+    calls = []
+
+    def _sleep(seconds):
+        if threading.get_ident() == test_thread:
+            calls.append(mock.call(seconds))
+
+    class _Slept:
+        @property
+        def call_args_list(self):
+            return calls
+
+    with mock.patch("urllib3.util.retry.time.sleep", _sleep):
+        yield _Slept()
 
 
 def _ops(n_runs=1):
