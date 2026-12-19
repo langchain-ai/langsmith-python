@@ -46,7 +46,12 @@ from ._tools import (
     get_parent_run_tree,
     set_parent_run_tree,
 )
-from ._transcripts import LLM_RUN_NAME, reconcile_from_transcripts, release_held_tool_runs
+from ._transcripts import (
+    LLM_RUN_NAME,
+    reconcile_from_transcripts,
+    release_held_tool_runs,
+    wait_for_final_transcript_entry,
+)
 from ._usage import extract_usage_metadata
 
 logger = logging.getLogger(__name__)
@@ -741,6 +746,11 @@ def instrument_claude_client(original_class: Any) -> None:
                     with _caller_scope():
                         yield msg
                 _end_run()
+                if result_message is not None:
+                    # The final reply's usage only comes from the transcript,
+                    # and the CLI may still be writing that entry. Wait for it
+                    # (bounded) so the reconcile below can read it.
+                    await wait_for_final_transcript_entry(tracker, session)
             except GeneratorExit:
                 # Consumer closed the stream before a ResultMessage arrived.
                 logger.debug("Claude Agent stream closed by consumer; ending run %s", run.id)

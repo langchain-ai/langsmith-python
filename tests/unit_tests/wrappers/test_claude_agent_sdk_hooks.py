@@ -2318,3 +2318,140 @@ class TestReceiveMessagesInstrumented:
         assert root_runs[0].end_time is not None
         assert len(root_runs[0].child_runs) == 2
         assert all(c.parent_run_id == root_runs[0].id for c in root_runs[0].child_runs)
+
+
+class TestFinalTranscriptEntry:
+    """The final reply's usage only comes from its transcript entry.
+
+    The CLI writes that entry at about the moment it sends ``ResultMessage``,
+    so the reconcile at the end of a response must wait for it (bounded).
+    """
+
+    _FINAL_ENTRY = {
+        "type": "assistant",
+        "message": {
+            "id": "msg_final",
+            "stop_reason": "end_turn",
+            "usage": {"input_tokens": 12, "output_tokens": 5},
+        },
+    }
+
+    def _tracker(self, message_id="msg_final"):
+        from langsmith.integrations.claude_agent_sdk._client import TurnLifecycle
+
+        tracker = TurnLifecycle()
+        tracker.last_main_run = _streamed_llm_run(_make_parent_run(), message_id=message_id, stop_reason=None)
+        return tracker
+
+    def test_response_waits_for_a_late_final_entry(self, tmp_path, monkeypatch):
+        import json
+
+        from langsmith import Client
+        from langsmith.integrations.claude_agent_sdk import _client as _client_module
+        from langsmith.integrations.claude_agent_sdk._client import (
+            instrument_claude_client,
+        )
+        from langsmith.run_helpers import tracing_context
+
+        root_runs = []
+        real_trace = _client_module.trace
+
+        class RecordingTrace(real_trace):
+            def _setup(self):
+                run = super()._setup()
+                root_runs.append(run)
+                return run
+
+        monkeypatch.setattr(_client_module, "trace", RecordingTrace)
+
+        transcript = tmp_path / "main.jsonl"
+        transcript.write_text("")
+        final_entry = self._FINAL_ENTRY
+
+        def write_final_entry():
+            with open(transcript, "a") as f:
+                f.write(json.dumps(final_entry) + "\n")
+
+        class LateTranscript(FakeSDKClient):
+            async def receive_messages(self):
+                yield AssistantMessage("done", "msg_final")
+                self._ls_session.main_transcript_path = str(transcript)
+                # The CLI is still writing the entry when ResultMessage arrives.
+                asyncio.get_running_loop().call_later(0.05, write_final_entry)
+                yield ResultMessage()
+
+        instrument_claude_client(LateTranscript)
+
+        async def main():
+            client = LateTranscript()
+            await client.query("hi")
+            stream = client.receive_messages()
+            async for msg in stream:
+                if isinstance(msg, ResultMessage):
+                    break
+            await stream.aclose()
+
+        mock_client = Client(session=MagicMock(), api_key="test", auto_batch_tracing=False)
+        with tracing_context(enabled=True, client=mock_client):
+            asyncio.run(main())
+
+        assert len(root_runs) == 1
+        llm_runs = [c for c in root_runs[0].child_runs if c.run_type == "llm"]
+        assert len(llm_runs) == 1
+        usage = llm_runs[0].extra["metadata"].get("usage_metadata")
+        assert usage is not None
+        assert usage["input_tokens"] == 12
+        assert usage["output_tokens"] == 5
+        assert llm_runs[0].outputs["stop_reason"] == "end_turn"
+
+    def test_returns_at_once_when_the_entry_is_on_disk(self, tmp_path):
+        from langsmith.integrations.claude_agent_sdk._transcripts import (
+            wait_for_final_transcript_entry,
+        )
+
+        session = _hooks_module.SessionState()
+        session.main_transcript_path = _write_transcript(tmp_path / "main.jsonl", [self._FINAL_ENTRY])
+
+        found = asyncio.run(wait_for_final_transcript_entry(self._tracker(), session, timeout=10))
+
+        assert found is True
+
+    def test_gives_up_after_the_timeout(self, tmp_path):
+        import time
+
+        from langsmith.integrations.claude_agent_sdk._transcripts import (
+            wait_for_final_transcript_entry,
+        )
+
+        session = _hooks_module.SessionState()
+        # Only a partial chunk: the entry with the stop reason never arrives.
+        session.main_transcript_path = _write_transcript(
+            tmp_path / "main.jsonl",
+            [{"type": "assistant", "message": {"id": "msg_final", "stop_reason": None}}],
+        )
+
+        start = time.monotonic()
+        found = asyncio.run(wait_for_final_transcript_entry(self._tracker(), session, timeout=0.1, poll_interval=0.01))
+
+        assert found is False
+        assert time.monotonic() - start < 2
+
+    @pytest.mark.parametrize("case", ["no_path", "missing_file", "no_main_turn"])
+    def test_does_not_wait_without_a_transcript_or_main_turn(self, tmp_path, case):
+        from langsmith.integrations.claude_agent_sdk._client import TurnLifecycle
+        from langsmith.integrations.claude_agent_sdk._transcripts import (
+            wait_for_final_transcript_entry,
+        )
+
+        session = _hooks_module.SessionState()
+        tracker = self._tracker()
+        if case == "missing_file":
+            session.main_transcript_path = str(tmp_path / "missing.jsonl")
+        elif case == "no_main_turn":
+            session.main_transcript_path = _write_transcript(tmp_path / "main.jsonl", [])
+            tracker = TurnLifecycle()
+
+        # A long timeout: these cases must return without polling at all.
+        found = asyncio.run(wait_for_final_transcript_entry(tracker, session, timeout=30))
+
+        assert found is False
