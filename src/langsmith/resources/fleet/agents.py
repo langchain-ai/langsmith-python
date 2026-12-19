@@ -124,8 +124,9 @@ class AgentsResource(SyncAPIResource):
         `access_level=read`. The alternate `audience=tenant` view returns only the
         workspace-shared agents (those whose `permissions.visibility` is `tenant`). The
         `audience=workspace_admin` view returns every agent in the workspace, including
-        private agents the caller can't otherwise see, and requires workspace admin.
-        System-created defaults are always excluded.
+        private agents the caller can't otherwise see. It requires `fleet-agents:read`
+        and `workspaces:resources:read-metadata`. This access is audited. System-created
+        defaults are always excluded.
 
         Each item carries two caller-relative fields that describe the authenticated
         user's relationship to that agent:
@@ -153,7 +154,8 @@ class AgentsResource(SyncAPIResource):
 
           audience: Scope of agents to return. `user` (default) returns owned + directly-shared.
               `tenant` returns workspace-shared only. `workspace_admin` returns every agent in
-              the workspace and requires workspace admin.
+              the workspace and requires `workspaces:resources:read-metadata` in addition to
+              `fleet-agents:read`.
 
           cursor: Opaque pagination cursor returned by the previous list call.
 
@@ -307,8 +309,9 @@ class AsyncAgentsResource(AsyncAPIResource):
         `access_level=read`. The alternate `audience=tenant` view returns only the
         workspace-shared agents (those whose `permissions.visibility` is `tenant`). The
         `audience=workspace_admin` view returns every agent in the workspace, including
-        private agents the caller can't otherwise see, and requires workspace admin.
-        System-created defaults are always excluded.
+        private agents the caller can't otherwise see. It requires `fleet-agents:read`
+        and `workspaces:resources:read-metadata`. This access is audited. System-created
+        defaults are always excluded.
 
         Each item carries two caller-relative fields that describe the authenticated
         user's relationship to that agent:
@@ -336,7 +339,8 @@ class AsyncAgentsResource(AsyncAPIResource):
 
           audience: Scope of agents to return. `user` (default) returns owned + directly-shared.
               `tenant` returns workspace-shared only. `workspace_admin` returns every agent in
-              the workspace and requires workspace admin.
+              the workspace and requires `workspaces:resources:read-metadata` in addition to
+              `fleet-agents:read`.
 
           cursor: Opaque pagination cursor returned by the previous list call.
 

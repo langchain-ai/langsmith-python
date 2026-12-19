@@ -22,7 +22,8 @@ class AgentListParams(TypedDict, total=False):
 
     `user` (default) returns owned + directly-shared. `tenant` returns
     workspace-shared only. `workspace_admin` returns every agent in the workspace
-    and requires workspace admin.
+    and requires `workspaces:resources:read-metadata` in addition to
+    `fleet-agents:read`.
     """
 
     cursor: str
