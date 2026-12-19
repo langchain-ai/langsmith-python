@@ -1,9 +1,12 @@
 import json
+import os
+import signal
 import subprocess
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import pytest
 
+from langsmith.integrations import throng
 from langsmith.integrations.throng import create_throng_target
 from langsmith import run_helpers as rh
 from langsmith.evaluation._runner import _ensure_traceable
@@ -17,11 +20,11 @@ def test_evaluation_target(tmp_path, monkeypatch, install):
         "outcome": {"text": "Review parser", "stopped": None},
         "cost": {"total": {"input_tokens": 2, "output_tokens": 6, "calls": 1, "private": 42}},
     }
-    launch = Mock(return_value=Mock(stdout='{"type":"session.turn","text":"private"}\n' + json.dumps(result)))
+    launch = Mock(return_value='{"type":"session.turn","text":"private"}\n' + json.dumps(result))
     binary = str(tmp_path / "throng") if install else "throng"
     if install:
-        launch.side_effect = [Mock(stdout=""), Mock(stdout=binary), launch.return_value]
-    monkeypatch.setattr(subprocess, "run", launch)
+        launch.side_effect = ["", binary, launch.return_value]
+    monkeypatch.setattr(throng, "_execute", launch)
     runs = []
     target = create_throng_target(tmp_path, install=install)
     assert _ensure_traceable(target) is target
@@ -40,8 +43,8 @@ def test_evaluation_target(tmp_path, monkeypatch, install):
             "throng",
         ]
     assert launch.call_args.args[0] == [binary, "--repo", ".", "--mode", "plan", "--json", "-p", "-"]
-    assert launch.call_args.kwargs["input"] == prompt
-    assert launch.call_args.kwargs["cwd"] == tmp_path.resolve()
+    assert launch.call_args.args[3] == prompt
+    assert launch.call_args.args[1] == tmp_path.resolve()
     assert runs[0].inputs == {"prompt": prompt}
     assert runs[0].metadata["throng_input_tokens"] == 2
     assert runs[0].metadata["throng_output_tokens"] == 6
@@ -52,14 +55,14 @@ def test_evaluation_target(tmp_path, monkeypatch, install):
     "output", ["", "{", '{"type":"result","exit_code":0,"outcome":{"text":"partial","stopped":"budget"}}']
 )
 def test_incomplete(tmp_path, monkeypatch, output):
-    monkeypatch.setattr(subprocess, "run", Mock(return_value=Mock(stdout=output)))
+    monkeypatch.setattr(throng, "_execute", Mock(return_value=output))
     with pytest.raises(RuntimeError, match="complete plan"):
         create_throng_target(tmp_path)({"prompt": "Review parser"})
 
 
 def test_reject_overrides_before_launch(tmp_path, monkeypatch):
     launch = Mock()
-    monkeypatch.setattr(subprocess, "run", launch)
+    monkeypatch.setattr(throng, "_execute", launch)
     target = create_throng_target(tmp_path)
     with pytest.raises(ValueError, match="prompt"):
         target({"prompt": " "})
@@ -70,7 +73,18 @@ def test_reject_overrides_before_launch(tmp_path, monkeypatch):
 
 
 def test_process_failure(tmp_path, monkeypatch):
-    monkeypatch.setattr(subprocess, "run", Mock(side_effect=subprocess.TimeoutExpired("private", 1)))
+    launch = MagicMock()
+    process = launch.return_value.__enter__.return_value
+    process.communicate.side_effect = subprocess.TimeoutExpired("private", 1)
+    monkeypatch.setattr(subprocess, "Popen", launch)
+    killpg = Mock()
+    monkeypatch.setattr(os, "killpg", killpg, raising=False)
     with pytest.raises(RuntimeError, match="Throng failed") as exc:
         create_throng_target(tmp_path)({"prompt": "test"})
     assert "private" not in str(exc.value)
+    process.communicate.assert_called_once_with("test", timeout=300)
+    if os.name == "posix":
+        assert launch.call_args.kwargs["start_new_session"]
+        killpg.assert_called_once_with(process.pid, signal.SIGKILL)
+    else:
+        process.kill.assert_called_once_with()

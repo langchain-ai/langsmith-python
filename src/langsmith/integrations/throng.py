@@ -1,6 +1,8 @@
 """Run repository-aware Throng plans as LangSmith evaluation targets."""
 
 import json
+import os
+import signal
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
@@ -9,6 +11,33 @@ from typing import Any
 from langsmith import run_helpers as rh
 
 _RELEASE = "aqua:Mattbusel/throng@0.5.20"
+
+
+def _execute(args: list[str], root: Path, timeout: float, prompt: str | None = None) -> str:
+    with subprocess.Popen(
+        args,
+        cwd=root,
+        stdin=subprocess.PIPE if prompt is not None else subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        encoding="utf-8",
+        start_new_session=os.name == "posix",
+    ) as process:
+        try:
+            stdout, _ = process.communicate(prompt, timeout=timeout)
+        except BaseException:
+            # Tools can outlive the CLI and hold the output pipe open.
+            try:
+                if os.name == "posix":
+                    os.killpg(process.pid, signal.SIGKILL)
+                else:
+                    process.kill()
+            except ProcessLookupError:
+                pass
+            raise
+        if process.returncode:
+            raise subprocess.CalledProcessError(process.returncode, args)
+        return stdout
 
 
 def create_throng_target(
@@ -29,6 +58,8 @@ def create_throng_target(
     Throng can retain session data, run tools and send repository context to
     the configured model provider, which can incur charges. Plan mode is not
     an OS sandbox. LangSmith tracing records prompts, plans and usage totals.
+    Timeout applies per command. On POSIX it terminates the process group,
+    while on Windows it terminates only the direct child.
     """
     root = Path(repository).resolve(strict=True)
     if not root.is_dir() or timeout <= 0:
@@ -46,34 +77,16 @@ def create_throng_target(
             if install:
                 # Launch the executable directly so timeout targets the agent.
                 for args in (["install", _RELEASE], ["which", "--tool", _RELEASE, "throng"]):
-                    binary = subprocess.run(
-                        ["mise", "--no-config", *args],
-                        cwd=root,
-                        stdin=subprocess.DEVNULL,
-                        stdout=subprocess.PIPE,
-                        stderr=subprocess.DEVNULL,
-                        encoding="utf-8",
-                        timeout=timeout,
-                        check=True,
-                    ).stdout.strip()
+                    binary = _execute(["mise", "--no-config", *args], root, timeout).strip()
                 if not Path(binary).is_absolute():
                     raise RuntimeError("Could not resolve the installed Throng executable")
-            result = subprocess.run(
-                [binary, "--repo", ".", "--mode", "plan", "--json", "-p", "-"],
-                cwd=root,
-                input=prompt,
-                encoding="utf-8",
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                timeout=timeout,
-                check=True,
-            )
+            result = _execute([binary, "--repo", ".", "--mode", "plan", "--json", "-p", "-"], root, timeout, prompt)
         except (OSError, subprocess.SubprocessError, UnicodeError):
             raise RuntimeError("Throng failed. Check the CLI installation, model and timeout.") from None
         # Earlier lines include tool events and context that should not become
         # evaluation output. Never fall back to a partial answer.
         try:
-            final = json.loads(result.stdout.rstrip().splitlines()[-1])
+            final = json.loads(result.rstrip().splitlines()[-1])
             outcome = final["outcome"]
             text = outcome["text"]
             if (
