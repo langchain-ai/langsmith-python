@@ -195,4 +195,7 @@ class Volume(TypedDict, total=False):
     """Volume is the volume's ID or name."""
 
     read_only: bool
-    """ReadOnly mounts the volume read-only; many sandboxes may do so at once."""
+    """ReadOnly mounts the volume read-only; many sandboxes may do so at once.
+
+    Deprecated: multi-sandbox access is moving to volume-level access_mode.
+    """

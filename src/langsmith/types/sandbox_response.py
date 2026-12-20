@@ -36,6 +36,10 @@ class Volume(BaseModel):
     mount_path: Optional[str] = None
 
     read_only: Optional[bool] = None
+    """ReadOnly reports whether the volume is mounted read-only.
+
+    Deprecated: multi-sandbox access is moving to volume-level access_mode.
+    """
 
     volume_id: Optional[str] = None
 
