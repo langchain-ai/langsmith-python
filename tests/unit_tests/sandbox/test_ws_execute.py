@@ -68,6 +68,17 @@ class TestBuildWsUrl:
     def test_http_to_ws(self):
         assert _build_ws_url("http://localhost:8080/sb-123") == ("ws://localhost:8080/sb-123/execute/ws")
 
+    def test_strips_trailing_slash(self):
+        assert _build_ws_url("https://example.com/sb-123/") == ("wss://example.com/sb-123/execute/ws")
+
+    def test_rewrites_only_scheme(self):
+        assert _build_ws_url("https://example.com/sb-123?next=http://x") == (
+            "wss://example.com/sb-123/execute/ws?next=http://x"
+        )
+
+    def test_handles_uppercase_scheme(self):
+        assert _build_ws_url("HTTPS://example.com/sb-123/") == ("wss://example.com/sb-123/execute/ws")
+
 
 class TestBuildAuthHeaders:
     def test_builds_header(self):
