@@ -16,6 +16,7 @@ from langsmith import AsyncLangsmith
 from langsmith._httpx import httpx
 from langsmith.client import Client, _get_openapi_base_url
 from langsmith._internal._beta_decorator import suppress_deprecation_warning
+from langsmith._internal._openapi_auth import AsyncClient as GeneratedAsyncClient
 from langsmith._compat import cached_property
 from langsmith.resources.sandboxes.sandboxes import (
     AsyncSandboxesResource,
@@ -174,7 +175,8 @@ class AsyncSandboxes(AsyncSandboxesResource):
             default_endpoint=_get_default_api_endpoint,
         )
         # The generated resource this extends is the wrapped client's own.
-        super().__init__(self._ls_client._get_langsmith_api())
+        self._owned_api: Optional[GeneratedAsyncClient] = None
+        super().__init__(self._get_api())
         self._api_key = resolved_api_key
         # A client constructed here is closed with this one, unless a converted client shares it.
         self._owns_ls_client = client is None
@@ -188,7 +190,7 @@ class AsyncSandboxes(AsyncSandboxesResource):
         if self._default_headers:
             client_headers = merge_headers(client_headers, self._default_headers)
         # Requests go out on the wrapped client's transport, under this client's retry policy.
-        transport = AsyncRetryTransport(max_retries=max_retries, transport=AsyncClientTransport(self._ls_client))
+        transport = AsyncRetryTransport(max_retries=max_retries, transport=AsyncClientTransport(self._get_api))
         # The wrapped client's auth is read per request: a profile's token expires in minutes.
         self._http = httpx.AsyncClient(
             transport=transport, timeout=timeout, headers=client_headers, auth=self._client_auth
@@ -196,6 +198,13 @@ class AsyncSandboxes(AsyncSandboxesResource):
         self._registries_client: Optional[AsyncLangsmith] = None
         # Set when the registries client is a view of the wrapped client's API, whose connections are not ours.
         self._registries_on_ls_client = False
+
+    def _get_api(self) -> GeneratedAsyncClient:
+        return self._owned_api if self._owned_api is not None else self._ls_client._get_langsmith_api()
+
+    def _use_owned_api(self, api: GeneratedAsyncClient) -> None:
+        self._owned_api = api
+        super().__init__(api)
 
     def _trace_sandbox(self, name: str) -> Optional[str]:
         """Attach metadata when the sandbox ID is already known."""
@@ -266,7 +275,7 @@ class AsyncSandboxes(AsyncSandboxesResource):
                 options: dict[str, Any] = {"base_url": api_root}
                 if self._default_headers:
                     options["default_headers"] = self._default_headers
-                self._registries_client = self._ls_client._get_langsmith_api().with_options(**options)
+                self._registries_client = self._get_api().with_options(**options)
                 self._registries_on_ls_client = True
             else:
                 self._registries_client = AsyncLangsmith(
@@ -333,18 +342,21 @@ class AsyncSandboxes(AsyncSandboxesResource):
         # Same wrapped client, same decision about its credentials and the data planes they may reach.
         converted._client_auth = self._client_auth
         converted._http.auth = self._client_auth or httpx.Auth()  # the base class adds nothing
-        self._owns_ls_client = False
+        if self._owns_ls_client or self._owned_api is not None:
+            converted._use_owned_api(cast(Client, self._ls_client)._new_langsmith_api_sync())
         return converted
 
     async def aclose(self) -> None:
         """Close the async HTTP client.
 
-        A ``langsmith.Client`` that was passed in, or that a converted client
-        shares, is left open.
+        Caller-supplied and shared main clients are left open. An independent
+        async pool created by conversion is closed.
         """
         await self._http.aclose()
         if self._registries_client is not None and not self._registries_on_ls_client:
             await self._registries_client.close()
+        if self._owned_api is not None:
+            await self._owned_api.close()
         if self._owns_ls_client:
             self._owns_ls_client = False
             # Nothing was traced through this client, so there is nothing to wait for.

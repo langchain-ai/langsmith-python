@@ -18,7 +18,9 @@ from langsmith._httpx import httpx
 from langsmith.sandbox._exceptions import SandboxConnectionError
 
 if TYPE_CHECKING:
-    from langsmith.sandbox._auth import WrappedClient
+    from collections.abc import Callable
+
+    from langsmith._internal._openapi_auth import AsyncClient, SyncClient
 
 logger = logging.getLogger(__name__)
 
@@ -221,11 +223,11 @@ class ClientTransport(httpx.BaseTransport):
     ``RetryTransport`` around this one, not the main client's retry policy.
     """
 
-    def __init__(self, client: WrappedClient) -> None:
-        self._client = client
+    def __init__(self, get_api: Callable[[], SyncClient]) -> None:
+        self._get_api = get_api
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
-        http = self._client._get_langsmith_api_sync()._client
+        http = self._get_api()._client
         transport_for_url = getattr(http, "_transport_for_url", None)
         if transport_for_url is None:
             return http.send(request, stream=True, follow_redirects=False)
@@ -235,11 +237,11 @@ class ClientTransport(httpx.BaseTransport):
 class AsyncClientTransport(httpx.AsyncBaseTransport):
     """Async equivalent of ``ClientTransport``."""
 
-    def __init__(self, client: WrappedClient) -> None:
-        self._client = client
+    def __init__(self, get_api: Callable[[], AsyncClient]) -> None:
+        self._get_api = get_api
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
-        http = self._client._get_langsmith_api()._client
+        http = self._get_api()._client
         transport_for_url = getattr(http, "_transport_for_url", None)
         if transport_for_url is None:
             return await http.send(request, stream=True, follow_redirects=False)

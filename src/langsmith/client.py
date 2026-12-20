@@ -1635,48 +1635,54 @@ class Client:
             pool=self._timeout[0],
         )
 
-    def _get_langsmith_api(self) -> LangsmithOpenAPIClient:
-        if self._langsmith_api is None:
-            base_url = _get_openapi_base_url(self.api_url)
-            timeout = self._openapi_timeout()
-            http_client = None
-            if self._session_provided:
-                http_client = _AsyncHttpxClientWrapper(
-                    base_url=base_url,
-                    timeout=timeout,
-                    **_httpx_kwargs_from_session(self.session),
-                )
-            self._langsmith_api = LangsmithOpenAPIClient(
-                header_provider=self._aget_openapi_headers,
-                api_key=self._api_key,
-                tenant_id=str(self._workspace_id) if self._workspace_id else None,
+    def _new_langsmith_api(self) -> LangsmithOpenAPIClient:
+        base_url = _get_openapi_base_url(self.api_url)
+        timeout = self._openapi_timeout()
+        http_client = None
+        if self._session_provided:
+            http_client = _AsyncHttpxClientWrapper(
                 base_url=base_url,
                 timeout=timeout,
-                default_headers=_openapi_auth._normalize_headers(self._headers) or None,
-                http_client=http_client,
+                **_httpx_kwargs_from_session(self.session),
             )
+        return LangsmithOpenAPIClient(
+            header_provider=self._aget_openapi_headers,
+            api_key=self._api_key,
+            tenant_id=str(self._workspace_id) if self._workspace_id else None,
+            base_url=base_url,
+            timeout=timeout,
+            default_headers=_openapi_auth._normalize_headers(self._headers) or None,
+            http_client=http_client,
+        )
+
+    def _get_langsmith_api(self) -> LangsmithOpenAPIClient:
+        if self._langsmith_api is None:
+            self._langsmith_api = self._new_langsmith_api()
         return self._langsmith_api
+
+    def _new_langsmith_api_sync(self) -> SyncLangsmithOpenAPIClient:
+        base_url = _get_openapi_base_url(self.api_url)
+        timeout = self._openapi_timeout()
+        http_client = None
+        if self._session_provided:
+            http_client = _SyncHttpxClientWrapper(
+                base_url=base_url,
+                timeout=timeout,
+                **_httpx_kwargs_from_session(self.session),
+            )
+        return SyncLangsmithOpenAPIClient(
+            header_provider=self._current_openapi_headers,
+            api_key=self._api_key,
+            tenant_id=str(self._workspace_id) if self._workspace_id else None,
+            base_url=base_url,
+            timeout=timeout,
+            default_headers=_openapi_auth._normalize_headers(self._headers) or None,
+            http_client=http_client,
+        )
 
     def _get_langsmith_api_sync(self) -> SyncLangsmithOpenAPIClient:
         if self._langsmith_api_sync is None:
-            base_url = _get_openapi_base_url(self.api_url)
-            timeout = self._openapi_timeout()
-            http_client = None
-            if self._session_provided:
-                http_client = _SyncHttpxClientWrapper(
-                    base_url=base_url,
-                    timeout=timeout,
-                    **_httpx_kwargs_from_session(self.session),
-                )
-            self._langsmith_api_sync = SyncLangsmithOpenAPIClient(
-                header_provider=self._current_openapi_headers,
-                api_key=self._api_key,
-                tenant_id=str(self._workspace_id) if self._workspace_id else None,
-                base_url=base_url,
-                timeout=timeout,
-                default_headers=_openapi_auth._normalize_headers(self._headers) or None,
-                http_client=http_client,
-            )
+            self._langsmith_api_sync = self._new_langsmith_api_sync()
         return self._langsmith_api_sync
 
     def _current_openapi_headers(self) -> dict[str, str]:

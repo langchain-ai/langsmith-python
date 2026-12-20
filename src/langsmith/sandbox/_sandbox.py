@@ -160,6 +160,7 @@ class Sandbox:
     # Internal fields (not from API)
     _client: Sandboxes = field(repr=False, default=None)  # type: ignore
     _auto_delete: bool = field(repr=False, default=True)
+    _owns_client: bool = field(repr=False, compare=False, default=False)
 
     @classmethod
     def from_dict(
@@ -214,7 +215,9 @@ class Sandbox:
         Args:
             client: AsyncSandboxes to use for operations. If not provided,
                 one is created with the same configuration as this sandbox's
-                client (see :meth:`Sandboxes.to_async`).
+                client (see :meth:`Sandboxes.to_async`) and closed by the
+                returned sandbox on context exit or ``aclose()``. A supplied
+                client remains the caller's responsibility.
 
         Returns:
             AsyncSandbox referring to the same sandbox.
@@ -246,6 +249,7 @@ class Sandbox:
             architecture=self.architecture,
             _client=target_client,
             _auto_delete=False,
+            _owns_client=client is None,
         )
 
     def __enter__(self) -> Sandbox:
@@ -259,7 +263,7 @@ class Sandbox:
         exc_val: Optional[BaseException],
         exc_tb: Optional[Any],
     ) -> None:
-        """Exit context manager, optionally deleting the sandbox."""
+        """Apply the sandbox's deletion policy and close its owned client."""
         add_sandbox_metadata(self.id)
         if self._auto_delete:
             try:
@@ -267,6 +271,14 @@ class Sandbox:
             except Exception:
                 # Don't raise on cleanup errors
                 pass
+
+        self.close()
+
+    def close(self) -> None:
+        """Close the client created by conversion without deleting the sandbox."""
+        if self._owns_client:
+            self._client.close()
+            self._owns_client = False
 
     def _require_dataplane_url(self) -> str:
         """Return the dataplane URL.

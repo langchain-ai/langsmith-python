@@ -431,9 +431,11 @@ def test_closing_one_converted_client_leaves_the_other_working(oauth_profile: Pa
     converted = client.to_async().to_sync()
     client.close()
     converted.list_sandboxes()
+    converted.boxes.list()
     converted.close()
 
-    assert _auth_of(httpx_mock.get_requests()[0]) == ("Bearer token-0", None)
+    assert len(httpx_mock.get_requests()) == 2
+    assert [_auth_of(req) for req in httpx_mock.get_requests()] == [("Bearer token-0", None)] * 2
 
 
 @pytest.mark.parametrize("status, attempts", [(503, 3), (500, 1)])
