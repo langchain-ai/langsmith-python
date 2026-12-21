@@ -812,18 +812,22 @@ class UnmappedOriginalAuditLogEnrichmentsAgentAccessToken(BaseModel):
 
 
 class UnmappedOriginalAuditLogEnrichmentsAgentCheck(BaseModel):
-    """Agent a request was refused or flagged for, and how the request named it."""
+    """
+    Agent a request was refused or flagged for, or ran as, and how the request named it.
+    """
 
     outcome: str
     """agent_disabled: a workspace admin disabled the agent.
 
     agent_mismatch: the request's agent access token names another agent than its
-    API key.
+    API key. agent_found: the request ran as the agent its agent service account
+    belongs to.
     """
 
     found_by: Optional[str] = None
     """
     How the request named the agent: key (an API key bound to the agent),
+    agent_service_account (a federated login as the agent's service account),
     access_token, or fleet_agent. For a refused token request, how the agent proved
     itself, as in ls_proof.
     """
@@ -946,7 +950,10 @@ class UnmappedOriginalAuditLogEnrichments(BaseModel):
     """Claims of a minted agent access token. Never the token itself."""
 
     agent_check: Optional[UnmappedOriginalAuditLogEnrichmentsAgentCheck] = None
-    """Agent a request was refused or flagged for, and how the request named it."""
+    """
+    Agent a request was refused or flagged for, or ran as, and how the request named
+    it.
+    """
 
     caller: Optional[str] = None
     """LangSmith product that made the request, as reported by the caller."""
