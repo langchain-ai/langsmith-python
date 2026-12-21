@@ -90,6 +90,28 @@ from tests.unit_tests.conftest import parse_request_data
 _CREATED_AT = datetime(2015, 1, 1, 0, 0, 0)
 
 
+def test_get_experiment_results_with_zero_limit_only_reads_stats() -> None:
+    project = ls_schemas.TracerSessionResult(
+        id=uuid.uuid4(),
+        tenant_id=uuid.uuid4(),
+        reference_dataset_id=uuid.uuid4(),
+        run_count=1,
+    )
+    example = ls_schemas.ExampleWithRuns(id=uuid.uuid4())
+    response = mock.Mock(spec=requests.Response)
+    response.json.return_value = [example.model_dump(mode="json")]
+    with (
+        mock.patch.object(Client, "read_project", return_value=project),
+        mock.patch.object(Client, "request_with_retries", return_value=response) as request,
+        _suppress_deprecation_warning(),
+    ):
+        client = Client(api_url="http://localhost:1984", auto_batch_tracing=False)
+        result = client.get_experiment_results(project_id=project.id, limit=0)
+        assert result["run_stats"]["run_count"] == 1
+        assert list(result["examples_with_runs"]) == []
+        request.assert_not_called()
+
+
 def test_is_localhost() -> None:
     assert ls_utils._is_localhost("http://localhost:1984")
     assert ls_utils._is_localhost("http://localhost:1984")
