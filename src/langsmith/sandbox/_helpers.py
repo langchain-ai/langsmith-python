@@ -113,9 +113,10 @@ def _parse_content_range(value: Optional[str]) -> tuple[int, Optional[int]]:
     range_part, _, total_part = spec.partition("/")
     start = 0
     first, _, _ = range_part.partition("-")
-    if first.strip().isdigit():
+    if first.strip().isascii() and first.strip().isdigit():
         start = int(first)
-    total = int(total_part) if total_part.strip().isdigit() else None
+    total_stripped = total_part.strip()
+    total = int(total_stripped) if total_stripped.isascii() and total_stripped.isdigit() else None
     return start, total
 
 
@@ -123,7 +124,7 @@ def file_stat_from_response(response: httpx.Response) -> FileStat:
     """Build a FileStat from a HEAD response's headers."""
     length = response.headers.get("content-length")
     return FileStat(
-        size_bytes=int(length) if length and length.isdigit() else 0,
+        size_bytes=int(length) if length and length.isascii() and length.isdigit() else 0,
         etag=response.headers.get("etag"),
         last_modified=response.headers.get("last-modified"),
         content_type=response.headers.get("content-type"),
