@@ -514,7 +514,7 @@ def create_secret_anonymizer(
     *,
     extra_rules: Optional[list[StringNodeRule]] = None,
     max_depth: Optional[int] = 24,
-    cache: bool = False,
+    cache: bool = True,
 ) -> Callable[[Any], Any]:
     """Build an anonymizer pre-loaded with :data:`DEFAULT_SECRET_RULES`.
 
@@ -526,14 +526,11 @@ def create_secret_anonymizer(
         max_depth: Max recursion depth (default 24; higher than
             ``create_anonymizer``'s default of 10 because traced payloads nest
             deeply, e.g. ``messages[].content[].args``).
-        cache: Remember the result for each string, so a string that appears
-            in a later payload is not matched against the rules again. Worth
-            enabling when runs repeat earlier content, e.g. an agent that sends
-            its whole message history on every model call. The redacted output
-            is the same either way. The cache is kept for the life of the
-            anonymizer and holds up to 50,000 entries. Each is a SHA-256
-            digest of a string, not the string itself, plus the redacted form
-            of a string that the rules changed.
+        cache: Reuse redaction results for repeated strings (default True).
+            Pass False to avoid retaining results between calls without
+            changing the redacted output. The cache lives as long as the
+            anonymizer and holds up to 50,000 SHA-256 digests and 16 Mi
+            characters of redacted text. It does not store original strings.
 
     Example:
         >>> from langsmith import Client

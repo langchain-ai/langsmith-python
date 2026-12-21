@@ -583,12 +583,12 @@ def cached(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> C
         max_entries, max_chars = request.param
         monkeypatch.setattr(anonymizer_module, "_CACHE_MAX_ENTRIES", max_entries)
         monkeypatch.setattr(anonymizer_module, "_CACHE_MAX_CHARS", max_chars)
-    return create_secret_anonymizer(cache=True)
+    return create_secret_anonymizer()
 
 
 def test_cached_secret_anonymizer_matches_uncached_on_history(cached: Callable[[Any], Any]):
     """Repeated and growing histories redact exactly as they do without the cache."""
-    reference = create_secret_anonymizer()
+    reference = create_secret_anonymizer(cache=False)
     for turn in (1, 2, 3, 3, 5):
         actual = _assert_same(lambda turn=turn: _history(turn), cached, reference)
         assert _SECRET not in str(actual)
@@ -597,7 +597,7 @@ def test_cached_secret_anonymizer_matches_uncached_on_history(cached: Callable[[
 @pytest.mark.parametrize("kind", ["dict", "list", "mixed"])
 def test_cached_secret_anonymizer_matches_uncached_depth_limit(cached: Callable[[Any], Any], kind: str):
     """A secret is masked at exactly the nesting levels the uncached walk reaches."""
-    reference = create_secret_anonymizer()
+    reference = create_secret_anonymizer(cache=False)
     masked = []
     for depth in range(_PAST_LIMIT):
         actual = _assert_same(lambda depth=depth: _nest(_ASSIGNMENT, depth, kind), cached, reference)
@@ -612,7 +612,7 @@ def test_cached_secret_anonymizer_matches_uncached_depth_limit(cached: Callable[
 def test_cached_secret_anonymizer_matches_uncached_max_depth(max_depth):
     """`max_depth`, including its fallback to 10, means the same with the cache."""
     anonymize = create_secret_anonymizer(max_depth=max_depth, cache=True)
-    reference = create_secret_anonymizer(max_depth=max_depth)
+    reference = create_secret_anonymizer(max_depth=max_depth, cache=False)
     for depth in range(14):
         _assert_same(lambda depth=depth: _nest(_ASSIGNMENT, depth, "mixed"), anonymize, reference)
 
@@ -649,7 +649,7 @@ def test_cached_secret_anonymizer_applies_extra_rules():
 )
 def test_cached_secret_anonymizer_matches_uncached_on_shapes(cached: Callable[[Any], Any], build: Callable[[], Any]):
     """Every container and leaf type is treated as it is without the cache."""
-    reference = create_secret_anonymizer()
+    reference = create_secret_anonymizer(cache=False)
     # The second round answers from the cache.
     for _ in range(2):
         _assert_same(build, cached, reference)
@@ -657,7 +657,7 @@ def test_cached_secret_anonymizer_matches_uncached_on_shapes(cached: Callable[[A
 
 def test_cached_secret_anonymizer_matches_uncached_on_random_payloads(cached: Callable[[Any], Any]):
     """Seeded random nesting, deeper than the limit, redacts as it does without the cache."""
-    reference = create_secret_anonymizer()
+    reference = create_secret_anonymizer(cache=False)
     for seed in range(150):
         depth = seed % _PAST_LIMIT
         _assert_same(
@@ -684,7 +684,7 @@ def test_secret_anonymizer_cache_ignores_str_subclass_equality():
     payload = _assert_same(
         lambda: {"a": _AnyCase("PLAIN TEXT"), "b": _AnyCase(upper), "c": _AnyCase("DEMO")},
         redact,
-        create_secret_anonymizer(extra_rules=rules),
+        create_secret_anonymizer(extra_rules=rules, cache=False),
     )
     assert str(payload["b"]) == f"API_KEY={SECRET_PLACEHOLDER}"
     assert str(payload["c"]) == "demo"
@@ -743,7 +743,7 @@ def test_cached_secret_anonymizer_accepts_lone_surrogates():
     text = '{"a": "\\ud800 plain", "b": "\\ud800 api_key=abcdefgh", "c": "\\udfff plain"}'
     redact = create_secret_anonymizer(cache=True)
     for _ in range(2):
-        payload = _assert_same(lambda: json.loads(text), redact, create_secret_anonymizer())
+        payload = _assert_same(lambda: json.loads(text), redact, create_secret_anonymizer(cache=False))
     assert payload["b"] == f"\ud800 api_key={SECRET_PLACEHOLDER}"
 
 
@@ -751,7 +751,7 @@ def test_secret_anonymizer_cache_is_shared_across_threads(monkeypatch: pytest.Mo
     """Calls from several threads share one small cache without changing output."""
     monkeypatch.setattr(anonymizer_module, "_CACHE_MAX_ENTRIES", 4)
     redact = create_secret_anonymizer(cache=True)
-    expected = create_secret_anonymizer()(_history(5))
+    expected = create_secret_anonymizer(cache=False)(_history(5))
     with ThreadPoolExecutor(max_workers=4) as pool:
         results = list(pool.map(lambda _: redact(_history(5)), range(40)))
     assert all(result == expected for result in results)
@@ -759,5 +759,5 @@ def test_secret_anonymizer_cache_is_shared_across_threads(monkeypatch: pytest.Mo
 
 def test_cached_secret_anonymizer_is_a_plain_function():
     """It can be deep-copied with whatever holds it, as the uncached one can."""
-    for anonymizer in (create_secret_anonymizer(), create_secret_anonymizer(cache=True)):
+    for anonymizer in (create_secret_anonymizer(), create_secret_anonymizer(cache=False)):
         assert copy.deepcopy(anonymizer) is anonymizer
