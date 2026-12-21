@@ -8,7 +8,7 @@ import uuid
 from collections import OrderedDict, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
-from typing import Any, Callable, List, Union, cast
+from typing import Any, Callable, List, Optional, Union, cast
 from unittest.mock import MagicMock
 from uuid import uuid4
 
@@ -690,9 +690,14 @@ def test_secret_anonymizer_cache_ignores_str_subclass_equality():
     assert str(payload["c"]) == "demo"
 
 
-def test_secret_anonymizer_cache_stays_within_bounds(monkeypatch: pytest.MonkeyPatch):
+@pytest.mark.parametrize("entry_limit", ["4", None, "", "oops", "0", "-1"])
+def test_secret_anonymizer_cache_stays_within_bounds(monkeypatch: pytest.MonkeyPatch, entry_limit: Optional[str]):
     """The cache drops its oldest entries, by count and by masked text held."""
-    monkeypatch.setattr(anonymizer_module, "_CACHE_MAX_ENTRIES", 4)
+    if entry_limit is None:
+        monkeypatch.delenv("LANGSMITH_SECRET_ANONYMIZER_CACHE_MAX_ENTRIES", raising=False)
+    else:
+        monkeypatch.setenv("LANGSMITH_SECRET_ANONYMIZER_CACHE_MAX_ENTRIES", entry_limit)
+    monkeypatch.setattr(anonymizer_module, "_CACHE_MAX_ENTRIES", 8 if entry_limit == "4" else 4)
     monkeypatch.setattr(anonymizer_module, "_CACHE_MAX_CHARS", 100)
     impl = anonymizer_module._CachedRuleAnonymizer(list(DEFAULT_SECRET_RULES), max_depth=24)
     cache = impl._cache

@@ -1,5 +1,6 @@
 import re  # noqa
 import inspect
+import os
 import threading
 from abc import abstractmethod
 from hashlib import sha256
@@ -245,6 +246,11 @@ class _CachedRuleAnonymizer:
     def __init__(self, rules: list[StringNodeRule], *, max_depth: int) -> None:
         self._rules = RuleNodeProcessor(rules).rules
         self._max_depth = max_depth
+        try:
+            max_entries = int(os.environ.get("LANGSMITH_SECRET_ANONYMIZER_CACHE_MAX_ENTRIES", str(_CACHE_MAX_ENTRIES)))
+        except ValueError:
+            max_entries = 0
+        self._max_entries = max_entries if max_entries > 0 else _CACHE_MAX_ENTRIES
         # Maps a string's digest to its masked form, or to `None` when no rule
         # matches, which is the usual case and stores no text at all.
         self._cache: OrderedDict[bytes, Optional[str]] = OrderedDict()
@@ -357,7 +363,7 @@ class _CachedRuleAnonymizer:
                     continue
                 cache[digest] = masked
                 self._chars += cost
-            while len(cache) > _CACHE_MAX_ENTRIES or self._chars > _CACHE_MAX_CHARS:
+            while len(cache) > self._max_entries or self._chars > _CACHE_MAX_CHARS:
                 _, old_masked = cache.popitem(last=False)
                 if old_masked is not None:
                     self._chars -= len(old_masked)
@@ -529,8 +535,12 @@ def create_secret_anonymizer(
         cache: Reuse redaction results for repeated strings (default True).
             Pass False to avoid retaining results between calls without
             changing the redacted output. The cache lives as long as the
-            anonymizer and holds up to 50,000 SHA-256 digests and 16 Mi
-            characters of redacted text. It does not store original strings.
+            anonymizer and holds up to 50,000 entries by default, with a
+            separate limit of 16 Mi characters of redacted text. Set
+            ``LANGSMITH_SECRET_ANONYMIZER_CACHE_MAX_ENTRIES`` to a positive
+            integer before creating the anonymizer to change its entry limit.
+            Unset or invalid values use the default. The cache stores SHA-256
+            digests and redacted results, not original strings.
 
     Example:
         >>> from langsmith import Client
