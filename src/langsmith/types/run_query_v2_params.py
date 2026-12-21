@@ -68,7 +68,7 @@ class RunQueryV2Params(TypedDict, total=False):
     """
 
     max_start_time: Annotated[Union[str, datetime], PropertyInfo(format="iso8601")]
-    """`max_start_time` is the upper bound for run `start_time` (RFC3339).
+    """`max_start_time` is the exclusive upper bound for run `start_time` (RFC3339).
 
     Defaults to now.
     """
@@ -82,9 +82,10 @@ class RunQueryV2Params(TypedDict, total=False):
     """
 
     min_start_time: Annotated[Union[str, datetime], PropertyInfo(format="iso8601")]
-    """`min_start_time` is the lower bound for run `start_time` (RFC3339).
+    """`min_start_time` is the inclusive lower bound for run `start_time` (RFC3339).
 
-    Defaults to 1 day ago.
+    Defaults to 1 day ago. The window from `min_start_time` to `max_start_time` can
+    span at most 401 days.
     """
 
     page_size: int
