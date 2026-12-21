@@ -122,6 +122,8 @@ class AuditLogListParams(TypedDict, total=False):
                 "update_agent_runtime",
                 "create_agent_environment_api_key",
                 "delete_agent_environment_api_key",
+                "create_agent_federated_login",
+                "delete_agent_federated_login",
                 "disable_agent_environment",
                 "enable_agent_environment",
                 "create_tracer_session",
