@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.2](https://github.com/langchain-ai/langsmith-python/compare/v0.18.1...v0.18.2) (2026-12-21)
+
+
+### Features
+
+* **sdk:** add per-client Claude Agent SDK tracing ([3157854](https://github.com/langchain-ai/langsmith-python/commit/31578549f80f7b7814b4c8acb76b1c53c48511f7))
+
 ## [0.18.1](https://github.com/langchain-ai/langsmith-python/compare/v0.18.0...v0.18.1) (2026-12-21)
 
 
