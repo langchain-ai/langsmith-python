@@ -110,7 +110,7 @@ def _process_gemini_inputs(inputs: dict) -> dict:
                 if "text" in part and part["text"]:
                     text_parts.append(part["text"])
                     content_parts.append({"type": "text", "text": part["text"]})
-                elif "inline_data" in part:
+                elif part.get("inline_data") is not None:
                     inline_data = _to_dict(part["inline_data"])
                     if not isinstance(inline_data, dict):
                         continue
@@ -131,12 +131,14 @@ def _process_gemini_inputs(inputs: dict) -> dict:
                             },
                         }
                     )
-                elif "functionResponse" in part:
-                    function_response = part["functionResponse"]
+                elif isinstance(
+                    function_response := _to_dict(part.get("function_response") or part.get("functionResponse")), dict
+                ):
                     content_parts.append(
                         {
                             "type": "function_response",
                             "function_response": {
+                                **({"id": function_response["id"]} if function_response.get("id") is not None else {}),
                                 "name": function_response.get("name"),
                                 "response": function_response.get("response", {}),
                             },
