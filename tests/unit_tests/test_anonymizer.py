@@ -1,16 +1,21 @@
 # mypy: disable-error-code="annotation-unchecked"
+import copy
 import json
+import random
 import re
 import timeit
 import uuid
+from collections import OrderedDict, defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from functools import partial
-from typing import List, Union, cast
+from typing import Any, Callable, List, Union, cast
 from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pytest
 from pydantic import BaseModel
 
+import langsmith.anonymizer as anonymizer_module
 from langsmith import Client, traceable, tracing_context
 from langsmith.anonymizer import (
     DEFAULT_SECRET_RULES,
@@ -21,6 +26,7 @@ from langsmith.anonymizer import (
     create_anonymizer,
     create_secret_anonymizer,
 )
+from langsmith.secret import LangSmithSecret
 
 EMAIL_REGEX = re.compile(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}")
 UUID_REGEX = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
@@ -414,3 +420,344 @@ def test_extract_string_nodes_order_and_max_depth():
         {"value": "1", "path": ["a"]},
         {"value": "2", "path": ["b", 0]},
     ]
+
+
+# ── create_secret_anonymizer(cache=True) ─────────────────────────────────────
+# The cached anonymizer walks payloads itself and reuses earlier results. It
+# must redact exactly as the uncached one does, so these tests compare the two
+# on the same payloads.
+
+_SECRET = "sk-ant-" + "A" * 40
+_ASSIGNMENT = f"export API_KEY={_SECRET}"
+
+_TWICE_MASKED = "token=a://:&@"
+"""Masks to one string, and that string masks to another."""
+
+_PAST_LIMIT = 30
+"""Nesting levels to build; more than the secret anonymizer enters."""
+
+
+class _Items(list):
+    """A `list` subclass."""
+
+
+class _Text(str):
+    """A `str` subclass that is not a `LangSmithSecret`."""
+
+
+class _AnyCase(str):
+    """A `str` subclass that equals, and hashes like, any other casing of itself."""
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, str) and str(self).lower() == str(other).lower()
+
+    def __hash__(self) -> int:
+        return hash(str(self).lower())
+
+
+def _history(turn: int) -> dict:
+    """Build a traced-run payload whose history grows by one turn per call."""
+    messages: list = [{"role": "system", "content": "You are helpful."}]
+    for i in range(turn):
+        command = f"curl -H 'Authorization: Bearer {_SECRET}'"
+        messages.extend(
+            [
+                {"role": "user", "content": f"step {i}: export API_KEY={_SECRET}"},
+                {
+                    "role": "assistant",
+                    "content": [{"type": "text", "text": "Done."}],
+                    "tool_calls": [{"args": {"cmd": command}}],
+                },
+                {"role": "tool", "content": "plain output " * 20},
+            ]
+        )
+    return {"messages": messages, "nested": {"a": [{"b": [[f"token={_SECRET}"]]}]}}
+
+
+def _typed(value: object) -> object:
+    """Describe `value` with exact types, so a masked secret is not a `str`."""
+    if isinstance(value, dict):
+        return type(value), [(key, _typed(item)) for key, item in value.items()]
+    if isinstance(value, (list, tuple)):
+        return type(value), [_typed(item) for item in value]
+    return type(value), value
+
+
+def _assert_same(build: Callable[[], Any], anonymize: Callable[[Any], Any], reference: Callable[[Any], Any]) -> Any:
+    """Check that both anonymizers return and mutate a fresh payload alike."""
+    expected_input, actual_input = build(), build()
+    expected, actual = reference(expected_input), anonymize(actual_input)
+    assert _typed(actual) == _typed(expected)
+    assert _typed(actual_input) == _typed(expected_input)
+    assert (actual is actual_input) == (expected is expected_input)
+    return actual
+
+
+def _nest(leaf: object, depth: int, kind: str) -> object:
+    """Wrap `leaf` in `depth` containers."""
+    value = leaf
+    for level in range(depth):
+        as_list = kind == "list" or (kind == "mixed" and level % 2 == 0)
+        value = [value] if as_list else {"key": value}
+    return value
+
+
+def _ladder() -> dict:
+    """Put secrets in dict values and list items at every nesting level."""
+    node: dict = {"text": _ASSIGNMENT}
+    for level in range(_PAST_LIMIT):
+        items = [f"level {level} token={_SECRET}", level, None, {"text": _ASSIGNMENT}]
+        node = {"text": _ASSIGNMENT, "items": items, "next": node}
+    return node
+
+
+def _leaves() -> dict:
+    """Mix every kind of leaf and container around the same secret."""
+    return {
+        _ASSIGNMENT: "a key is never masked",
+        7: _ASSIGNMENT,
+        "tuple": (_ASSIGNMENT, [_ASSIGNMENT], {"key": _ASSIGNMENT}),
+        "set": {_ASSIGNMENT},
+        "frozenset": frozenset({_ASSIGNMENT}),
+        "bytes": _ASSIGNMENT.encode(),
+        "scalars": [None, 1, 1.5, True, _ASSIGNMENT],
+        "marked": LangSmithSecret(_ASSIGNMENT),
+        "marked_items": [LangSmithSecret(_ASSIGNMENT), _ASSIGNMENT],
+        "empty": {"dict": {}, "list": [], "str": "", "tuple": ()},
+        "ordered": OrderedDict(key=_ASSIGNMENT),
+        "default": defaultdict(list, key=[_ASSIGNMENT]),
+        "list_subclass": _Items([_ASSIGNMENT, {"key": _ASSIGNMENT}]),
+        "str_subclass": [_Text(_ASSIGNMENT), _Text("plain")],
+        "repeated": [_ASSIGNMENT, _ASSIGNMENT, "plain", "plain"],
+    }
+
+
+def _shared() -> dict:
+    """Reach one list by three paths."""
+    shared = [_TWICE_MASKED, {"key": f"Bearer {_SECRET}"}]
+    return {"first": shared, "second": [shared, shared]}
+
+
+def _random_leaf(rng: random.Random) -> object:
+    plain = f"plain {rng.randrange(6)}"
+    return rng.choice(
+        (
+            _ASSIGNMENT,
+            f"{plain} Bearer {_SECRET}",
+            _TWICE_MASKED,
+            plain,
+            "",
+            LangSmithSecret(_ASSIGNMENT),
+            _Text(_ASSIGNMENT),
+            (_ASSIGNMENT, plain),
+            rng.randrange(100),
+            None,
+            1.5,
+            True,
+        )
+    )
+
+
+def _random_tree(rng: random.Random, depth: int) -> object:
+    """Nest containers at random around one branch `depth` levels deep."""
+    if depth == 0:
+        return _random_leaf(rng)
+    children = [_random_tree(rng, depth - 1)]
+    for _ in range(rng.randrange(4)):
+        children.append(_random_tree(rng, rng.randrange(min(depth, 4))))
+    rng.shuffle(children)
+    kind = rng.choice(("dict", "dict", "list", "list", "items", "tuple"))
+    if kind == "dict":
+        return {f"key {index}": child for index, child in enumerate(children)}
+    return {"list": list, "items": _Items, "tuple": tuple}[kind](children)
+
+
+_SMALL_CACHES = [(1, 1_000_000), (1_000, 20), (2, 50), (3, 200)]
+"""Entry and character bounds small enough to evict on every payload."""
+
+
+@pytest.fixture(params=["default", *_SMALL_CACHES], ids=str)
+def cached(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> Callable[[Any], Any]:
+    """The cached secret anonymizer, at its default bounds and at ones that evict."""
+    if request.param != "default":
+        max_entries, max_chars = request.param
+        monkeypatch.setattr(anonymizer_module, "_CACHE_MAX_ENTRIES", max_entries)
+        monkeypatch.setattr(anonymizer_module, "_CACHE_MAX_CHARS", max_chars)
+    return create_secret_anonymizer(cache=True)
+
+
+def test_cached_secret_anonymizer_matches_uncached_on_history(cached: Callable[[Any], Any]):
+    """Repeated and growing histories redact exactly as they do without the cache."""
+    reference = create_secret_anonymizer()
+    for turn in (1, 2, 3, 3, 5):
+        actual = _assert_same(lambda turn=turn: _history(turn), cached, reference)
+        assert _SECRET not in str(actual)
+
+
+@pytest.mark.parametrize("kind", ["dict", "list", "mixed"])
+def test_cached_secret_anonymizer_matches_uncached_depth_limit(cached: Callable[[Any], Any], kind: str):
+    """A secret is masked at exactly the nesting levels the uncached walk reaches."""
+    reference = create_secret_anonymizer()
+    masked = []
+    for depth in range(_PAST_LIMIT):
+        actual = _assert_same(lambda depth=depth: _nest(_ASSIGNMENT, depth, kind), cached, reference)
+        masked.append(_SECRET not in str(actual))
+    # The fixtures must straddle the limit, or the comparison proves nothing.
+    assert masked[0]
+    assert not masked[-1]
+    assert masked == sorted(masked, reverse=True)
+
+
+@pytest.mark.parametrize("max_depth", [None, 0, 1, 2, 10])
+def test_cached_secret_anonymizer_matches_uncached_max_depth(max_depth):
+    """`max_depth`, including its fallback to 10, means the same with the cache."""
+    anonymize = create_secret_anonymizer(max_depth=max_depth, cache=True)
+    reference = create_secret_anonymizer(max_depth=max_depth)
+    for depth in range(14):
+        _assert_same(lambda depth=depth: _nest(_ASSIGNMENT, depth, "mixed"), anonymize, reference)
+
+
+def test_cached_secret_anonymizer_applies_extra_rules():
+    extra = [StringNodeRule(pattern=re.compile(r"INTERNAL-[0-9]{6}"), replace=SECRET_PLACEHOLDER)]
+    redact = create_secret_anonymizer(extra_rules=extra, cache=True)
+    for _ in range(2):
+        assert redact({"a": "ticket INTERNAL-123456", "b": _ASSIGNMENT}) == {
+            "a": f"ticket {SECRET_PLACEHOLDER}",
+            "b": f"export API_KEY={SECRET_PLACEHOLDER}",
+        }
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        _ladder,
+        _leaves,
+        _shared,
+        lambda: _nest(_leaves(), 23, "mixed"),
+        lambda: _nest(_leaves(), 24, "mixed"),
+        lambda: _ASSIGNMENT,
+        lambda: "plain",
+        lambda: "",
+        lambda: LangSmithSecret(_ASSIGNMENT),
+        lambda: _Text(_ASSIGNMENT),
+        lambda: (_ASSIGNMENT, [_ASSIGNMENT]),
+        lambda: None,
+        lambda: 7,
+        dict,
+        list,
+    ],
+)
+def test_cached_secret_anonymizer_matches_uncached_on_shapes(cached: Callable[[Any], Any], build: Callable[[], Any]):
+    """Every container and leaf type is treated as it is without the cache."""
+    reference = create_secret_anonymizer()
+    # The second round answers from the cache.
+    for _ in range(2):
+        _assert_same(build, cached, reference)
+
+
+def test_cached_secret_anonymizer_matches_uncached_on_random_payloads(cached: Callable[[Any], Any]):
+    """Seeded random nesting, deeper than the limit, redacts as it does without the cache."""
+    reference = create_secret_anonymizer()
+    for seed in range(150):
+        depth = seed % _PAST_LIMIT
+        _assert_same(
+            lambda seed=seed, depth=depth: _random_tree(random.Random(seed), depth),
+            cached,
+            reference,
+        )
+
+
+def test_cached_secret_anonymizer_keeps_marked_secret_type(cached: Callable[[Any], Any]):
+    """A `LangSmithSecret` stays one, so the client still masks it on upload."""
+    payload = cached({"key": LangSmithSecret(_ASSIGNMENT), "plain": _ASSIGNMENT})
+    assert type(payload["key"]) is LangSmithSecret
+    assert _SECRET not in payload["plain"]
+
+
+def test_secret_anonymizer_cache_ignores_str_subclass_equality():
+    """A `str` subclass that equals a cached string is still masked from its own text."""
+    rules = [StringNodeRule(pattern=re.compile("DEMO"), replace="demo")]
+    redact = create_secret_anonymizer(cache=True, extra_rules=rules)
+    lower, upper = "api_key=abcdefgh", "API_KEY=ABCDEFGH"
+    # Cache both an unchanged string and a changed one as plain `str`.
+    assert redact({"a": "plain text", "b": lower}) == {"a": "plain text", "b": f"api_key={SECRET_PLACEHOLDER}"}
+    payload = _assert_same(
+        lambda: {"a": _AnyCase("PLAIN TEXT"), "b": _AnyCase(upper), "c": _AnyCase("DEMO")},
+        redact,
+        create_secret_anonymizer(extra_rules=rules),
+    )
+    assert str(payload["b"]) == f"API_KEY={SECRET_PLACEHOLDER}"
+    assert str(payload["c"]) == "demo"
+
+
+def test_secret_anonymizer_cache_stays_within_bounds(monkeypatch: pytest.MonkeyPatch):
+    """The cache drops its oldest entries, by count and by masked text held."""
+    monkeypatch.setattr(anonymizer_module, "_CACHE_MAX_ENTRIES", 4)
+    monkeypatch.setattr(anonymizer_module, "_CACHE_MAX_CHARS", 100)
+    impl = anonymizer_module._CachedRuleAnonymizer(list(DEFAULT_SECRET_RULES), max_depth=24)
+    cache = impl._cache
+    key = anonymizer_module._cache_key
+
+    impl.anonymize([f"string {i}" for i in range(10)])
+    assert list(cache) == [key(f"string {i}") for i in range(6, 10)]
+    # A string that no rule changes stores no text.
+    assert impl._chars == 0
+
+    # A hit makes a string the most recent, so it outlives a newer one.
+    impl.anonymize(["string 6", "string 10"])
+    assert list(cache) == [key("string 8"), key("string 9"), key("string 6"), key("string 10")]
+
+    # Each masked form is 32 characters, so the budget holds three of them.
+    masked = f"export API_KEY={SECRET_PLACEHOLDER}"
+    changed = [f"{_ASSIGNMENT}{i}" for i in range(4)]
+    assert impl.anonymize(list(changed)) == [masked] * 4
+    assert list(cache) == [key(value) for value in changed[1:]]
+    assert impl._chars == 3 * len(masked)
+
+    # A masked form larger than the whole budget is never stored.
+    monkeypatch.setattr(anonymizer_module, "_CACHE_MAX_CHARS", 10)
+    small = anonymizer_module._CachedRuleAnonymizer(list(DEFAULT_SECRET_RULES), max_depth=24)
+    for _ in range(2):
+        assert small.anonymize([_ASSIGNMENT, "plain"]) == [masked, "plain"]
+    assert list(small._cache) == [key("plain")]
+    assert small._chars == 0
+
+
+def test_secret_anonymizer_cache_holds_no_original_text():
+    """The cache keeps digests and redacted text, never a string as it arrived."""
+    impl = anonymizer_module._CachedRuleAnonymizer(list(DEFAULT_SECRET_RULES), max_depth=24)
+    payload = _history(5)
+    originals = {node["value"] for node in _extract_string_nodes(_history(5), {"max_depth": 24})}
+    impl.anonymize(payload)
+
+    assert len(impl._cache) == len(originals)
+    assert all(type(digest) is bytes and len(digest) == 32 for digest in impl._cache)
+    kept = [masked for masked in impl._cache.values() if masked is not None]
+    assert kept
+    assert not originals.intersection(kept)
+    assert not any(_SECRET in masked for masked in kept)
+
+
+def test_cached_secret_anonymizer_accepts_lone_surrogates():
+    """`json.loads` can produce a lone surrogate, which plain UTF-8 cannot encode."""
+    text = '{"a": "\\ud800 plain", "b": "\\ud800 api_key=abcdefgh", "c": "\\udfff plain"}'
+    redact = create_secret_anonymizer(cache=True)
+    for _ in range(2):
+        payload = _assert_same(lambda: json.loads(text), redact, create_secret_anonymizer())
+    assert payload["b"] == f"\ud800 api_key={SECRET_PLACEHOLDER}"
+
+
+def test_secret_anonymizer_cache_is_shared_across_threads(monkeypatch: pytest.MonkeyPatch):
+    """Calls from several threads share one small cache without changing output."""
+    monkeypatch.setattr(anonymizer_module, "_CACHE_MAX_ENTRIES", 4)
+    redact = create_secret_anonymizer(cache=True)
+    expected = create_secret_anonymizer()(_history(5))
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(lambda _: redact(_history(5)), range(40)))
+    assert all(result == expected for result in results)
+
+
+def test_cached_secret_anonymizer_is_a_plain_function():
+    """It can be deep-copied with whatever holds it, as the uncached one can."""
+    for anonymizer in (create_secret_anonymizer(), create_secret_anonymizer(cache=True)):
+        assert copy.deepcopy(anonymizer) is anonymizer
