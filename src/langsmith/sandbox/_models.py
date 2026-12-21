@@ -1191,7 +1191,8 @@ class CommandHandle:
 
         The server kills the process group. If the WebSocket receives no exit
         frame within 10 seconds after the kill request, reading the result
-        raises SandboxConnectionError.
+        raises SandboxConnectionError. Over SSE this returns once the command
+        has exited.
 
         Has no effect if the command has already exited or the
         WebSocket connection is closed.
@@ -1213,6 +1214,11 @@ class CommandHandle:
 
         Has no effect if the command has already exited or the
         WebSocket connection is closed.
+
+        Over SSE the call returns once the process has read the data. The
+        sandbox holds about 1 MiB of output the handle has not read, and a
+        process blocked writing past that stops reading its stdin, so read
+        the output while sending input that makes the process write that much.
         """
         add_sandbox_metadata(self._sandbox.id)
         if self._stdin_closed:
@@ -1535,7 +1541,8 @@ class AsyncCommandHandle:
         """Send a kill signal to the running command.
 
         If the WebSocket receives no exit frame within 10 seconds after the
-        kill request, awaiting the result raises SandboxConnectionError.
+        kill request, awaiting the result raises SandboxConnectionError. Over
+        SSE this returns once the command has exited.
         """
         add_sandbox_metadata(self._sandbox.id)
         if self._control:
@@ -1548,6 +1555,11 @@ class AsyncCommandHandle:
             SandboxOperationError: If stdin has been closed, either by
                 ``close_input()`` or by the ``close_input=True`` default on
                 a non-PTY ``run()``.
+
+        Over SSE the call returns once the process has read the data. The
+        sandbox holds about 1 MiB of output the handle has not read, and a
+        process blocked writing past that stops reading its stdin, so read
+        the output while sending input that makes the process write that much.
         """
         add_sandbox_metadata(self._sandbox.id)
         if self._stdin_closed:

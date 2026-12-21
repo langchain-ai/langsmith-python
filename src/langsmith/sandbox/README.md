@@ -31,12 +31,33 @@ Use a snapshot when you want to boot from a reusable custom filesystem image.
 ## Installation
 
 The sandbox module is included with `langsmith` by default — no extra
-install step is required. The `websockets` package is a core dependency,
-so streaming output, `timeout=0`, and TCP tunnels work out of the box.
+install step is required.
 
 ```bash
 pip install langsmith
 ```
+
+### Exec transport
+
+`sandbox.run()` runs commands over Server-Sent Events and plain HTTP
+requests: streaming output, stdin, `kill()`, `timeout=0` and
+`kill_on_disconnect=True` all work over them, but `pty=True` is not supported.
+With `kill_on_disconnect=True`, a command is killed once no stream has been
+open for 30 seconds. The SDK resumes only as output is read, so output left
+unread for 30 seconds after the sandbox asks for an ack also kills it.
+
+Only the deprecated `SandboxClient` and `AsyncSandboxClient` run commands over
+the exec WebSocket, which they use by default and which `pty=True` needs.
+Pass them `exec_transport="sse"` to use SSE instead:
+
+```python
+from langsmith.sandbox import SandboxClient
+
+client = SandboxClient(exec_transport="sse")
+```
+
+TCP tunnels use the `websockets` package, a core dependency, so they work out
+of the box.
 
 > The `langsmith[sandbox]` extra is still accepted for backward
 > compatibility, but it no longer installs anything extra.
@@ -87,7 +108,9 @@ The generated sandbox API resources are on the same object: `sandboxes.boxes`,
 
 `SandboxClient` and `AsyncSandboxClient` are deprecated. They keep working,
 warn once per process, and get no new features. `Sandboxes` and
-`client.sandboxes` have the same methods, so only the construction changes:
+`client.sandboxes` have the same methods, so only the construction changes.
+They run commands over SSE rather than the exec WebSocket, so `pty=True`
+needs the deprecated clients (see [Exec transport](#exec-transport)):
 
 ```python
 # Before
@@ -436,8 +459,7 @@ with sandboxes.sandbox(snapshot_id=snapshot_id) as sb:
 
 ## Streaming Output
 
-For long-running commands, you can stream output in real time. This uses the
-`websockets` package, which ships with `langsmith` by default.
+For long-running commands, you can stream output in real time.
 
 ### Callbacks
 
@@ -506,6 +528,7 @@ with sandboxes.sandbox(snapshot_id=snapshot_id) as sb:
         'python -c \'name = input("Name: "); print(f"Hello {name}")\'',
         timeout=30,
         wait=False,
+        close_input=False,
     )
 
     for chunk in handle:
@@ -550,7 +573,7 @@ with sandboxes.sandbox(snapshot_id=snapshot_id) as sb:
 
 ### No Timeout (`timeout=0`)
 
-With WebSocket enabled, you can set `timeout=0` to let a command run
+You can set `timeout=0` to let a command run
 indefinitely with no server-side deadline. This works with both `wait=False`
 and callbacks. Useful for long-lived processes like dev servers, file watchers,
 or background tasks that you control via `kill()`.
@@ -566,11 +589,6 @@ with sandboxes.sandbox(snapshot_id=snapshot_id) as sb:
 
     handle.kill()  # stop when done
 ```
-
-> **Note:** `timeout=0` requires WebSocket support, which is enabled by
-> default via the bundled `websockets` dependency. If `websockets` is not
-> available, `run()` falls back to HTTP, which has its own request-level
-> timeout.
 
 ## Command Lifecycle & TTL
 
@@ -676,10 +694,13 @@ with sandboxes.sandbox(snapshot_id=snapshot_id) as sb:
 ## PTY (Pseudo-Terminal)
 
 Set `pty=True` to allocate a pseudo-terminal for the command. This is useful
-for interactive programs and commands that detect terminal capabilities:
+for interactive programs and commands that detect terminal capabilities. A PTY
+needs the exec WebSocket, so only the deprecated `SandboxClient` and
+`AsyncSandboxClient` support it:
 
 ```python
-with sandboxes.sandbox(snapshot_id=snapshot_id) as sb:
+client = SandboxClient()
+with client.sandbox(snapshot_id=snapshot_id) as sb:
     # Run an interactive Python REPL with PTY
     handle = sb.run("python", pty=True, wait=False)
 

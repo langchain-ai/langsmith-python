@@ -5,7 +5,9 @@ the tests hold whichever HTTPX backend the SDK selected.
 """
 
 import asyncio
+import importlib
 import json
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 
@@ -14,15 +16,18 @@ import pytest
 from langsmith import _features
 from langsmith import utils as ls_utils
 from langsmith._httpx import httpx
+import langsmith
 from langsmith.sandbox import (
     CommandTimeoutError,
     SandboxClient,
+    Sandboxes,
     SandboxConnectionError,
     SandboxOperationError,
 )
 from langsmith.sandbox._async_client import AsyncSandboxClient
 from langsmith.sandbox._async_sandbox import AsyncSandbox
 from langsmith.sandbox._sandbox import Sandbox
+from langsmith.sandbox._transport import RetryTransport
 from langsmith.sandbox._sse_execute import _ChunkDecoder, _iter_sse, _stream_kwargs, connect_timeout, read_timeout
 
 from ._sse_fixtures import SSE_HEADERS, out, sse_bytes, started
@@ -43,7 +48,21 @@ class Server:
         self.queued.setdefault(path, []).append(response)
 
     def bodies(self) -> list[dict]:
-        return [json.loads(request.content) for request in self.requests]
+        """The JSON request bodies, in order."""
+        return [
+            json.loads(request.content)
+            for request in self.requests
+            if request.headers.get("content-type") == "application/json"
+        ]
+
+    def stdin_writes(self) -> list[tuple[dict[str, str], bytes]]:
+        """The raw stdin requests, as their query parameters and bodies."""
+        writes = []
+        for request in self.requests:
+            if request.url.path.endswith("/execute/stream/stdin"):
+                assert request.headers["content-type"] == "application/octet-stream"
+                writes.append((dict(request.url.params), request.content))
+        return writes
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
@@ -222,6 +241,26 @@ class TestRun:
             "stderr_offset": 0,
         }
 
+    def test_a_resume_acks_only_emitted_bytes(self, server: Server, sandbox):
+        euro = "€".encode()
+        server.on(
+            START_PATH,
+            sse(
+                started(),
+                ("stdout", out(0, b"a" + euro[:1])),
+                ("ack_required", {"stdout_offset": 2, "stderr_offset": 0}),
+            ),
+        )
+        server.on(
+            RESUME_PATH,
+            sse(started(), ("stdout", out(1, euro + b"b")), ("exit", {"exit_code": 0})),
+        )
+
+        result = sandbox.run("big")
+
+        assert result.stdout == "a€b"
+        assert server.bodies()[1]["stdout_offset"] == 1
+
     def test_handle_iteration_hides_the_resume(self, server: Server, sandbox):
         server.on(
             START_PATH,
@@ -344,20 +383,135 @@ class TestRun:
 
 
 class TestUnsupportedOptions:
-    @pytest.mark.parametrize("kwargs", [{"pty": True}, {"close_input": False}, {"kill_on_disconnect": True}])
-    def test_rejected_with_a_pointer_to_the_websocket(self, sandbox, kwargs):
+    def test_pty_is_rejected_with_a_pointer_to_the_websocket(self, sandbox):
         with pytest.raises(ValueError, match="exec WebSocket"):
-            sandbox.run("x", **kwargs)
+            sandbox.run("x", pty=True)
 
-    def test_kill_and_send_input_raise(self, server: Server, sandbox):
+    def test_kill_on_disconnect_is_asked_of_the_sandbox(self, server: Server, sandbox):
+        server.on(START_PATH, sse(started(), ("exit", {"exit_code": 0})))
+
+        sandbox.run("x", kill_on_disconnect=True)
+
+        assert server.bodies()[0]["kill_on_disconnect"] is True
+
+    def test_send_input_raises_once_stdin_is_closed(self, server: Server, sandbox):
         server.on(START_PATH, sse(started(), ("exit", {"exit_code": 0})))
 
         handle = sandbox.run("x", wait=False)
 
-        with pytest.raises(SandboxOperationError, match="one-way"):
-            handle.kill()
         with pytest.raises(SandboxOperationError, match="stdin is closed"):
             handle.send_input("hi")
+        assert server.bodies()[0].get("stdin_open") is None
+
+
+STDIN_PATH = "/sb-123/execute/stream/stdin"
+KILL_PATH = "/sb-123/execute/stream/kill"
+
+
+def control_error(status: int, error_type: str, message: str) -> httpx.Response:
+    return httpx.Response(status, json={"detail": {"error": error_type, "message": message}})
+
+
+class TestStdinAndKill:
+    def test_open_stdin_is_written_then_closed(self, server: Server, sandbox):
+        server.on(START_PATH, sse(started(), ("stdout", out(0, b"hi")), ("exit", {"exit_code": 0})))
+        server.on(STDIN_PATH, httpx.Response(200, json={"stdin_received": 2}))
+
+        handle = sandbox.run("cat", wait=False, close_input=False, command_id="cmd-1")
+        handle.send_input("hi")
+        handle.close_input()
+
+        assert handle.result.stdout == "hi"
+        assert server.bodies()[0]["stdin_open"] is True
+        assert server.stdin_writes() == [
+            ({"command_id": "cmd-1"}, b"hi"),
+            ({"command_id": "cmd-1", "close": "true"}, b""),
+        ]
+
+    def test_input_larger_than_a_request_is_split(self, monkeypatch: pytest.MonkeyPatch, server: Server, sandbox):
+        monkeypatch.setattr("langsmith.sandbox._sse_execute._STDIN_CHUNK_BYTES", 2)
+        server.on(START_PATH, sse(started(), ("exit", {"exit_code": 0})))
+        server.on(STDIN_PATH, httpx.Response(200, json={"stdin_received": 0}))
+
+        handle = sandbox.run("cat", wait=False, close_input=False, command_id="cmd-1")
+        handle.send_input("abcde")
+
+        assert [body for _, body in server.stdin_writes()] == [b"ab", b"cd", b"e"]
+
+    def test_a_refused_write_raises(self, server: Server, sandbox):
+        server.on(START_PATH, sse(started(), ("exit", {"exit_code": 0})))
+        server.on(STDIN_PATH, control_error(409, "StdinUnavailable", "stdin is closed"))
+
+        handle = sandbox.run("cat", wait=False, close_input=False)
+
+        with pytest.raises(SandboxOperationError) as excinfo:
+            handle.send_input("hi")
+        assert excinfo.value.error_type == "StdinUnavailable"
+
+    def test_a_write_the_process_did_not_read_is_not_retried(self, server: Server, sandbox):
+        # Part of it may have been written: a retry could write that twice.
+        sandbox._client._http = httpx.Client(
+            transport=RetryTransport(max_retries=3, transport=httpx.MockTransport(server.handle))
+        )
+        server.on(START_PATH, sse(started(), ("exit", {"exit_code": 0})))
+        server.on(STDIN_PATH, control_error(503, "StdinNotRead", "the process did not read its stdin in time"))
+
+        handle = sandbox.run("cat", wait=False, close_input=False)
+
+        with pytest.raises(SandboxOperationError) as excinfo:
+            handle.send_input("hi")
+        assert excinfo.value.error_type == "StdinNotRead"
+        assert len(server.stdin_writes()) == 1
+
+    def test_a_json_content_type_from_the_caller_stays_off_stdin(self, server: Server, sandbox):
+        server.on(START_PATH, sse(started(), ("exit", {"exit_code": 0})))
+        server.on(STDIN_PATH, httpx.Response(200, json={"stdin_received": 1}))
+
+        handle = sandbox.run(
+            "cat", wait=False, close_input=False, command_id="cmd-1", headers={"Content-Type": "application/json"}
+        )
+        handle.send_input("x")
+
+        stdin = [request for request in server.requests if request.url.path == STDIN_PATH]
+        assert stdin[0].headers.get_list("content-type") == ["application/octet-stream"]
+
+    def test_kill_waits_for_the_exit(self, server: Server, sandbox):
+        server.on(START_PATH, sse(started(), ("exit", {"exit_code": 137})))
+        server.on(KILL_PATH, httpx.Response(200, json={"exit_code": 137}))
+
+        handle = sandbox.run("sleep 100", wait=False, command_id="cmd-1")
+        handle.kill()
+
+        assert handle.result.exit_code == 137
+        assert server.bodies()[1] == {"command_id": "cmd-1"}
+
+    def test_kill_of_a_command_already_gone_does_nothing(self, server: Server, sandbox):
+        server.on(START_PATH, sse(started(), ("exit", {"exit_code": 0})))
+        server.on(KILL_PATH, control_error(404, "CommandNotFound", "gone"))
+
+        sandbox.run("x", wait=False).kill()
+
+    def test_reconnect_keeps_stdin_open_when_told(self, server: Server, sandbox):
+        server.on(RESUME_PATH, sse(started(), ("exit", {"exit_code": 0})))
+        server.on(STDIN_PATH, httpx.Response(200, json={"stdin_received": 1}))
+
+        handle = sandbox.reconnect("cmd-1", stdin_closed=False)
+        handle.send_input("x")
+
+        assert server.stdin_writes() == [({"command_id": "cmd-1"}, b"x")]
+
+    @pytest.mark.asyncio
+    async def test_async_write_and_kill(self, server: Server, async_sandbox):
+        server.on(START_PATH, sse(started(), ("exit", {"exit_code": 137})))
+        server.on(STDIN_PATH, httpx.Response(200, json={"stdin_received": 2}))
+        server.on(KILL_PATH, httpx.Response(200, json={"exit_code": 137}))
+
+        handle = await async_sandbox.run("cat", wait=False, close_input=False)
+        await handle.send_input("hi")
+        await handle.kill()
+
+        assert (await handle.result).exit_code == 137
+        assert [request.url.path for request in server.requests[1:]] == [STDIN_PATH, KILL_PATH]
 
 
 class TestReconnect:
@@ -386,6 +540,18 @@ class TestReconnect:
             sandbox.reconnect("cmd-1").result
 
         assert [request.url.path for request in server.requests] == [RESUME_PATH]
+
+    def test_an_answered_start_is_never_sent_again(self, server: Server, sandbox):
+        server.on(START_PATH, sse())
+        server.on(
+            RESUME_PATH,
+            httpx.Response(404, json={"detail": {"error": "CommandNotFound", "message": "gone"}}),
+        )
+
+        with pytest.raises(SandboxOperationError, match="Command not found: cmd-1"):
+            sandbox.run("echo once >> log", command_id="cmd-1")
+
+        assert [request.url.path for request in server.requests] == [START_PATH, RESUME_PATH]
 
     def test_caller_supplied_command_id_sent_on_start(self, server: Server, sandbox):
         server.on(START_PATH, sse(started(command_id="custom-sse-1"), ("exit", {"exit_code": 0})))
@@ -462,7 +628,7 @@ class TestAsyncRun:
 class TestTransportSelection:
     def test_missing_websockets_without_the_feature_raises(self, monkeypatch: pytest.MonkeyPatch, sandbox):
         monkeypatch.delenv(_features.ENV_VAR, raising=False)
-        monkeypatch.setattr("langsmith.sandbox._sandbox.WEBSOCKETS_AVAILABLE", False)
+        monkeypatch.setattr("langsmith.sandbox._ws_execute.WEBSOCKETS_AVAILABLE", False)
 
         with pytest.raises(ImportError) as excinfo:
             sandbox.run("x")
@@ -475,10 +641,113 @@ class TestTransportSelection:
         self, monkeypatch: pytest.MonkeyPatch, async_sandbox
     ):
         monkeypatch.delenv(_features.ENV_VAR, raising=False)
-        monkeypatch.setattr("langsmith.sandbox._async_sandbox.WEBSOCKETS_AVAILABLE", False)
+        monkeypatch.setattr("langsmith.sandbox._ws_execute.WEBSOCKETS_AVAILABLE", False)
 
         with pytest.raises(ImportError, match="langsmith\\[sandbox\\]"):
             await async_sandbox.run("x")
+
+
+class TestExecTransportOption:
+    def sandbox_on(self, client, server: Server):
+        client._http = httpx.Client(transport=httpx.MockTransport(server.handle))
+        return Sandbox.from_dict(
+            data={"name": "test-sandbox", "dataplane_url": DATAPLANE}, client=client, auto_delete=False
+        )
+
+    def test_sandboxes_always_use_sse(self, monkeypatch: pytest.MonkeyPatch, server: Server):
+        monkeypatch.setenv(_features.ENV_VAR, "no" + _features.SANDBOX_SSE_EXEC)
+        monkeypatch.setattr("langsmith.sandbox._ws_execute.WEBSOCKETS_AVAILABLE", False)
+        server.on(START_PATH, sse(started(), ("exit", {"exit_code": 0})))
+        client = Sandboxes(api_endpoint="http://test-server:8080", api_key="test-key", max_retries=0)
+
+        assert self.sandbox_on(client, server).run("x").exit_code == 0
+        assert client.to_async()._exec_transport == "sse"
+
+    def test_sandboxes_take_no_exec_transport(self):
+        with pytest.raises(TypeError, match="exec_transport"):
+            Sandboxes(api_endpoint="http://test-server:8080", api_key="test-key", exec_transport="websocket")  # type: ignore[call-arg]
+
+    def test_sandbox_client_runs_sse_when_asked(self, monkeypatch: pytest.MonkeyPatch, server: Server):
+        monkeypatch.delenv(_features.ENV_VAR, raising=False)
+        server.on(START_PATH, sse(started(), ("exit", {"exit_code": 0})))
+        client = SandboxClient(
+            api_endpoint="http://test-server:8080", api_key="test-key", max_retries=0, exec_transport="sse"
+        )
+
+        assert self.sandbox_on(client, server).run("x").exit_code == 0
+
+    def test_sandbox_client_defaults_to_the_websocket(self, monkeypatch: pytest.MonkeyPatch, server: Server):
+        monkeypatch.delenv(_features.ENV_VAR, raising=False)
+        monkeypatch.setattr("langsmith.sandbox._ws_execute.WEBSOCKETS_AVAILABLE", False)
+        client = SandboxClient(api_endpoint="http://test-server:8080", api_key="test-key", max_retries=0)
+
+        with pytest.raises(ImportError, match="langsmith\\[sandbox\\]"):
+            self.sandbox_on(client, server).run("x")
+        assert server.requests == []
+
+    def test_websocket_overrides_the_feature(self, monkeypatch: pytest.MonkeyPatch, server: Server):
+        monkeypatch.setattr("langsmith.sandbox._ws_execute.WEBSOCKETS_AVAILABLE", False)
+        client = SandboxClient(
+            api_endpoint="http://test-server:8080", api_key="test-key", max_retries=0, exec_transport="websocket"
+        )
+
+        with pytest.raises(ImportError, match="langsmith\\[sandbox\\]"):
+            self.sandbox_on(client, server).run("x")
+        assert server.requests == []
+
+    @pytest.mark.asyncio
+    async def test_async_sandbox_client_runs_sse_when_asked(self, monkeypatch: pytest.MonkeyPatch, server: Server):
+        monkeypatch.delenv(_features.ENV_VAR, raising=False)
+        server.on(START_PATH, sse(started(), ("exit", {"exit_code": 0})))
+        client = AsyncSandboxClient(
+            api_endpoint="http://test-server:8080", api_key="test-key", max_retries=0, exec_transport="sse"
+        )
+        client._http = httpx.AsyncClient(transport=httpx.MockTransport(server.handle))
+        box = AsyncSandbox.from_dict(
+            data={"name": "test-sandbox", "dataplane_url": DATAPLANE}, client=client, auto_delete=False
+        )
+
+        assert (await box.run("x")).exit_code == 0
+
+    def test_unknown_transport_is_rejected(self):
+        with pytest.raises(ValueError, match="exec_transport"):
+            SandboxClient(api_endpoint="http://test-server:8080", api_key="test-key", exec_transport="grpc")  # type: ignore[arg-type]
+
+    def test_conversion_keeps_the_transport(self):
+        client = SandboxClient(api_endpoint="http://test-server:8080", api_key="test-key", exec_transport="websocket")
+
+        assert client.to_async().to_sync()._exec_transport == "websocket"
+
+    def test_sse_never_imports_the_websocket_transport(self, monkeypatch: pytest.MonkeyPatch, server: Server):
+        """The SDK imports and runs commands with websockets and the WebSocket transport unimportable."""
+        monkeypatch.delenv(_features.ENV_VAR, raising=False)
+        monkeypatch.setattr(langsmith, "sandbox", langsmith.sandbox)
+        for name in list(sys.modules):
+            if name == "langsmith.sandbox" or name.startswith("langsmith.sandbox."):
+                monkeypatch.delitem(sys.modules, name)
+            elif name == "websockets" or name.startswith("websockets."):
+                monkeypatch.setitem(sys.modules, name, None)
+        monkeypatch.setitem(sys.modules, "websockets", None)
+        monkeypatch.setitem(sys.modules, "langsmith.sandbox._ws_execute", None)
+        fresh = importlib.import_module("langsmith.sandbox")
+        fresh_sandbox = importlib.import_module("langsmith.sandbox._sandbox")
+        server.on(START_PATH, sse(started(), ("stdout", out(0, b"hi")), ("exit", {"exit_code": 0})))
+        server.on(RESUME_PATH, sse(started(), ("exit", {"exit_code": 0})))
+        server.on(STDIN_PATH, httpx.Response(200, json={"stdin_received": 2}))
+        server.on(KILL_PATH, httpx.Response(200, json={"exit_code": 0}))
+        client = fresh.Sandboxes(api_endpoint="http://test-server:8080", api_key="test-key", max_retries=0)
+        client._http = httpx.Client(transport=httpx.MockTransport(server.handle))
+        box = fresh_sandbox.Sandbox.from_dict(
+            data={"name": "test-sandbox", "dataplane_url": DATAPLANE}, client=client, auto_delete=False
+        )
+
+        handle = box.run("cat", wait=False, close_input=False)
+        handle.send_input("hi")
+        handle.close_input()
+        handle.kill()
+        assert handle.result.stdout == "hi"
+        assert box.reconnect("cmd-1").result.exit_code == 0
+        assert sys.modules["langsmith.sandbox._ws_execute"] is None
 
 
 class TestFeatureFlags:

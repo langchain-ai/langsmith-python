@@ -13,7 +13,7 @@ import pytest
 from pytest_httpx import HTTPXMock
 from typing_extensions import assert_type
 
-from langsmith import AsyncClient, Client
+from langsmith import AsyncClient, Client, _features
 from langsmith import schemas as ls_schemas
 from langsmith import utils as ls_utils
 from langsmith._internal._beta_decorator import LangSmithDeprecationWarning
@@ -28,11 +28,14 @@ from langsmith.sandbox import AsyncSandboxClient, AsyncSandboxes, SandboxClient,
 from langsmith.sandbox._async_sandbox import AsyncSandbox
 from langsmith.sandbox._sandbox import Sandbox
 
+from ._sse_fixtures import SSE_HEADERS, exited, sse_bytes, started
+
 API = "https://ls.example.com"
 SANDBOX_API = f"{API}/api/v2/sandboxes"
 DATAPLANE = "https://box-1.dataplane.example.net"
 BOX = {"name": "box", "id": "0190a1b2-0000-7000-8000-000000000001", "dataplane_url": DATAPLANE, "status": "ready"}
 INFO = ls_schemas.LangSmithInfo()
+START = f"{DATAPLANE}/execute/stream/start"
 
 
 def _expiry(seconds: int) -> str:
@@ -148,36 +151,57 @@ def test_sync_surface_uses_the_profile_per_request(
     assert first.headers["x-tenant-id"] == "workspace-1"
 
 
-def test_sync_exec_handshake_reads_the_token_per_connect(
+def _serve_exec_starts(httpx_mock: HTTPXMock, count: int) -> None:
+    for _ in range(count):
+        httpx_mock.add_response(url=START, content=sse_bytes(started(), exited()), headers=SSE_HEADERS)
+
+
+def _exec_starts(httpx_mock: HTTPXMock) -> list[Any]:
+    return [request for request in httpx_mock.get_requests() if str(request.url) == START]
+
+
+def test_sync_exec_reads_the_token_per_request(
     expired_profile: Path, renewals: list[str], httpx_mock: HTTPXMock
 ) -> None:
     httpx_mock.add_response(url=f"{SANDBOX_API}/boxes/box", json=BOX)
+    _serve_exec_starts(httpx_mock, 2)
     sandbox = Sandboxes(client=Client(info=INFO)).get_sandbox("box")
-    with patch("langsmith.sandbox._ws_execute.run_ws_stream") as run_ws_stream:
-        run_ws_stream.side_effect = ConnectionAbortedError("stop after the handshake")
-        for _ in range(2):
-            with pytest.raises(ConnectionAbortedError):
-                sandbox.run("true", wait=False)
 
-    first, second = (call.kwargs["headers"] for call in run_ws_stream.call_args_list)
-    assert all(call.args[1] is None for call in run_ws_stream.call_args_list)  # no API key
-    assert first["Authorization"].startswith("Bearer token-")
-    assert second["Authorization"].startswith("Bearer token-")
-    assert first["Authorization"] != second["Authorization"]
-    assert first["X-Tenant-Id"] == "workspace-1"
+    for _ in range(2):
+        assert sandbox.run("true").exit_code == 0
+
+    first, second = _exec_starts(httpx_mock)
+    assert first.headers["authorization"].startswith("Bearer token-")
+    assert second.headers["authorization"].startswith("Bearer token-")
+    assert first.headers["authorization"] != second.headers["authorization"]
+    assert first.headers["x-tenant-id"] == "workspace-1"
 
 
-def test_sync_exec_handshake_sends_the_clients_key(config_path: Path, httpx_mock: HTTPXMock) -> None:
+def test_sync_exec_sends_the_clients_key(config_path: Path, httpx_mock: HTTPXMock) -> None:
     httpx_mock.add_response(url=f"{SANDBOX_API}/boxes/box", json=BOX)
+    _serve_exec_starts(httpx_mock, 1)
     client = Client(api_url=API, api_key="the-key", info=INFO)
 
     sandbox = Sandboxes(client=client).get_sandbox("box")
-    with patch("langsmith.sandbox._ws_execute.run_ws_stream") as run_ws_stream:
-        run_ws_stream.side_effect = ConnectionAbortedError("stop after the handshake")
-        with pytest.raises(ConnectionAbortedError):
-            sandbox.run("true", wait=False)
+    assert sandbox.run("true").exit_code == 0
 
-    assert run_ws_stream.call_args.kwargs["headers"]["X-API-Key"] == "the-key"
+    (start,) = _exec_starts(httpx_mock)
+    assert start.headers["x-api-key"] == "the-key"
+
+
+def test_surface_runs_commands_over_sse_whatever_the_feature_says(
+    config_path: Path, httpx_mock: HTTPXMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(_features.ENV_VAR, "no" + _features.SANDBOX_SSE_EXEC)
+    httpx_mock.add_response(url=f"{SANDBOX_API}/boxes/box", json=BOX)
+    _serve_exec_starts(httpx_mock, 1)
+    client = Client(api_url=API, api_key="the-key", info=INFO)
+
+    with patch("langsmith.sandbox._ws_execute.run_ws_stream") as run_ws_stream:
+        assert Sandboxes(client=client).get_sandbox("box").run("true").exit_code == 0
+
+    run_ws_stream.assert_not_called()
+    assert len(_exec_starts(httpx_mock)) == 1
 
 
 def test_surface_does_not_close_its_client(config_path: Path, httpx_mock: HTTPXMock) -> None:
@@ -213,26 +237,25 @@ async def test_async_client_gives_an_async_surface(config_path: Path, httpx_mock
     await client.aclose()
 
 
-async def test_async_surface_uses_the_profile_per_request_and_connect(
+async def test_async_surface_uses_the_profile_per_request(
     expired_profile: Path, renewals: list[str], httpx_mock: HTTPXMock
 ) -> None:
     httpx_mock.add_response(url=f"{SANDBOX_API}/boxes/box", json=BOX)
     client = _async_client(prefer_profile_auth=True)
 
+    _serve_exec_starts(httpx_mock, 2)
+
     sandbox = await client.sandboxes.get_sandbox("box")
-    with patch("langsmith.sandbox._ws_execute.run_ws_stream_async") as run_ws_stream:
-        run_ws_stream.side_effect = ConnectionAbortedError("stop after the handshake")
-        for _ in range(2):
-            with pytest.raises(ConnectionAbortedError):
-                await sandbox.run("true", wait=False)
+    for _ in range(2):
+        assert (await sandbox.run("true")).exit_code == 0
 
     request = httpx_mock.get_requests()[0]
     assert request.headers["authorization"].startswith("Bearer token-")
     assert request.headers["x-tenant-id"] == "workspace-1"
-    first, second = (call.kwargs["headers"] for call in run_ws_stream.call_args_list)
-    assert first["Authorization"].startswith("Bearer token-")
-    assert first["Authorization"] != second["Authorization"]
-    assert first["Authorization"] != request.headers["authorization"]
+    first, second = _exec_starts(httpx_mock)
+    assert first.headers["authorization"].startswith("Bearer token-")
+    assert first.headers["authorization"] != second.headers["authorization"]
+    assert first.headers["authorization"] != request.headers["authorization"]
     await client.aclose()
 
 

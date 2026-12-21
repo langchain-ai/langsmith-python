@@ -17,7 +17,6 @@ from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any, Optional
 
 from langsmith.sandbox._helpers import merge_headers
-from langsmith.sandbox._ws_execute import WS_OPEN_TIMEOUT
 
 if TYPE_CHECKING:
     from langsmith.sandbox._yamux import YamuxSession, YamuxStream
@@ -301,6 +300,9 @@ class Tunnel:
 
     def _connect(self) -> None:
         """Establish (or re-establish) the WebSocket + yamux session."""
+        # Imported here so that importing the SDK does not import the
+        # WebSocket transport or the websockets package.
+        from langsmith.sandbox._ws_execute import WS_OPEN_TIMEOUT
         from langsmith.sandbox._yamux import YamuxSession
 
         old_yamux = self._yamux

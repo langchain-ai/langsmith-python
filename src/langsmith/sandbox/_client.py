@@ -65,6 +65,7 @@ from langsmith.sandbox._mounts import (
     validate_mount_config_proxy_config,
 )
 from langsmith.sandbox._proxy_config import SandboxProxyConfig
+from langsmith.sandbox._sse_execute import ExecTransport, validate_exec_transport
 from langsmith.sandbox._sandbox import Sandbox
 from langsmith.sandbox._tracing import add_sandbox_metadata
 from langsmith.sandbox._transport import ClientTransport, RetryTransport
@@ -299,6 +300,8 @@ class Sandboxes(SandboxesResource):
         self._owns_ls_client = client is None
         self._timeout = timeout
         self._max_retries = max_retries
+        # Commands run over the exec SSE stream; only the deprecated clients use the exec WebSocket.
+        self._exec_transport: Optional[ExecTransport] = "sse"
         self._sandbox_ids: dict[str, str] = {}
         self._default_headers: dict[str, str] = dict(headers) if headers else {}
         client_headers: dict[str, str] = {}
@@ -457,6 +460,7 @@ class Sandboxes(SandboxesResource):
             )
         # Same wrapped client, same decision about its credentials and the data planes they may reach.
         converted._client_auth = self._client_auth
+        converted._exec_transport = self._exec_transport
         converted._http.auth = self._client_auth or httpx.Auth()  # the base class adds nothing
         if self._owns_ls_client or self._owned_api is not None:
             converted._use_owned_api(cast(Client, self._ls_client)._new_langsmith_api())
@@ -1781,8 +1785,20 @@ class SandboxClient(Sandboxes):
         max_retries: int = 3,
         headers: Optional[RequestHeaders] = None,
         client: Optional[Client] = None,
+        exec_transport: Optional[ExecTransport] = None,
     ):
-        """Initialize the SandboxClient. See ``Sandboxes`` for the arguments."""
+        """Initialize the SandboxClient. See ``Sandboxes`` for the other arguments.
+
+        Args:
+            exec_transport: How ``Sandbox.run()`` runs commands: ``"websocket"``
+                over the exec WebSocket, or ``"sse"`` over Server-Sent Events
+                and plain HTTP requests, as ``Sandboxes`` always does. SSE
+                supports stdin, kill and ``kill_on_disconnect`` but not a PTY,
+                and needs no ``websockets`` package. If not provided, ``"sse"``
+                when ``LANGSMITH_EXPERIMENTAL_FEATURES`` names
+                ``sandbox_sse_exec``, otherwise ``"websocket"``.
+        """
+        validate_exec_transport(exec_transport)
         warn_sandbox_client_deprecated("SandboxClient", "langsmith.sandbox.Sandboxes")
         super().__init__(
             api_endpoint=api_endpoint,
@@ -1792,6 +1808,7 @@ class SandboxClient(Sandboxes):
             headers=headers,
             client=client,
         )
+        self._exec_transport = exec_transport
 
     def to_async(self) -> AsyncSandboxClient:
         """Create an AsyncSandboxClient with the same configuration.

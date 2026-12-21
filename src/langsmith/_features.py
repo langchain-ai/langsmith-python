@@ -22,7 +22,9 @@ logger = logging.getLogger(__name__)
 
 ENV_VAR = "LANGSMITH_EXPERIMENTAL_FEATURES"
 
-#: Run sandbox commands over the SSE exec endpoints instead of the WebSocket.
+#: Have the deprecated ``SandboxClient`` and ``AsyncSandboxClient`` run sandbox
+#: commands over the SSE exec endpoints instead of the WebSocket. ``Sandboxes``
+#: and ``client.sandboxes`` always use SSE.
 SANDBOX_SSE_EXEC = "sandbox_sse_exec"
 
 _DEFAULTS: dict[str, bool] = {
