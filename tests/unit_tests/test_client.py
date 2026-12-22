@@ -7003,6 +7003,30 @@ def test_list_runs_default_select_includes_s3_urls(
 
 
 @mock.patch("langsmith.client.requests.Session")
+def test_list_runs_accepts_sequence_project_id(
+    mock_session_cls: mock.Mock,
+) -> None:
+    """Non-list Sequence project_id values (e.g. tuple) must not be dropped."""
+    mock_session = mock.Mock()
+    mock_session_cls.return_value = mock_session
+    mock_session.request.return_value.json.return_value = {"runs": []}
+
+    pid1 = uuid.uuid4()
+    pid2 = uuid.uuid4()
+    client = Client()
+    with pytest.warns(DeprecationWarning):
+        list(client.list_runs(project_id=(pid1, pid2)))
+
+    with pytest.warns(DeprecationWarning):
+        list(client.read_thread(thread_id="t1", project_id=(pid1, pid2)))
+
+    bodies = _runs_query_bodies(mock_session)
+    assert len(bodies) == 2
+    assert bodies[0]["session"] == [str(pid1), str(pid2)]
+    assert bodies[1]["session"] == [str(pid1), str(pid2)]
+
+
+@mock.patch("langsmith.client.requests.Session")
 def test_list_threads_select_includes_s3_urls(
     mock_session_cls: mock.Mock,
 ) -> None:

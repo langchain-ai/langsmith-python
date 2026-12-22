@@ -741,6 +741,33 @@ async def test_list_runs_child_run_ids_deprecation_warning(
 
 @mock.patch("langsmith.async_client.httpx.AsyncClient")
 @pytest.mark.asyncio
+async def test_list_runs_accepts_sequence_project_id(
+    mock_client_cls: mock.Mock,
+) -> None:
+    """Non-list Sequence project_id values (e.g. tuple) must not be dropped."""
+    mock_httpx_client = mock.AsyncMock()
+    mock_client_cls.return_value = mock_httpx_client
+
+    mock_response = mock.Mock()
+    mock_response.json.return_value = {"runs": []}
+    mock_response.status_code = 200
+    mock_response.raise_for_status = mock.Mock()
+    mock_httpx_client.request.return_value = mock_response
+
+    pid1 = uuid4()
+    pid2 = uuid4()
+    client = AsyncClient()
+    with pytest.warns(DeprecationWarning):
+        async for _ in client.list_runs(project_id=(pid1, pid2)):
+            pass
+
+    call_kwargs = mock_httpx_client.request.call_args.kwargs
+    body = json.loads(call_kwargs["content"])
+    assert body["session"] == [str(pid1), str(pid2)]
+
+
+@mock.patch("langsmith.async_client.httpx.AsyncClient")
+@pytest.mark.asyncio
 async def test__create_commit_tags(mock_client_cls: mock.Mock) -> None:
     try:
         from langchain_core.prompts import ChatPromptTemplate

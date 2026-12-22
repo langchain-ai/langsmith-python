@@ -866,7 +866,7 @@ class AsyncClient:
         project_ids = []
         if isinstance(project_id, (uuid.UUID, str)):
             project_ids.append(project_id)
-        elif isinstance(project_id, list):
+        elif isinstance(project_id, Sequence) and not isinstance(project_id, (bytes, bytearray)):
             project_ids.extend(project_id)
         if project_name is not None:
             if isinstance(project_name, str):
