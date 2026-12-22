@@ -129,6 +129,30 @@ def test_env_var_metadata_excludes_signing_secrets(monkeypatch: pytest.MonkeyPat
     assert metadata["revision_id"] == "abc123"
 
 
+def test_env_var_metadata_inspects_values(monkeypatch: pytest.MonkeyPatch) -> None:
+    rejected = {
+        "LANGCHAIN_CUSTOM_DESTINATIONS": '[{"options":{"api_key":"redacted"}}]',
+        "LANGCHAIN_CUSTOM_FORMAT": '{"API_KEY":null}',
+        "LANGCHAIN_TOO_DEEP": "[" * 17 + "0" + "]" * 17,
+        "LANGCHAIN_CUSTOM_NOTE": "[not JSON",
+    }
+    accepted = {
+        "LANGCHAIN_CUSTOM_LABEL_TEXT": "plain text",
+        "LANGCHAIN_CUSTOM_LABEL": '{"label":"' + "x" * 25_000 + '"}',
+        "LANGCHAIN_CUSTOM_SETTINGS": ' {"comment":"api_key"} ',
+        "LANGCHAIN_DEPTH_BOUNDARY": "[" * 16 + "0" + "]" * 16,
+    }
+    for name, value in {**rejected, **accepted}.items():
+        monkeypatch.setenv(name, value)
+    get_langchain_env_var_metadata.cache_clear()
+    try:
+        metadata = get_langchain_env_var_metadata()
+        assert not (rejected.keys() & metadata.keys())
+        assert {name: metadata[name] for name in accepted} == accepted
+    finally:
+        get_langchain_env_var_metadata.cache_clear()
+
+
 @pytest.mark.parametrize(
     "env, expected",
     [
@@ -148,7 +172,9 @@ def test_env_var_metadata_revision_id(monkeypatch: pytest.MonkeyPatch, env: dict
     assert "LANGCHAIN_REVISION_ID" not in metadata
 
 
-@pytest.mark.parametrize("name", ["LANGSMITH_RUNS_ENDPOINTS", "LANGCHAIN_RUNS_ENDPOINTS"])
+@pytest.mark.parametrize(
+    "name", ["LANGSMITH_RUNS_ENDPOINTS", "LANGCHAIN_RUNS_ENDPOINTS", "LANGSMITH_PI_RUNS_ENDPOINTS"]
+)
 def test_env_var_metadata_excludes_runs_endpoints(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
     monkeypatch.setenv(name, '[{"api_url":"https://replica.example.invalid"}]')
     monkeypatch.setenv("LANGSMITH_LANGGRAPH_API_VARIANT", "local")

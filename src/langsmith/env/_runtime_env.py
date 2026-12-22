@@ -1,6 +1,7 @@
 """Environment information."""
 
 import functools
+import json
 import logging
 import os
 import platform
@@ -173,6 +174,33 @@ _EXCLUDED_SUBSTRINGS = (
 )
 
 
+_MAX_ENV_METADATA_JSON_DEPTH = 16
+
+
+def _is_allowed_env_metadata_value(value: str) -> bool:
+    candidate = value.lstrip()
+    if not candidate.startswith(("{", "[")):
+        return True
+
+    try:
+        # Numeric values cannot be keys; avoid the integer conversion limit.
+        parsed = json.loads(candidate, parse_int=str)
+    except (json.JSONDecodeError, RecursionError):
+        return False
+
+    def cannot_include(node: object, depth: int) -> bool:
+        if isinstance(node, (dict, list)) and depth >= _MAX_ENV_METADATA_JSON_DEPTH:
+            # Don't emit a value whose nested contents we didn't inspect.
+            return True
+        if isinstance(node, dict):
+            return any(key.lower() == "api_key" or cannot_include(item, depth + 1) for key, item in node.items())
+        if isinstance(node, list):
+            return any(cannot_include(item, depth + 1) for item in node)
+        return False
+
+    return not cannot_include(parsed, 0)
+
+
 @functools.lru_cache(maxsize=1)
 def get_langchain_env_var_metadata() -> dict:
     """Retrieve the langchain environment variables."""
@@ -186,6 +214,7 @@ def get_langchain_env_var_metadata() -> dict:
         "LANGSMITH_AGENT_ENVIRONMENT",
         "LANGSMITH_AGENT_ID",
         "LANGSMITH_RUNS_ENDPOINTS",
+        "LANGSMITH_PI_RUNS_ENDPOINTS",
         # Control-plane signing secrets the substring filter misses; excluded here.
         "LANGSMITH_SIGNING_JWKS",
         "LANGSMITH_SANDBOX_CALLBACK_SIGNING_JWK",
@@ -200,6 +229,7 @@ def get_langchain_env_var_metadata() -> dict:
     # LANGCHAIN_REVISION_ID is the legacy name; pop both so neither stays as a raw key.
     env_revision_id = langchain_metadata.pop("LANGSMITH_REVISION_ID", None)
     legacy_revision_id = langchain_metadata.pop("LANGCHAIN_REVISION_ID", None)
+    langchain_metadata = {k: v for k, v in langchain_metadata.items() if _is_allowed_env_metadata_value(v)}
     if env_revision_id := env_revision_id or legacy_revision_id:
         langchain_metadata["revision_id"] = env_revision_id
     elif default_revision_id := _get_default_revision_id():
