@@ -26,6 +26,7 @@ __all__ = [
     "SubagentToolsTool",
     "Tools",
     "ToolsTool",
+    "Tracing",
 ]
 
 
@@ -330,6 +331,22 @@ class Tools(BaseModel):
     """MCP tools available to the agent. Serialised to `tools.json`."""
 
 
+class Tracing(BaseModel):
+    """The tracing project the agent's runs are traced to."""
+
+    mode: Optional[Literal["dedicated", "fleet"]] = None
+    """
+    `dedicated` when the agent traces to its own project; `fleet` when it traces to
+    the workspace's shared `fleet` project.
+    """
+
+    project_id: Optional[str] = None
+    """The tracing project's ID. Set only in `dedicated` mode."""
+
+    project_name: Optional[str] = None
+    """The tracing project's name."""
+
+
 class AgentRetrieveResponse(BaseModel):
     id: Optional[str] = None
 
@@ -409,5 +426,8 @@ class AgentRetrieveResponse(BaseModel):
 
     tools: Optional[Tools] = None
     """Tool config parsed from `tools.json`."""
+
+    tracing: Optional[Tracing] = None
+    """The tracing project the agent's runs are traced to."""
 
     updated_at: Optional[datetime] = None

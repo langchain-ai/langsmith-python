@@ -17,6 +17,7 @@ __all__ = [
     "Owner",
     "Permissions",
     "PermissionsSharedUsers",
+    "Tracing",
 ]
 
 
@@ -169,6 +170,22 @@ class Permissions(BaseModel):
     """
 
 
+class Tracing(BaseModel):
+    """The tracing project the agent's runs are traced to."""
+
+    mode: Optional[Literal["dedicated", "fleet"]] = None
+    """
+    `dedicated` when the agent traces to its own project; `fleet` when it traces to
+    the workspace's shared `fleet` project.
+    """
+
+    project_id: Optional[str] = None
+    """The tracing project's ID. Set only in `dedicated` mode."""
+
+    project_name: Optional[str] = None
+    """The tracing project's name."""
+
+
 class AgentListResponse(BaseModel):
     id: Optional[str] = None
 
@@ -221,5 +238,8 @@ class AgentListResponse(BaseModel):
     owner_id: Optional[str] = None
 
     permissions: Optional[Permissions] = None
+
+    tracing: Optional[Tracing] = None
+    """The tracing project the agent's runs are traced to."""
 
     updated_at: Optional[datetime] = None
