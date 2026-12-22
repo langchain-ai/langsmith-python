@@ -1139,6 +1139,7 @@ def _evaluate(
     client = client or rt.get_cached_client()
     runs = None if _is_callable(target) else cast(Iterable[schemas.Run], target)
     experiment_, runs = _resolve_experiment(experiment, runs, client)
+    include_attachments = _include_attachments(target, evaluators)
 
     manager = _ExperimentManager(
         data,
@@ -1151,7 +1152,8 @@ def _evaluate(
         # If provided, we don't need to create a new experiment.
         runs=runs,
         # Create or resolve the experiment.
-        include_attachments=_include_attachments(target, evaluators),
+        include_attachments=include_attachments,
+        reuse_attachments=include_attachments and num_repetitions > 1,
         upload_runs=upload_runs,
         error_handling=error_handling,
         disable_evaluator_tracing=disable_evaluator_tracing,
