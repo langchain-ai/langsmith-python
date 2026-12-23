@@ -20,6 +20,7 @@ from .model_price import ModelPrice as ModelPrice
 from .proxy_config import ProxyConfig as ProxyConfig
 from .thread_stats import ThreadStats as ThreadStats
 from .thread_trace import ThreadTrace as ThreadTrace
+from .tracing_view import TracingView as TracingView
 from .run_type_enum import RunTypeEnum as RunTypeEnum
 from .prompt_webhook import PromptWebhook as PromptWebhook
 from .tracer_session import TracerSession as TracerSession
@@ -106,6 +107,7 @@ from .session_dashboard_params import SessionDashboardParams as SessionDashboard
 from .session_resolve_response import SessionResolveResponse as SessionResolveResponse
 from .session_sortable_columns import SessionSortableColumns as SessionSortableColumns
 from .session_update_v2_params import SessionUpdateV2Params as SessionUpdateV2Params
+from .tracing_view_list_params import TracingViewListParams as TracingViewListParams
 from .user_group_create_params import UserGroupCreateParams as UserGroupCreateParams
 from .user_group_list_response import UserGroupListResponse as UserGroupListResponse
 from .user_group_update_params import UserGroupUpdateParams as UserGroupUpdateParams
@@ -121,6 +123,8 @@ from .prompt_webhook_test_params import PromptWebhookTestParams as PromptWebhook
 from .sandbox_mount_config_param import SandboxMountConfigParam as SandboxMountConfigParam
 from .session_delete_many_params import SessionDeleteManyParams as SessionDeleteManyParams
 from .session_retrieve_v2_params import SessionRetrieveV2Params as SessionRetrieveV2Params
+from .tracing_view_create_params import TracingViewCreateParams as TracingViewCreateParams
+from .tracing_view_update_params import TracingViewUpdateParams as TracingViewUpdateParams
 from .workspace_tag_list_response import WorkspaceTagListResponse as WorkspaceTagListResponse
 from .annotation_queue_size_schema import AnnotationQueueSizeSchema as AnnotationQueueSizeSchema
 from .evaluator_create_rule_params import EvaluatorCreateRuleParams as EvaluatorCreateRuleParams

@@ -56,6 +56,7 @@ if TYPE_CHECKING:
         data_planes,
         user_groups,
         model_prices,
+        tracing_views,
         workspace_tags,
         prompt_webhooks,
         product_feedback,
@@ -78,6 +79,7 @@ if TYPE_CHECKING:
     from .resources.model_prices import ModelPricesResource, AsyncModelPricesResource
     from .resources.public.public import PublicResource, AsyncPublicResource
     from .resources.traces.traces import TracesResource, AsyncTracesResource
+    from .resources.tracing_views import TracingViewsResource, AsyncTracingViewsResource
     from .resources.prompt_webhooks import PromptWebhooksResource, AsyncPromptWebhooksResource
     from .resources.threads.threads import ThreadsResource, AsyncThreadsResource
     from .resources.product_feedback import ProductFeedbackResource, AsyncProductFeedbackResource
@@ -315,6 +317,12 @@ class Langsmith(SyncAPIClient):
         from .resources.commits import CommitsResource
 
         return CommitsResource(self)
+
+    @cached_property
+    def tracing_views(self) -> TracingViewsResource:
+        from .resources.tracing_views import TracingViewsResource
+
+        return TracingViewsResource(self)
 
     @cached_property
     def issues(self) -> IssuesResource:
@@ -683,6 +691,12 @@ class AsyncLangsmith(AsyncAPIClient):
         return AsyncCommitsResource(self)
 
     @cached_property
+    def tracing_views(self) -> AsyncTracingViewsResource:
+        from .resources.tracing_views import AsyncTracingViewsResource
+
+        return AsyncTracingViewsResource(self)
+
+    @cached_property
     def issues(self) -> AsyncIssuesResource:
         from .resources.issues import AsyncIssuesResource
 
@@ -985,6 +999,12 @@ class LangsmithWithRawResponse:
         return CommitsResourceWithRawResponse(self._client.commits)
 
     @cached_property
+    def tracing_views(self) -> tracing_views.TracingViewsResourceWithRawResponse:
+        from .resources.tracing_views import TracingViewsResourceWithRawResponse
+
+        return TracingViewsResourceWithRawResponse(self._client.tracing_views)
+
+    @cached_property
     def issues(self) -> issues.IssuesResourceWithRawResponse:
         from .resources.issues import IssuesResourceWithRawResponse
 
@@ -1146,6 +1166,12 @@ class AsyncLangsmithWithRawResponse:
         from .resources.commits import AsyncCommitsResourceWithRawResponse
 
         return AsyncCommitsResourceWithRawResponse(self._client.commits)
+
+    @cached_property
+    def tracing_views(self) -> tracing_views.AsyncTracingViewsResourceWithRawResponse:
+        from .resources.tracing_views import AsyncTracingViewsResourceWithRawResponse
+
+        return AsyncTracingViewsResourceWithRawResponse(self._client.tracing_views)
 
     @cached_property
     def issues(self) -> issues.AsyncIssuesResourceWithRawResponse:
@@ -1311,6 +1337,12 @@ class LangsmithWithStreamedResponse:
         return CommitsResourceWithStreamingResponse(self._client.commits)
 
     @cached_property
+    def tracing_views(self) -> tracing_views.TracingViewsResourceWithStreamingResponse:
+        from .resources.tracing_views import TracingViewsResourceWithStreamingResponse
+
+        return TracingViewsResourceWithStreamingResponse(self._client.tracing_views)
+
+    @cached_property
     def issues(self) -> issues.IssuesResourceWithStreamingResponse:
         from .resources.issues import IssuesResourceWithStreamingResponse
 
@@ -1472,6 +1504,12 @@ class AsyncLangsmithWithStreamedResponse:
         from .resources.commits import AsyncCommitsResourceWithStreamingResponse
 
         return AsyncCommitsResourceWithStreamingResponse(self._client.commits)
+
+    @cached_property
+    def tracing_views(self) -> tracing_views.AsyncTracingViewsResourceWithStreamingResponse:
+        from .resources.tracing_views import AsyncTracingViewsResourceWithStreamingResponse
+
+        return AsyncTracingViewsResourceWithStreamingResponse(self._client.tracing_views)
 
     @cached_property
     def issues(self) -> issues.AsyncIssuesResourceWithStreamingResponse:

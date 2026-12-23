@@ -160,6 +160,14 @@ from .model_prices import (
     ModelPricesResourceWithStreamingResponse,
     AsyncModelPricesResourceWithStreamingResponse,
 )
+from .tracing_views import (
+    TracingViewsResource,
+    AsyncTracingViewsResource,
+    TracingViewsResourceWithRawResponse,
+    AsyncTracingViewsResourceWithRawResponse,
+    TracingViewsResourceWithStreamingResponse,
+    AsyncTracingViewsResourceWithStreamingResponse,
+)
 from .workspace_tags import (
     WorkspaceTagsResource,
     AsyncWorkspaceTagsResource,
@@ -354,6 +362,12 @@ __all__ = [
     "AsyncCommitsResourceWithRawResponse",
     "CommitsResourceWithStreamingResponse",
     "AsyncCommitsResourceWithStreamingResponse",
+    "TracingViewsResource",
+    "AsyncTracingViewsResource",
+    "TracingViewsResourceWithRawResponse",
+    "AsyncTracingViewsResourceWithRawResponse",
+    "TracingViewsResourceWithStreamingResponse",
+    "AsyncTracingViewsResourceWithStreamingResponse",
     "IssuesResource",
     "AsyncIssuesResource",
     "IssuesResourceWithRawResponse",

@@ -795,6 +795,22 @@ Methods:
 - <code title="get /api/v1/commits/{owner}/{repo}/{commit}">client.commits.<a href="./src/langsmith/resources/commits.py">retrieve</a>(commit, \*, owner, repo, \*\*<a href="src/langsmith/types/commit_retrieve_params.py">params</a>) -> <a href="./src/langsmith/types/commit_retrieve_response.py">CommitRetrieveResponse</a></code>
 - <code title="get /api/v1/commits/{owner}/{repo}">client.commits.<a href="./src/langsmith/resources/commits.py">list</a>(repo, \*, owner, \*\*<a href="src/langsmith/types/commit_list_params.py">params</a>) -> <a href="./src/langsmith/types/commit_with_lookups.py">SyncOffsetPaginationCommits[CommitWithLookups]</a></code>
 
+# TracingViews
+
+Types:
+
+```python
+from langsmith.types import TracingView
+```
+
+Methods:
+
+- <code title="post /api/v1/platform/tracing-views">client.tracing_views.<a href="./src/langsmith/resources/tracing_views.py">create</a>(\*\*<a href="src/langsmith/types/tracing_view_create_params.py">params</a>) -> <a href="./src/langsmith/types/tracing_view.py">TracingView</a></code>
+- <code title="get /api/v1/platform/tracing-views/{view_id}">client.tracing_views.<a href="./src/langsmith/resources/tracing_views.py">retrieve</a>(view_id) -> <a href="./src/langsmith/types/tracing_view.py">TracingView</a></code>
+- <code title="patch /api/v1/platform/tracing-views/{view_id}">client.tracing_views.<a href="./src/langsmith/resources/tracing_views.py">update</a>(view_id, \*\*<a href="src/langsmith/types/tracing_view_update_params.py">params</a>) -> <a href="./src/langsmith/types/tracing_view.py">TracingView</a></code>
+- <code title="get /api/v1/platform/tracing-views">client.tracing_views.<a href="./src/langsmith/resources/tracing_views.py">list</a>(\*\*<a href="src/langsmith/types/tracing_view_list_params.py">params</a>) -> <a href="./src/langsmith/types/tracing_view.py">SyncItemsCursorGetPagination[TracingView]</a></code>
+- <code title="delete /api/v1/platform/tracing-views/{view_id}">client.tracing_views.<a href="./src/langsmith/resources/tracing_views.py">delete</a>(view_id) -> None</code>
+
 # Issues
 
 Types:
