@@ -35,6 +35,20 @@ class TestExperimentRuns:
             dataset_id="dataset_id",
             comparative_experiment_id="comparative_experiment_id",
             cursor="cursor",
+            example_filter={
+                "outputs": [
+                    {
+                        "key": {
+                            "operator": "eq",
+                            "value": {},
+                        },
+                        "value": {
+                            "operator": "contains",
+                            "value": "x",
+                        },
+                    }
+                ]
+            },
             example_ids=["string"],
             experiment_ids=["string"],
             filters={"foo": ["string"]},
@@ -111,6 +125,20 @@ class TestAsyncExperimentRuns:
             dataset_id="dataset_id",
             comparative_experiment_id="comparative_experiment_id",
             cursor="cursor",
+            example_filter={
+                "outputs": [
+                    {
+                        "key": {
+                            "operator": "eq",
+                            "value": {},
+                        },
+                        "value": {
+                            "operator": "contains",
+                            "value": "x",
+                        },
+                    }
+                ]
+            },
             example_ids=["string"],
             experiment_ids=["string"],
             filters={"foo": ["string"]},

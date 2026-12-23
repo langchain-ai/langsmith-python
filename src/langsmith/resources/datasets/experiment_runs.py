@@ -50,6 +50,7 @@ class ExperimentRunsResource(SyncAPIResource):
         *,
         comparative_experiment_id: str | Omit = omit,
         cursor: str | Omit = omit,
+        example_filter: experiment_run_query_params.ExampleFilter | Omit = omit,
         example_ids: SequenceNotStr[str] | Omit = omit,
         experiment_ids: SequenceNotStr[str] | Omit = omit,
         filters: Dict[str, SequenceNotStr[str]] | Omit = omit,
@@ -67,6 +68,13 @@ class ExperimentRunsResource(SyncAPIResource):
         Returns a paginated page of dataset examples with runs from the requested
         experiments. Response uses the canonical `{items, next_cursor}` envelope.
 
+        `example_filter` restricts the page to examples whose reference outputs match
+        all of its conditions, matched like a run's output key filter, for example
+        `{"outputs": [{"key": {"operator": "eq", "value": "shouldDelegate"}, "value": {"operator": "contains", "value": "true"}}]}`.
+        It uses only the first 1000 matching examples, by example ID. It returns 400
+        when the dataset is too large to filter, and 503 when the filter takes too long
+        to evaluate.
+
         Self-hosted deployments require LangSmith `v0.16` or later.
 
         Args:
@@ -74,6 +82,12 @@ class ExperimentRunsResource(SyncAPIResource):
 
           cursor: `cursor` is the opaque string from a previous response's `next_cursor`. Absent
               for the first page.
+
+          example_filter: `example_filter` restricts the page to dataset examples whose reference outputs
+              match all of its conditions, evaluated at the experiments' dataset version
+              (optional). Examples without runs in the requested experiments are left out.
+              Combined with `example_ids`, only examples in both are returned. Only the first
+              1000 matching examples, by example ID, are used.
 
           example_ids: `example_ids` optionally restricts the page to these dataset example UUIDs (max
               1000).
@@ -109,6 +123,7 @@ class ExperimentRunsResource(SyncAPIResource):
                 {
                     "comparative_experiment_id": comparative_experiment_id,
                     "cursor": cursor,
+                    "example_filter": example_filter,
                     "example_ids": example_ids,
                     "experiment_ids": experiment_ids,
                     "filters": filters,
@@ -152,6 +167,7 @@ class AsyncExperimentRunsResource(AsyncAPIResource):
         *,
         comparative_experiment_id: str | Omit = omit,
         cursor: str | Omit = omit,
+        example_filter: experiment_run_query_params.ExampleFilter | Omit = omit,
         example_ids: SequenceNotStr[str] | Omit = omit,
         experiment_ids: SequenceNotStr[str] | Omit = omit,
         filters: Dict[str, SequenceNotStr[str]] | Omit = omit,
@@ -169,6 +185,13 @@ class AsyncExperimentRunsResource(AsyncAPIResource):
         Returns a paginated page of dataset examples with runs from the requested
         experiments. Response uses the canonical `{items, next_cursor}` envelope.
 
+        `example_filter` restricts the page to examples whose reference outputs match
+        all of its conditions, matched like a run's output key filter, for example
+        `{"outputs": [{"key": {"operator": "eq", "value": "shouldDelegate"}, "value": {"operator": "contains", "value": "true"}}]}`.
+        It uses only the first 1000 matching examples, by example ID. It returns 400
+        when the dataset is too large to filter, and 503 when the filter takes too long
+        to evaluate.
+
         Self-hosted deployments require LangSmith `v0.16` or later.
 
         Args:
@@ -176,6 +199,12 @@ class AsyncExperimentRunsResource(AsyncAPIResource):
 
           cursor: `cursor` is the opaque string from a previous response's `next_cursor`. Absent
               for the first page.
+
+          example_filter: `example_filter` restricts the page to dataset examples whose reference outputs
+              match all of its conditions, evaluated at the experiments' dataset version
+              (optional). Examples without runs in the requested experiments are left out.
+              Combined with `example_ids`, only examples in both are returned. Only the first
+              1000 matching examples, by example ID, are used.
 
           example_ids: `example_ids` optionally restricts the page to these dataset example UUIDs (max
               1000).
@@ -211,6 +240,7 @@ class AsyncExperimentRunsResource(AsyncAPIResource):
                 {
                     "comparative_experiment_id": comparative_experiment_id,
                     "cursor": cursor,
+                    "example_filter": example_filter,
                     "example_ids": example_ids,
                     "experiment_ids": experiment_ids,
                     "filters": filters,
