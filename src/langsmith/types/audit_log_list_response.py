@@ -349,6 +349,7 @@ class API(BaseModel):
         "update_agent_auth_settings",
         "resolve_agent_auth_agent",
         "create_agent_auth_app",
+        "create_deployments_github_repository",
         "mint_agent_access_token",
         "exchange_workload_token",
         "access_resource_with_oversight",
