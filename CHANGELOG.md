@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.18.3](https://github.com/langchain-ai/langsmith-python/compare/v0.18.2...v0.18.3) (2026-12-23)
+
+
+### Features
+
+* **datasets:** publish example_filter in the API docs, SDKs and /info ([f9c8697](https://github.com/langchain-ai/langsmith-python/commit/f9c8697261f879dfa13325ac0ceaf1126c22bba5))
+* **fleet:** return each agent's tracing project from the Fleet agents API ([24b2d5b](https://github.com/langchain-ai/langsmith-python/commit/24b2d5b5c10bad5f2dd87826e75be7f653892909))
+* **tracing:** expose custom views in the CLI ([cc54832](https://github.com/langchain-ai/langsmith-python/commit/cc548322ad0ffeb13dd75e70e29a39e2b4172e57))
+
+
+### Bug Fixes
+
+* exclude sensitive settings from SDK trace metadata ([6e24d99](https://github.com/langchain-ai/langsmith-python/commit/6e24d99a1073fc281525f759abe588ed1fb5da92))
+* **sdk:** sandbox clients leave no tracing thread behind ([a1b3f7c](https://github.com/langchain-ai/langsmith-python/commit/a1b3f7ccf2a7a998957bdc30c3cf81af20643872))
+
+
+### Documentation
+
+* **runs:** document v2 runs query time bounds and 401-day limit ([b798251](https://github.com/langchain-ai/langsmith-python/commit/b79825105ac75b17ef2dbc6a15e171bacde9c598))
+
 ## [0.18.2](https://github.com/langchain-ai/langsmith-python/compare/v0.18.1...v0.18.2) (2026-12-21)
 
 
