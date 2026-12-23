@@ -356,11 +356,7 @@ class AsyncSandboxes(AsyncSandboxesResource):
         Caller-supplied and shared main clients are left open. An independent
         async pool created by conversion is closed.
         """
-        await self._http.aclose()
-        if self._registries_client is not None and not self._registries_on_ls_client:
-            await self._registries_client.close()
-        if self._owned_api is not None:
-            await self._owned_api.close()
+        await self._aclose_own_http()
         if self._owns_ls_client:
             self._owns_ls_client = False
             # Nothing was traced through this client, so there is nothing to wait for.
@@ -373,20 +369,30 @@ class AsyncSandboxes(AsyncSandboxesResource):
     def __del__(self) -> None:
         """Best-effort cleanup of the async HTTP client on garbage collection.
 
-        If an event loop is running, schedules ``aclose()`` as a task.
-        Otherwise the underlying sockets will be closed by the GC.
-        For deterministic cleanup, use ``async with`` or ``await aclose()``.
+        If an event loop is running, schedules closing this object's own HTTP
+        clients as a task. Otherwise the underlying sockets will be closed by the
+        GC. A ``langsmith.Client`` constructed here is left to the collector: a
+        resource taken from this object (``AsyncSandboxes(...).boxes``) still
+        sends through it. For deterministic cleanup, use ``async with`` or
+        ``await aclose()``.
         """
         try:
             if not self._http.is_closed:
                 try:
                     loop = asyncio.get_running_loop()
                     if not loop.is_closed():
-                        loop.create_task(self.aclose())
+                        loop.create_task(self._aclose_own_http())
                 except RuntimeError:
                     pass
         except Exception:
             pass
+
+    async def _aclose_own_http(self) -> None:
+        await self._http.aclose()
+        if self._registries_client is not None and not self._registries_on_ls_client:
+            await self._registries_client.close()
+        if self._owned_api is not None:
+            await self._owned_api.close()
 
     async def __aenter__(self) -> Self:
         """Enter async context manager."""

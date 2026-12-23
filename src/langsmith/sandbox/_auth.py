@@ -9,6 +9,7 @@ does for the main client.
 
 from __future__ import annotations
 
+import atexit
 import logging
 import threading
 from collections.abc import AsyncGenerator, Callable, Generator, Mapping
@@ -231,6 +232,23 @@ def _client_auth(client: WrappedClient, base_url: str, credentials_url: str) -> 
     return ClientSandboxAuth(client, api_origin=origin)
 
 
+def _internal_client(**kwargs: Any) -> Client:
+    """Construct the ``langsmith.Client`` a sandbox client keeps for itself.
+
+    It only carries sandbox requests, and resources taken from the sandbox
+    client (``.boxes``, ``.snapshots``, ...) may outlive the sandbox client, so
+    nothing here may need closing for the process to stay clean once it is
+    dropped: no tracing thread, no share in the process-wide prompt cache, and
+    no exit handler pinning its session (``Client`` also closes the session
+    when it is collected). ``close()`` still releases it at once.
+    """
+    client = Client(auto_batch_tracing=False, disable_prompt_cache=True, **kwargs)
+    handler, client._atexit_handler = client._atexit_handler, None
+    if handler is not None:
+        atexit.unregister(handler)
+    return client
+
+
 def resolve_client(
     *,
     api_endpoint: Optional[str],
@@ -254,10 +272,10 @@ def resolve_client(
         return base_url, client, None if own_auth else _client_auth(client, base_url, client.api_url)
     if own_auth:
         base_url = (api_endpoint or default_endpoint()).rstrip("/")
-        return base_url, Client(api_key=api_key, api_url=api_root(base_url)), None
+        return base_url, _internal_client(api_key=api_key, api_url=api_root(base_url)), None
 
     # No key: the main client resolves the environment and the profile itself.
-    client = Client()
+    client = _internal_client()
     config = _profiles.load_profile_client_config()
     has_credentials = config.has_oauth or bool(
         config.api_key or config.api_key_env or config.api_key_cmd or config.secret_store

@@ -436,3 +436,131 @@ def test_deprecated_client_survives_warnings_as_errors_after_the_first(
         with pytest.raises(LangSmithDeprecationWarning):
             SandboxClient(api_endpoint=SANDBOX_API, api_key="the-key")
         SandboxClient(api_endpoint=SANDBOX_API, api_key="the-key").close()
+
+
+# --- the client a sandbox client constructs for itself ---
+
+
+def _tracing_threads_settle(baseline: int) -> int:
+    """Threads above the baseline once collection has had a moment to run."""
+    import gc
+    import threading
+    import time
+
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        gc.collect()
+        if threading.active_count() <= baseline:
+            break
+        time.sleep(0.05)
+    return threading.active_count() - baseline
+
+
+@pytest.mark.parametrize(
+    "use",
+    [
+        lambda: Sandboxes(api_key="k", api_endpoint=SANDBOX_API),
+        lambda: Sandboxes(api_key="k", api_endpoint=SANDBOX_API).close(),
+        lambda: AsyncSandboxes(api_key="k", api_endpoint=SANDBOX_API),
+        lambda: AsyncSandboxes(api_key="k", api_endpoint=SANDBOX_API).to_sync(),
+        lambda: AsyncSandboxes(api_key="k", api_endpoint=SANDBOX_API).to_sync().close(),
+        lambda: Sandboxes(api_key="k", api_endpoint=SANDBOX_API).to_async(),
+    ],
+    ids=["sync-dropped", "sync-closed", "async-dropped", "to_sync-dropped", "to_sync-closed", "to_async-dropped"],
+)
+def test_own_client_leaves_no_thread_behind(use: Any) -> None:
+    import threading
+
+    baseline = threading.active_count()
+    for _ in range(3):
+        use()
+    assert _tracing_threads_settle(baseline) == 0
+
+
+def test_own_client_starts_no_tracing_thread() -> None:
+    with Sandboxes(api_key="k", api_endpoint=SANDBOX_API) as sandboxes:
+        assert sandboxes._ls_client.tracing_queue is None
+
+
+def _closes(spy: Any, client: Any) -> int:
+    """How many times ``Client.close`` was called on ``client``."""
+    return sum(1 for call in spy.call_args_list if call.args[0] is client)
+
+
+async def test_resources_from_a_dropped_source_still_send_after_its_conversion_closes(httpx_mock: HTTPXMock) -> None:
+    import gc
+
+    httpx_mock.add_response(url=f"{SANDBOX_API}/boxes/box", json=BOX)
+    source = Sandboxes(api_key="k", api_endpoint=SANDBOX_API)
+    boxes = source.boxes
+    converted = source.to_async()
+    del source
+    gc.collect()
+    await converted.aclose()
+
+    assert boxes.retrieve("box").name == "box"
+
+
+def test_a_collected_holder_never_closes_the_own_client() -> None:
+    import gc
+
+    sandboxes = Sandboxes(api_key="k", api_endpoint=SANDBOX_API)
+    own = sandboxes._ls_client
+    with patch.object(Client, "close", autospec=True, side_effect=Client.close) as close:
+        converted = sandboxes.to_async()
+        del sandboxes, converted
+        gc.collect()
+        assert _closes(close, own) == 0
+
+
+def test_resources_from_a_dropped_sandbox_client_still_send(httpx_mock: HTTPXMock) -> None:
+    import gc
+
+    httpx_mock.add_response(url=f"{SANDBOX_API}/boxes/box", json=BOX)
+    boxes = Sandboxes(api_key="k", api_endpoint=SANDBOX_API).boxes
+    gc.collect()  # the sandbox client is gone; its resource is not
+
+    assert boxes.retrieve("box").name == "box"
+    assert httpx_mock.get_requests()[0].headers["x-api-key"] == "k"
+
+
+async def test_resources_from_a_dropped_async_sandbox_client_still_send(httpx_mock: HTTPXMock) -> None:
+    import asyncio
+    import gc
+
+    httpx_mock.add_response(url=f"{SANDBOX_API}/boxes/box", json=BOX)
+    boxes = AsyncSandboxes(api_key="k", api_endpoint=SANDBOX_API).boxes
+    gc.collect()
+    await asyncio.sleep(0)  # let any cleanup the collector scheduled run
+
+    assert (await boxes.retrieve("box")).name == "box"
+
+
+def test_a_dropped_own_client_is_collected() -> None:
+    import gc
+    import weakref
+
+    own = weakref.ref(Sandboxes(api_key="k", api_endpoint=SANDBOX_API)._ls_client)
+    gc.collect()
+    assert own() is None
+
+
+def test_own_client_holds_no_process_wide_state() -> None:
+    with Sandboxes(api_key="k", api_endpoint=SANDBOX_API) as sandboxes:
+        own = sandboxes._ls_client
+        assert own._cache is None  # closing it must not stop the shared prompt cache's refresh
+        assert own._atexit_handler is None  # nothing pins its session until exit
+
+
+def test_passed_client_is_never_closed_by_a_converted_client() -> None:
+    import gc
+
+    client = Client(api_url=API, api_key="k", info=INFO, auto_batch_tracing=False)
+    sandboxes = Sandboxes(client=client)
+    converted = sandboxes.to_async()
+    with patch.object(Client, "close", autospec=True, side_effect=Client.close) as close:
+        sandboxes.close()
+        del converted
+        gc.collect()
+        assert _closes(close, client) == 0
+    client.close()
