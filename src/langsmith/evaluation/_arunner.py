@@ -810,12 +810,12 @@ class _AsyncExperimentManager(_ExperimentManagerMixin):
         """
         evaluators = _resolve_evaluators(evaluators)
 
-        if not hasattr(self, "_evaluation_feedback_executor"):
-            self._evaluation_feedback_executor = cf.ThreadPoolExecutor(max_workers=4)
-
         traceable_target = _ensure_async_traceable(target)
 
-        async def process_example(example: schemas.Example):
+        async def process_example(
+            example: schemas.Example,
+            feedback_executor: cf.ThreadPoolExecutor,
+        ):
             # Yield the coroutine to be awaited later
             example = self._get_example_with_readers(example)
             upload = _resolve_upload(self._upload_runs, example)
@@ -838,29 +838,47 @@ class _AsyncExperimentManager(_ExperimentManagerMixin):
                     "example": example,
                     "evaluation_results": {"results": []},
                 },
-                feedback_executor=self._evaluation_feedback_executor,
+                feedback_executor=feedback_executor,
             )
             return result
 
-        async def process_examples():
-            """Create a single task per example.
+        async def run_experiment_results() -> AsyncIterator[ExperimentResultRow]:
+            feedback_executor = cf.ThreadPoolExecutor(max_workers=4)
+            completed_naturally = False
 
-            That task is to run the target function and all the evaluators
-            sequentially.
-            """
-            async for example in await self.aget_examples():
-                yield process_example(example)
+            async def process_examples():
+                """Create a single task per example.
 
-            await self._aend()
+                That task is to run the target function and all the evaluators
+                sequentially.
+                """
+                async for example in await self.aget_examples():
+                    yield process_example(example, feedback_executor)
 
-        # Run the per-example tasks with max-concurrency
-        # This guarantees that max_concurrency is the upper limit
-        # for the number of target/evaluators that can be run in parallel
-        experiment_results = aitertools.aiter_with_concurrency(
-            max_concurrency,
-            process_examples(),
-            _eager_consumption_timeout=0.001,
-        )
+                await self._aend()
+
+            try:
+                # Run the per-example tasks with max-concurrency
+                # This guarantees that max_concurrency is the upper limit
+                # for the number of target/evaluators that can be run in parallel
+                async for result in aitertools.aiter_with_concurrency(
+                    max_concurrency,
+                    process_examples(),
+                    _eager_consumption_timeout=0.001,
+                ):
+                    yield result
+                completed_naturally = True
+            finally:
+                if completed_naturally:
+                    await aitertools.aio_to_thread(
+                        contextvars.copy_context(),
+                        feedback_executor.shutdown,
+                        True,
+                    )
+                else:
+                    feedback_executor.shutdown(wait=False, cancel_futures=True)
+
+        experiment_results = run_experiment_results()
 
         r1, r2, r3 = aitertools.atee(experiment_results, 3, lock=asyncio.Lock())
 
