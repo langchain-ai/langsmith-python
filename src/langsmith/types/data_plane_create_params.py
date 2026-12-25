@@ -300,6 +300,14 @@ class AzureDataPlaneCreateRequest(TypedDict, total=False):
     Defaults to false. When true on AWS with byovpc, public_subnet_ids is required.
     """
 
+    tier: Literal["PROD", "DEV"]
+    """Tier selects the initial size and availability of the data plane.
+
+    PROD adds a zone-redundant PostgreSQL standby where the region supports it. DEV
+    is smaller and not highly available. Defaults to PROD. The tier applies only at
+    creation and is not returned when the data plane is read.
+    """
+
 
 class AzureDataPlaneCreateRequestAdditionalTag(TypedDict, total=False):
     key: Required[str]

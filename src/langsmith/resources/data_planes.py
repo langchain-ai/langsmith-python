@@ -158,6 +158,7 @@ class DataPlanesResource(SyncAPIResource):
         custom_hostname: str | Omit = omit,
         private_link: bool | Omit = omit,
         public_load_balancer: bool | Omit = omit,
+        tier: Literal["PROD", "DEV"] | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
         # The extra values given here take precedence over values defined on the client or passed to this method.
         extra_headers: Headers | None = None,
@@ -218,6 +219,11 @@ class DataPlanesResource(SyncAPIResource):
 
           public_load_balancer: PublicLoadBalancer makes the load balancer internet-facing. Defaults to false.
               When true on AWS with byovpc, public_subnet_ids is required.
+
+          tier: Tier selects the initial size and availability of the data plane. PROD adds a
+              zone-redundant PostgreSQL standby where the region supports it. DEV is smaller
+              and not highly available. Defaults to PROD. The tier applies only at creation
+              and is not returned when the data plane is read.
 
           extra_headers: Send extra headers
 
@@ -731,6 +737,7 @@ class AsyncDataPlanesResource(AsyncAPIResource):
         custom_hostname: str | Omit = omit,
         private_link: bool | Omit = omit,
         public_load_balancer: bool | Omit = omit,
+        tier: Literal["PROD", "DEV"] | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
         # The extra values given here take precedence over values defined on the client or passed to this method.
         extra_headers: Headers | None = None,
@@ -791,6 +798,11 @@ class AsyncDataPlanesResource(AsyncAPIResource):
 
           public_load_balancer: PublicLoadBalancer makes the load balancer internet-facing. Defaults to false.
               When true on AWS with byovpc, public_subnet_ids is required.
+
+          tier: Tier selects the initial size and availability of the data plane. PROD adds a
+              zone-redundant PostgreSQL standby where the region supports it. DEV is smaller
+              and not highly available. Defaults to PROD. The tier applies only at creation
+              and is not returned when the data plane is read.
 
           extra_headers: Send extra headers
 
