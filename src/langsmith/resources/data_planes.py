@@ -158,6 +158,7 @@ class DataPlanesResource(SyncAPIResource):
         custom_hostname: str | Omit = omit,
         private_link: bool | Omit = omit,
         public_load_balancer: bool | Omit = omit,
+        sandboxes_enabled: bool | Omit = omit,
         tier: Literal["PROD", "DEV"] | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
         # The extra values given here take precedence over values defined on the client or passed to this method.
@@ -219,6 +220,9 @@ class DataPlanesResource(SyncAPIResource):
 
           public_load_balancer: PublicLoadBalancer makes the load balancer internet-facing. Defaults to false.
               When true on AWS with byovpc, public_subnet_ids is required.
+
+          sandboxes_enabled: SandboxesEnabled deploys LangSmith sandboxes in the data plane. Defaults to
+              false: an idle sandbox host is one node that runs all the time.
 
           tier: Tier selects the initial size and availability of the data plane. PROD adds a
               zone-redundant PostgreSQL standby where the region supports it. DEV is smaller
@@ -364,13 +368,13 @@ class DataPlanesResource(SyncAPIResource):
         resource_group_id: str | Omit = omit,
         custom_hostname: str | Omit = omit,
         private_link: bool | Omit = omit,
+        sandboxes_enabled: bool | Omit = omit,
         gcp_project_id: str | Omit = omit,
         provisioner_service_account: str | Omit = omit,
         byoiam_enabled: bool | Omit = omit,
         certificate_secret_id: str | Omit = omit,
         image_registry: data_plane_create_params.GcpDataPlaneCreateRequestImageRegistry | Omit = omit,
         mtu_bytes: int | Omit = omit,
-        sandboxes_enabled: bool | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
         # The extra values given here take precedence over values defined on the client or passed to this method.
         extra_headers: Headers | None = None,
@@ -402,13 +406,13 @@ class DataPlanesResource(SyncAPIResource):
                     "resource_group_id": resource_group_id,
                     "custom_hostname": custom_hostname,
                     "private_link": private_link,
+                    "sandboxes_enabled": sandboxes_enabled,
                     "gcp_project_id": gcp_project_id,
                     "provisioner_service_account": provisioner_service_account,
                     "byoiam_enabled": byoiam_enabled,
                     "certificate_secret_id": certificate_secret_id,
                     "image_registry": image_registry,
                     "mtu_bytes": mtu_bytes,
-                    "sandboxes_enabled": sandboxes_enabled,
                 },
                 data_plane_create_params.DataPlaneCreateParams,
             ),
@@ -737,6 +741,7 @@ class AsyncDataPlanesResource(AsyncAPIResource):
         custom_hostname: str | Omit = omit,
         private_link: bool | Omit = omit,
         public_load_balancer: bool | Omit = omit,
+        sandboxes_enabled: bool | Omit = omit,
         tier: Literal["PROD", "DEV"] | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
         # The extra values given here take precedence over values defined on the client or passed to this method.
@@ -798,6 +803,9 @@ class AsyncDataPlanesResource(AsyncAPIResource):
 
           public_load_balancer: PublicLoadBalancer makes the load balancer internet-facing. Defaults to false.
               When true on AWS with byovpc, public_subnet_ids is required.
+
+          sandboxes_enabled: SandboxesEnabled deploys LangSmith sandboxes in the data plane. Defaults to
+              false: an idle sandbox host is one node that runs all the time.
 
           tier: Tier selects the initial size and availability of the data plane. PROD adds a
               zone-redundant PostgreSQL standby where the region supports it. DEV is smaller
@@ -943,13 +951,13 @@ class AsyncDataPlanesResource(AsyncAPIResource):
         resource_group_id: str | Omit = omit,
         custom_hostname: str | Omit = omit,
         private_link: bool | Omit = omit,
+        sandboxes_enabled: bool | Omit = omit,
         gcp_project_id: str | Omit = omit,
         provisioner_service_account: str | Omit = omit,
         byoiam_enabled: bool | Omit = omit,
         certificate_secret_id: str | Omit = omit,
         image_registry: data_plane_create_params.GcpDataPlaneCreateRequestImageRegistry | Omit = omit,
         mtu_bytes: int | Omit = omit,
-        sandboxes_enabled: bool | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
         # The extra values given here take precedence over values defined on the client or passed to this method.
         extra_headers: Headers | None = None,
@@ -981,13 +989,13 @@ class AsyncDataPlanesResource(AsyncAPIResource):
                     "resource_group_id": resource_group_id,
                     "custom_hostname": custom_hostname,
                     "private_link": private_link,
+                    "sandboxes_enabled": sandboxes_enabled,
                     "gcp_project_id": gcp_project_id,
                     "provisioner_service_account": provisioner_service_account,
                     "byoiam_enabled": byoiam_enabled,
                     "certificate_secret_id": certificate_secret_id,
                     "image_registry": image_registry,
                     "mtu_bytes": mtu_bytes,
-                    "sandboxes_enabled": sandboxes_enabled,
                 },
                 data_plane_create_params.DataPlaneCreateParams,
             ),

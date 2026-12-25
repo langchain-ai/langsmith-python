@@ -300,6 +300,12 @@ class AzureDataPlaneCreateRequest(TypedDict, total=False):
     Defaults to false. When true on AWS with byovpc, public_subnet_ids is required.
     """
 
+    sandboxes_enabled: bool
+    """SandboxesEnabled deploys LangSmith sandboxes in the data plane.
+
+    Defaults to false: an idle sandbox host is one node that runs all the time.
+    """
+
     tier: Literal["PROD", "DEV"]
     """Tier selects the initial size and availability of the data plane.
 
