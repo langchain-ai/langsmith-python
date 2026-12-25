@@ -450,7 +450,7 @@ truststore==0.10.4 ; sys_platform != 'emscripten'
     #   httpcore2
     #   httpx2
 ty==0.0.75
-types-psutil==7.2.2.20261122
+types-psutil==7.2.2.20261206
 types-pyyaml==6.0.12.20261113
 types-requests==2.33.0.20261030
 types-tqdm==4.70.0.20261204
