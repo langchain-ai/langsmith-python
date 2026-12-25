@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.18.4](https://github.com/langchain-ai/langsmith-python/compare/v0.18.3...v0.18.4) (2026-12-25)
+
+
+### Features
+
+* **azure:** add the PROD and DEV tier to Azure data planes ([804f016](https://github.com/langchain-ai/langsmith-python/commit/804f016e4407be53a097f4c12ae33969a141c0e5))
+* **azure:** make sandboxes opt-in on Azure BYOC data planes ([e730fd8](https://github.com/langchain-ai/langsmith-python/commit/e730fd8bce9264adc2a03d26a3ae4817d46dd58a))
+* **mda:** use Agent Auth for Studio GitHub setup behind feature flag ([18dd862](https://github.com/langchain-ai/langsmith-python/commit/18dd8625179f21bbbf93c83d6a8d560b2c271828))
+
+
+### Chores
+
+* **deps-dev:** bump ty from 0.0.75 to 1.5.0 in /sdks/python ([d323046](https://github.com/langchain-ai/langsmith-python/commit/d323046752a9590a13f5d3a8ee6489b83ad67caf))
+* **deps-dev:** bump types-psutil from 7.2.2.20261122 to 7.2.2.20261206 in /sdks/python ([99f3311](https://github.com/langchain-ai/langsmith-python/commit/99f33117e7cca5bf0352c51ef108d1fa045a0187))
+* **deps:** bump the minor-and-patch group across 1 directory with 4 updates ([2171ec4](https://github.com/langchain-ai/langsmith-python/commit/2171ec411f7dde8424c5e36a8a9aeb08a0e19916))
+
 ## [0.18.3](https://github.com/langchain-ai/langsmith-python/compare/v0.18.2...v0.18.3) (2026-12-23)
 
 
