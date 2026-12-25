@@ -207,7 +207,7 @@ dev = [
     "debugpy>=1.8.17",
     "google-genai>=1.2.0",
     "pillow>=13.0.0",
-    "ty==0.0.75",
+    "ty==1.5.0",
     "pytest-httpx>=0.30.0",
     "wrapt>=1.16.0",
     "google-adk>=1.0.0",
