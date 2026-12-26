@@ -118,6 +118,7 @@ if HAVE_AGENTS:
         span_data: tracing.ResponseSpanData,
     ) -> dict[str, Any]:
         data: dict[str, Any] = {}
+        response_usage = None
         if span_data.input is not None:
             data["inputs"] = {
                 "input": span_data.input,
@@ -162,11 +163,14 @@ if HAVE_AGENTS:
                     "ls_provider": "openai",
                 }
             )
-            if usage := response.pop("usage", None):
-                from langsmith.wrappers._openai import _create_usage_metadata
-
-                metadata["usage_metadata"] = _create_usage_metadata(usage)
+            response_usage = response.get("usage")
             data["metadata"] = metadata
+
+        # The Agents SDK can still report usage when it omits sensitive model I/O.
+        if usage := response_usage or getattr(span_data, "usage", None):
+            from langsmith._internal._usage import _create_usage_metadata
+
+            data.setdefault("metadata", {})["usage_metadata"] = _create_usage_metadata(usage)
 
         return data
 
