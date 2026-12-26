@@ -1123,6 +1123,7 @@ class trace:
         # `_post_in_setup` to send it itself, off the loop only if that can block.
         self._sends_run = False
         self._post_in_setup = True
+        self._otel_context_manager: Optional[Any] = None
 
     def _setup(self) -> run_trees.RunTree:
         """Set up the tracing context and create a new run.
@@ -1259,7 +1260,13 @@ class trace:
         Returns:
             run_trees.RunTree: The newly created run.
         """
-        return self._setup()
+        run = self._setup()
+        if self._sends_run:
+            otel_cm = _maybe_create_otel_context(run)
+            if otel_cm is not None:
+                otel_cm.__enter__()
+                self._otel_context_manager = otel_cm
+        return run
 
     def __exit__(
         self,
@@ -1274,7 +1281,13 @@ class trace:
             exc_value: The exception instance that occurred, if any.
             traceback: The traceback object associated with the exception, if any.
         """
-        self._teardown(exc_type, exc_value, traceback)
+        otel_cm = self._otel_context_manager
+        self._otel_context_manager = None
+        try:
+            if otel_cm is not None:
+                otel_cm.__exit__(exc_type, exc_value, traceback)
+        finally:
+            self._teardown(exc_type, exc_value, traceback)
 
     async def __aenter__(self) -> run_trees.RunTree:
         """Enter the context manager asynchronously.
@@ -1301,6 +1314,11 @@ class trace:
                     raise
         # Set the context for the current thread
         _set_tracing_context(get_tracing_context(ctx))
+        if self._sends_run:
+            otel_cm = _maybe_create_otel_context(result)
+            if otel_cm is not None:
+                otel_cm.__enter__()
+                self._otel_context_manager = otel_cm
         return result
 
     async def _aend_after_start(
@@ -1334,17 +1352,23 @@ class trace:
             exc_value: The exception instance that occurred, if any.
             traceback: The traceback object associated with the exception, if any.
         """
-        ctx = copy_context()
+        otel_cm = self._otel_context_manager
+        self._otel_context_manager = None
         try:
-            if exc_type is not None:
-                await asyncio.shield(
-                    _arun_bookkeeping(ctx, self.new_run, self._teardown, exc_type, exc_value, traceback)
-                )
-            else:
-                await _arun_bookkeeping(ctx, self.new_run, self._teardown, exc_type, exc_value, traceback)
+            if otel_cm is not None:
+                otel_cm.__exit__(exc_type, exc_value, traceback)
         finally:
-            # Restore the caller's context even if the exit is cancelled mid-write.
-            _set_tracing_context(get_tracing_context(ctx))
+            ctx = copy_context()
+            try:
+                if exc_type is not None:
+                    await asyncio.shield(
+                        _arun_bookkeeping(ctx, self.new_run, self._teardown, exc_type, exc_value, traceback)
+                    )
+                else:
+                    await _arun_bookkeeping(ctx, self.new_run, self._teardown, exc_type, exc_value, traceback)
+            finally:
+                # Restore the caller's context even if the exit is cancelled mid-write.
+                _set_tracing_context(get_tracing_context(ctx))
 
 
 def _get_project_name(project_name: Optional[str]) -> Optional[str]:
