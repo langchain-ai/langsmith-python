@@ -54,3 +54,19 @@ def test_parse_error_response_preserves_error_id() -> None:
         "error_type": "SandboxSnapshotFailed",
         "message": ("Snapshot capture failed. (error_id=6a39f608-e9aa-4247-8e61-846870563681)"),
     }
+
+
+def test_parse_content_range_ignores_non_ascii_digits() -> None:
+    from langsmith.sandbox._helpers import _parse_content_range
+
+    assert _parse_content_range("bytes 10-20/30") == (10, 30)
+    assert _parse_content_range("bytes ²-5/¹⁰") == (0, None)
+
+
+def test_file_stat_from_response_ignores_non_ascii_content_length() -> None:
+    from langsmith.sandbox._helpers import file_stat_from_response
+
+    request = httpx.Request("HEAD", "https://example.com/file")
+    # HTTP/1.1 raw header bytes decode as Latin-1 in httpx (0xB2 -> "²").
+    response = httpx.Response(200, request=request, headers=[(b"content-length", b"\xb2")])
+    assert file_stat_from_response(response).size_bytes == 0
