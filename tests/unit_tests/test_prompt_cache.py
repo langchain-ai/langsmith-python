@@ -1613,3 +1613,154 @@ class TestCacheDisabled:
             assert result is None
         finally:
             cache.shutdown()
+
+
+def test_sync_cache_disabled_does_not_start_refresh_thread(sample_prompt_commit):
+    cache = PromptCache(max_size=0, ttl_seconds=1.0, refresh_interval_seconds=10.0)
+    try:
+        cache.set("disabled", sample_prompt_commit, lambda: sample_prompt_commit)
+        assert cache._refresh_thread is None
+    finally:
+        cache.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_async_cache_disabled_does_not_start_refresh_task(sample_prompt_commit):
+    cache = AsyncPromptCache(max_size=0, ttl_seconds=1.0, refresh_interval_seconds=10.0)
+    try:
+        await cache.aset("disabled", sample_prompt_commit, AsyncMock(return_value=sample_prompt_commit))
+        assert cache._refresh_task is None
+    finally:
+        await cache.stop()
+
+
+def test_sync_concurrent_set_starts_single_refresh_thread(sample_prompt_commit, monkeypatch):
+    real_thread = threading.Thread
+    started: list[threading.Thread] = []
+    started_lock = threading.Lock()
+
+    def _counting_thread(*args, **kwargs):
+        thread = real_thread(*args, **kwargs)
+        with started_lock:
+            started.append(thread)
+        return thread
+
+    monkeypatch.setattr(threading, "Thread", _counting_thread)
+
+    cache = PromptCache(max_size=16, ttl_seconds=60.0, refresh_interval_seconds=60.0)
+    barrier = threading.Barrier(8)
+    errors: list[Exception] = []
+
+    def _writer(index: int) -> None:
+        try:
+            barrier.wait(timeout=5.0)
+            cache.set(f"key-{index}", sample_prompt_commit, lambda: sample_prompt_commit)
+        except Exception as exc:
+            errors.append(exc)
+
+    threads = [real_thread(target=_writer, args=(i,)) for i in range(8)]
+    try:
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=5.0)
+        assert errors == []
+        assert len(started) == 1
+    finally:
+        cache.shutdown()
+
+
+def test_sync_refresh_skips_invalidated_replaced_and_shutdown_entries(sample_prompt_commit):
+    replacement = ls_schemas.PromptCommit(owner="replacement", repo="r", commit_hash="new1", manifest={}, examples=[])
+    stale_val = ls_schemas.PromptCommit(owner="stale", repo="r", commit_hash="old1", manifest={}, examples=[])
+
+    entered = threading.Event()
+    release = threading.Event()
+
+    def _blocking_refresh():
+        entered.set()
+        release.wait(timeout=5.0)
+        return stale_val
+
+    # Invalidated and replaced keys must not be resurrected or overwritten.
+    cache = PromptCache(max_size=10, ttl_seconds=0.0, refresh_interval_seconds=60.0)
+    try:
+        cache._set("invalidated", sample_prompt_commit, _blocking_refresh)
+        cache._set("replaced", sample_prompt_commit, lambda: stale_val)
+        with cache._lock:
+            for entry in cache._cache.values():
+                entry.created_at = 0.0
+
+        worker = threading.Thread(target=cache._refresh_stale_entries)
+        worker.start()
+        assert entered.wait(timeout=5.0)
+        cache.invalidate("invalidated")
+        cache._set("replaced", replacement, lambda: replacement)
+        release.set()
+        worker.join(timeout=5.0)
+
+        assert cache.get("invalidated", lambda: stale_val) is None
+        assert cache.get("replaced", lambda: replacement) is replacement
+        assert cache.metrics.refreshes == 0
+    finally:
+        cache.shutdown()
+
+    # Shutdown during an in-flight refresh must not resurrect the refresh thread.
+    entered.clear()
+    release.clear()
+    shutdown_cache = PromptCache(max_size=10, ttl_seconds=0.0, refresh_interval_seconds=60.0)
+    try:
+        shutdown_cache._set("k", sample_prompt_commit, _blocking_refresh)
+        with shutdown_cache._lock:
+            shutdown_cache._cache["k"].created_at = 0.0
+
+        worker = threading.Thread(target=shutdown_cache._refresh_stale_entries)
+        worker.start()
+        assert entered.wait(timeout=5.0)
+        shutdown_cache.shutdown()
+        release.set()
+        worker.join(timeout=5.0)
+
+        assert shutdown_cache._refresh_thread is None
+        assert shutdown_cache.get("k", lambda: stale_val) is sample_prompt_commit
+        assert shutdown_cache.metrics.refreshes == 0
+    finally:
+        shutdown_cache.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_async_refresh_skips_invalidated_and_replaced_entries(sample_prompt_commit):
+    replacement = ls_schemas.PromptCommit(owner="replacement", repo="r", commit_hash="new2", manifest={}, examples=[])
+    stale_val = ls_schemas.PromptCommit(owner="stale", repo="r", commit_hash="old2", manifest={}, examples=[])
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    async def _blocking_refresh():
+        entered.set()
+        await asyncio.wait_for(release.wait(), timeout=5.0)
+        return stale_val
+
+    async def _immediate_refresh():
+        return stale_val
+
+    cache = AsyncPromptCache(max_size=10, ttl_seconds=0.0, refresh_interval_seconds=60.0)
+    try:
+        cache._set("invalidated", sample_prompt_commit, _blocking_refresh)
+        cache._set("replaced", sample_prompt_commit, _immediate_refresh)
+        with cache._lock:
+            for entry in cache._cache.values():
+                entry.created_at = 0.0
+
+        task = asyncio.create_task(cache._refresh_stale_entries())
+        await asyncio.wait_for(entered.wait(), timeout=5.0)
+        cache.invalidate("invalidated")
+        cache._set("replaced", replacement, _immediate_refresh)
+        release.set()
+        await asyncio.wait_for(task, timeout=5.0)
+
+        assert cache._refresh_task is None
+        assert cache.get("invalidated", _immediate_refresh) is None
+        assert cache.get("replaced", _immediate_refresh) is replacement
+        assert cache.metrics.refreshes == 0
+    finally:
+        await cache.stop()
