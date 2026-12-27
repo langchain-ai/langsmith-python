@@ -16,7 +16,10 @@ class WorkspaceSecretUpsertParams(TypedDict, total=False):
     """
 
     value: Optional[str]
-    """Secret value. Required to create a secret; omit to keep the current value."""
+    """Secret value.
+
+    Required to create a secret or add a host to it; omit to keep the current value.
+    """
 
 
 class Config(TypedDict, total=False):
