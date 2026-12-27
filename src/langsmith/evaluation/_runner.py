@@ -985,7 +985,7 @@ def evaluate_comparative(
         comments = (
             {str(rid): result.comment for rid in result.scores}
             if isinstance(result.comment, str)
-            else (result.comment or {})
+            else {str(rid): comment for rid, comment in (result.comment or {}).items()}
         )
         # Build a lookup for run metadata
         runs_by_id = {str(run.id): run for run in runs_list}
