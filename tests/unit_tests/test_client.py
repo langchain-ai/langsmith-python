@@ -50,6 +50,8 @@ from requests import HTTPError
 
 import langsmith.env as ls_env
 import langsmith.utils as ls_utils
+from langsmith.resources.runs.share import AsyncShareResource, ShareResource
+from langsmith.types.runs.share_create_response import ShareCreateResponse
 from langsmith import AsyncClient, EvaluationResult, aevaluate, evaluate, run_trees
 from langsmith import schemas as ls_schemas
 from langsmith._internal import _addressing, _operations, _orjson
@@ -8215,6 +8217,7 @@ def _share_response(run_id: uuid.UUID) -> mock.Mock:
     [
         ("share_run", False, "Use client.runs.share.create() instead."),
         ("unshare_run", False, "Use client.runs.share.delete() instead."),
+        ("run_is_shared", False, 'Use client.runs.retrieve(selects=["SHARE_URL"]) instead.'),
         (
             "read_run_shared_link",
             False,
@@ -8247,23 +8250,11 @@ def test_run_sharing_methods_are_deprecated(method: str, takes_share_token: bool
     assert "#share-and-read-public-runs" in messages[0]
 
 
-def test_run_is_shared_does_not_warn_about_read_run_shared_link() -> None:
-    """run_is_shared() is supported; it must not warn about its internal call."""
-    client = Client(api_url="http://localhost:1984", api_key="123", session=mock.Mock())
-    run_id = uuid.uuid4()
-
-    # Only the HTTP layer is stubbed, so the real decorated
-    # read_run_shared_link() still executes.
-    with mock.patch.object(Client, "request_with_retries", return_value=_share_response(run_id)):
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", DeprecationWarning)
-            assert client.run_is_shared(run_id) is True
-
-
 @pytest.mark.parametrize(
     "method,expected",
     [
         ("share_run", "Use client.runs.share.create() instead."),
+        ("run_is_shared", 'Use client.runs.retrieve(selects=["SHARE_URL"]) instead.'),
         (
             "read_run_shared_link",
             'Use client.runs.retrieve(selects=["SHARE_URL"]) instead.',
@@ -8294,21 +8285,108 @@ async def test_async_run_sharing_methods_are_deprecated(method: str, expected: s
     assert "asyncio.run()" not in messages[0]
 
 
-async def test_async_run_is_shared_does_not_warn_about_read_run_shared_link() -> None:
-    """Same suppression as the sync client, for the async `await` path."""
+_SHARE_SESSION_ID = uuid.UUID("33333333-3333-3333-3333-333333333333")
+_SHARE_TRACE_ID = uuid.UUID("44444444-4444-4444-4444-444444444444")
+_SHARE_IDS = {"session_id": _SHARE_SESSION_ID, "trace_id": _SHARE_TRACE_ID}
+
+
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+def test_share_and_unshare_run_use_v2_with_both_ids() -> None:
+    """Sharing a child run posts its own id; unsharing deletes by trace id."""
+    client = Client(api_url="http://localhost:1984", api_key="123", info={})
+    run_id = uuid.uuid4()
+
+    with (
+        mock.patch.object(Client, "request_with_retries") as v1,
+        mock.patch.object(
+            ShareResource, "create", return_value=ShareCreateResponse(share_token=str(_SHARE_TOKEN))
+        ) as create,
+        mock.patch.object(ShareResource, "delete") as delete,
+    ):
+        url = client.share_run(run_id, **_SHARE_IDS)
+        client.unshare_run(run_id, **_SHARE_IDS)
+
+    v1.assert_not_called()
+    assert url.endswith(f"/public/{_SHARE_TOKEN}/r")
+    create.assert_called_once_with(str(run_id), session_id=str(_SHARE_SESSION_ID), trace_id=str(_SHARE_TRACE_ID))
+    delete.assert_called_once_with(str(_SHARE_TRACE_ID), session_id=str(_SHARE_SESSION_ID))
+
+
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+async def test_async_share_run_uses_v2_with_both_ids() -> None:
     from langsmith.async_client import AsyncClient
 
     client = AsyncClient(api_url="http://localhost:1984", api_key="123")
     run_id = uuid.uuid4()
 
-    with mock.patch.object(
-        AsyncClient,
-        "_arequest_with_retries",
-        new=mock.AsyncMock(return_value=_share_response(run_id)),
+    with (
+        mock.patch.object(AsyncClient, "_schedule_backend_version_check"),
+        mock.patch.object(
+            AsyncShareResource,
+            "create",
+            new=mock.AsyncMock(return_value=ShareCreateResponse(share_token=str(_SHARE_TOKEN))),
+        ) as create,
     ):
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", DeprecationWarning)
-            assert await client.run_is_shared(run_id) is True
+        url = await client.share_run(run_id, **_SHARE_IDS)
+
+    assert url.endswith(f"/public/{_SHARE_TOKEN}/r")
+    create.assert_awaited_once_with(str(run_id), session_id=str(_SHARE_SESSION_ID), trace_id=str(_SHARE_TRACE_ID))
+
+
+_SMITHDB_ONLY = {"ch_query_enabled": False, "sdb_query_enabled": True}
+_DUAL = {"ch_query_enabled": True, "sdb_query_enabled": True}
+
+
+@pytest.mark.parametrize("method", ["share_run", "unshare_run"])
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+def test_share_methods_without_ids_follow_the_query_backend(method: str) -> None:
+    """SmithDB-only raises before any request; with ClickHouse on it warns and uses v1."""
+    run_id = uuid.uuid4()
+    with mock.patch.object(Client, "request_with_retries", return_value=_share_response(run_id)) as v1:
+        client = Client(api_url="http://localhost:1984", api_key="123", info={"instance_flags": _SMITHDB_ONLY})
+        with pytest.raises(ValueError, match=rf"session_id and trace_id must be provided to {method}\(\)"):
+            getattr(client, method)(run_id)
+        v1.assert_not_called()
+
+        client = Client(api_url="http://localhost:1984", api_key="123", info={"instance_flags": _DUAL})
+        with pytest.warns(
+            ls_utils.LangSmithWarning, match=rf"{method}\(\) without session_id and trace_id"
+        ) as recorded:
+            getattr(client, method)(run_id)
+        verb = "PUT" if method == "share_run" else "DELETE"
+        assert [call.args for call in v1.call_args_list] == [(verb, f"/runs/{run_id}/share")]
+    assert recorded[-1].filename == __file__
+
+
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+async def test_async_share_run_without_ids_follows_the_query_backend() -> None:
+    from langsmith.async_client import AsyncClient
+
+    client = AsyncClient(api_url="http://localhost:1984", api_key="123")
+    run_id = uuid.uuid4()
+    v1 = mock.AsyncMock(return_value=_share_response(run_id))
+    with mock.patch.object(AsyncClient, "_arequest_with_retries", new=v1):
+        client._info = ls_schemas.LangSmithInfo(instance_flags=_SMITHDB_ONLY)
+        with pytest.raises(ValueError, match=r"session_id and trace_id must be provided to share_run\(\)"):
+            await client.share_run(run_id)
+        v1.assert_not_awaited()
+
+        client._info = ls_schemas.LangSmithInfo(instance_flags=_DUAL)
+        with pytest.warns(
+            ls_utils.LangSmithWarning, match=r"share_run\(\) without session_id and trace_id"
+        ) as recorded:
+            await client.share_run(run_id)
+        v1.assert_awaited_once()
+    assert recorded[-1].filename == __file__
+
+
+@pytest.mark.parametrize("only", ["session_id", "trace_id"])
+@pytest.mark.parametrize("method", ["share_run", "unshare_run"])
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+def test_share_methods_reject_a_single_id(method: str, only: str) -> None:
+    client = Client(api_url="http://localhost:1984", api_key="123", session=mock.Mock())
+    with pytest.raises(ValueError, match="passed together"):
+        getattr(client, method)(uuid.uuid4(), **{only: _SHARE_IDS[only]})
 
 
 _QUEUE_METHODS = [

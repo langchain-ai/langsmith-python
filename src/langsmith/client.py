@@ -870,6 +870,35 @@ def _as_uuid(value: ID_TYPE, var: Optional[str] = None) -> uuid.UUID:
         raise ls_utils.LangSmithUserError(f"{var} must be a valid UUID or UUID string. Got {value}") from e
 
 
+def _check_share_ids(session_id: Optional[ID_TYPE], trace_id: Optional[ID_TYPE]) -> Optional[tuple[str, str]]:
+    """Return both ids when given, None when neither is, and raise on only one."""
+    if session_id is None and trace_id is None:
+        return None
+    if session_id is None or trace_id is None:
+        raise ValueError("session_id and trace_id must be passed together.")
+    return str(_as_uuid(session_id, "session_id")), str(_as_uuid(trace_id, "trace_id"))
+
+
+def _check_share_ids_missing(info: ls_schemas.LangSmithInfo, method: str) -> None:
+    """Raise on SmithDB-only deployments, warn elsewhere.
+
+    Call only when neither ``session_id`` nor ``trace_id`` is given.
+    """
+    if get_query_backend(info.instance_flags) == QueryBackend.SMITHDB_ONLY:
+        raise ValueError(
+            f"session_id and trace_id must be provided to {method}():"
+            " this deployment cannot locate the run without them. See"
+            " https://docs.langchain.com/langsmith/smithdb-sdk-migration-feedback#share-and-read-public-runs"
+        )
+    warnings.warn(
+        f"Calling {method}() without session_id and trace_id is deprecated and will"
+        " stop working in a future release. See"
+        " https://docs.langchain.com/langsmith/smithdb-sdk-migration-feedback#share-and-read-public-runs",
+        ls_utils.LangSmithWarning,
+        stacklevel=4,  # past the decorator
+    )
+
+
 def _serialize_run_key(run: ls_schemas.RunKey, index: int) -> dict[str, str]:
     """Build the JSON body for one `runs` entry of `add_runs_to_annotation_queue`.
 
@@ -4904,7 +4933,14 @@ class Client:
         + "See https://docs.langchain.com/langsmith/smithdb-sdk-migration-feedback"
         "#share-and-read-public-runs for the migration guide."
     )
-    def share_run(self, run_id: ID_TYPE, *, share_id: Optional[ID_TYPE] = None) -> str:
+    def share_run(
+        self,
+        run_id: ID_TYPE,
+        *,
+        share_id: Optional[ID_TYPE] = None,
+        session_id: Optional[ID_TYPE] = None,
+        trace_id: Optional[ID_TYPE] = None,
+    ) -> str:
         """Get a share link for a run.
 
         .. admonition:: Deprecated
@@ -4915,13 +4951,23 @@ class Client:
 
         Args:
             run_id (Union[UUID, str]): The ID of the run to share.
-            share_id (Optional[Union[UUID, str]]): Custom share ID.
-                If not provided, a random UUID will be generated.
+            share_id (Optional[Union[UUID, str]]): Ignored. The server always
+                generates the share token.
+            session_id (Optional[Union[UUID, str]]): The ID of the run's project.
+                Pass it with ``trace_id``. Required on SmithDB-only deployments,
+                and omitting it warns elsewhere.
+            trace_id (Optional[Union[UUID, str]]): The ID of the run's trace (its root
+                run). Pass it with ``session_id``.
 
         Returns:
-            str: The URL of the shared run.
+            str: The URL of the shared run. A child run shares its whole trace.
         """
         run_id_ = _as_uuid(run_id, "run_id")
+        if ids := _check_share_ids(session_id, trace_id):
+            _check_backend_version(self.info.version, min_version="0.16.0")
+            share = self._get_langsmith_api_sync().runs.share.create(str(run_id_), session_id=ids[0], trace_id=ids[1])
+            return f"{self._host_url}/public/{share.share_token}/r"
+        _check_share_ids_missing(self.info, "share_run")
         data = {
             "run_id": str(run_id_),
             "share_token": share_id or str(uuid.uuid4()),
@@ -4943,7 +4989,13 @@ class Client:
         + "See https://docs.langchain.com/langsmith/smithdb-sdk-migration-feedback"
         "#share-and-read-public-runs for the migration guide."
     )
-    def unshare_run(self, run_id: ID_TYPE) -> None:
+    def unshare_run(
+        self,
+        run_id: ID_TYPE,
+        *,
+        session_id: Optional[ID_TYPE] = None,
+        trace_id: Optional[ID_TYPE] = None,
+    ) -> None:
         """Delete share link for a run.
 
         .. admonition:: Deprecated
@@ -4954,13 +5006,25 @@ class Client:
 
         Args:
             run_id (Union[UUID, str]): The ID of the run to unshare.
+            session_id (Optional[Union[UUID, str]]): The ID of the run's project.
+                Pass it with ``trace_id``. Required on SmithDB-only deployments,
+                and omitting it warns elsewhere.
+            trace_id (Optional[Union[UUID, str]]): The ID of the run's trace (its root
+                run). Pass it with ``session_id``.
 
         Returns:
             None
         """
+        run_id_ = _as_uuid(run_id, "run_id")
+        if ids := _check_share_ids(session_id, trace_id):
+            _check_backend_version(self.info.version, min_version="0.16.0")
+            # The share link belongs to the trace, so v2 deletes it by trace id.
+            self._get_langsmith_api_sync().runs.share.delete(ids[1], session_id=ids[0])
+            return
+        _check_share_ids_missing(self.info, "unshare_run")
         response = self.request_with_retries(
             "DELETE",
-            f"/runs/{_as_uuid(run_id, 'run_id')}/share",
+            f"/runs/{run_id_}/share",
             headers=self._headers,
         )
         ls_utils.raise_for_status_with_text(response)
@@ -4999,8 +5063,22 @@ class Client:
             return None
         return f"{self._host_url}/public/{result['share_token']}/r"
 
+    @_deprecated(
+        "run_is_shared() is deprecated and will be removed after Feb 15, 2027. "
+        'Use client.runs.retrieve(selects=["SHARE_URL"]) instead. '
+        + _SYNC_HINT
+        + "See https://docs.langchain.com/langsmith/smithdb-sdk-migration-feedback"
+        "#share-and-read-public-runs for the migration guide."
+    )
     def run_is_shared(self, run_id: ID_TYPE) -> bool:
         """Get share state for a run.
+
+        .. admonition:: Deprecated
+
+            Use :meth:`langsmith.Client.runs.retrieve` with ``selects=["SHARE_URL"]`` instead.
+            The run is shared when ``share_url`` is set.
+            See https://docs.langchain.com/langsmith/smithdb-sdk-migration-feedback#share-and-read-public-runs for the migration guide.
+            Will be removed after Feb 15, 2027.
 
         Args:
             run_id (Union[UUID, str]): The ID of the run.

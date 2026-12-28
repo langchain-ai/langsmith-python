@@ -914,7 +914,14 @@ class AsyncClient:
         "See https://docs.langchain.com/langsmith/smithdb-sdk-migration-feedback"
         "#share-and-read-public-runs for the migration guide."
     )
-    async def share_run(self, run_id: ls_client.ID_TYPE, *, share_id: Optional[ls_client.ID_TYPE] = None) -> str:
+    async def share_run(
+        self,
+        run_id: ls_client.ID_TYPE,
+        *,
+        share_id: Optional[ls_client.ID_TYPE] = None,
+        session_id: Optional[ls_client.ID_TYPE] = None,
+        trace_id: Optional[ls_client.ID_TYPE] = None,
+    ) -> str:
         """Get a share link for a run asynchronously.
 
         .. admonition:: Deprecated
@@ -925,17 +932,26 @@ class AsyncClient:
 
         Args:
             run_id (ID_TYPE): The ID of the run to share.
-            share_id: Custom share ID.
+            share_id: Ignored. The server always generates the share token.
+            session_id: The ID of the run's project.
 
-                If not provided, a random UUID will be generated.
+                Pass it with ``trace_id``. Required on SmithDB-only deployments, and
+                omitting it warns elsewhere.
+            trace_id: The ID of the run's trace (its root run).
+
+                Pass it with ``session_id``.
 
         Returns:
-            The URL of the shared run.
+            The URL of the shared run. A child run shares its whole trace.
 
         Raises:
             httpx.HTTPStatusError: If the API request fails.
         """
         run_id_ = ls_client._as_uuid(run_id, "run_id")
+        if ids := ls_client._check_share_ids(session_id, trace_id):
+            share = await self.runs.share.create(str(run_id_), session_id=ids[0], trace_id=ids[1])
+            return f"{self._host_url}/public/{share.share_token}/r"
+        ls_client._check_share_ids_missing(await self.info(), "share_run")
         data = {
             "run_id": str(run_id_),
             "share_token": str(share_id or uuid.uuid4()),
@@ -949,8 +965,22 @@ class AsyncClient:
         share_token = response.json()["share_token"]
         return f"{self._host_url}/public/{share_token}/r"
 
+    @_deprecated(
+        "run_is_shared() is deprecated and will be removed after Feb 15, 2027. "
+        'Use client.runs.retrieve(selects=["SHARE_URL"]) instead. '
+        "See https://docs.langchain.com/langsmith/smithdb-sdk-migration-feedback"
+        "#share-and-read-public-runs for the migration guide."
+    )
     async def run_is_shared(self, run_id: ls_client.ID_TYPE) -> bool:
-        """Get share state for a run asynchronously."""
+        """Get share state for a run asynchronously.
+
+        .. admonition:: Deprecated
+
+            Use :meth:`langsmith.AsyncClient.runs.retrieve` with ``selects=["SHARE_URL"]`` instead.
+            The run is shared when ``share_url`` is set.
+            See https://docs.langchain.com/langsmith/smithdb-sdk-migration-feedback#share-and-read-public-runs for the migration guide.
+            Will be removed after Feb 15, 2027.
+        """
         with _suppress_deprecation_warning():
             link = await self.read_run_shared_link(ls_client._as_uuid(run_id, "run_id"))
         return link is not None
