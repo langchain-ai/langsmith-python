@@ -165,7 +165,7 @@ if HAVE_AGENTS:
             if usage := response.pop("usage", None):
                 from langsmith.wrappers._openai import _create_usage_metadata
 
-                metadata["usage_metadata"] = _create_usage_metadata(usage)
+                metadata["usage_metadata"] = _create_usage_metadata(usage, response.get("service_tier"))
             data["metadata"] = metadata
 
         return data

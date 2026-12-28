@@ -231,3 +231,53 @@ def test_guardrail_overrides_inherited_root():
 def test_guardrail_keeps_user_supplied_tag(user_tag):
     root_chain = _make_run("chain")
     assert _run_span_stamp(_guardrail_span_data(), root_chain, existing_tag=user_tag) == user_tag
+
+
+@pytest.mark.parametrize(
+    ("service_tier", "input_details", "output_details"),
+    [
+        ("priority", {"priority": 60, "priority_cache_read": 40}, {"priority": 15, "priority_reasoning": 5}),
+        ("fast", {"priority": 60, "priority_cache_read": 40}, {"priority": 15, "priority_reasoning": 5}),
+        ("flex", {"flex": 60, "flex_cache_read": 40}, {"flex": 15, "flex_reasoning": 5}),
+        (
+            "ultrafast",
+            {"ultrafast": 60, "ultrafast_cache_read": 40},
+            {"ultrafast": 15, "ultrafast_reasoning": 5},
+        ),
+        ("default", {"cache_read": 40}, {"reasoning": 5}),
+    ],
+)
+def test_response_span_usage_carries_service_tier(service_tier, input_details, output_details):
+    from agents.tracing.span_data import ResponseSpanData
+    from openai.types.responses import Response
+
+    from langsmith.integrations.openai_agents_sdk._openai_agent_utils import (
+        _extract_response_span_data,
+    )
+
+    response = Response.model_validate(
+        {
+            "id": "resp_1",
+            "created_at": 0,
+            "model": "gpt-6.1-sol",
+            "object": "response",
+            "output": [],
+            "parallel_tool_calls": True,
+            "tool_choice": "auto",
+            "tools": [],
+            "service_tier": service_tier,
+            "usage": {
+                "input_tokens": 100,
+                "input_tokens_details": {"cached_tokens": 40, "cache_write_tokens": 0},
+                "output_tokens": 20,
+                "output_tokens_details": {"reasoning_tokens": 5},
+                "total_tokens": 120,
+            },
+        }
+    )
+
+    data = _extract_response_span_data(ResponseSpanData(response=response, input="hi"))
+
+    usage = data["metadata"]["usage_metadata"]
+    assert usage["input_token_details"] == input_details
+    assert usage["output_token_details"] == output_details
