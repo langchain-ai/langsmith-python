@@ -49,6 +49,28 @@ def test_run_evaluator_decorator(run_1: Run, example_1: Example):
     assert result.score == 1.0
 
 
+def test_keyword_only_run_evaluator(run_1: Run, example_1: Example):
+    @run_evaluator
+    def evaluate(run: Run, *, example: Example) -> dict:
+        return {"key": "match", "score": run.outputs == example.outputs}
+
+    with tracing_context(enabled=False):
+        result = evaluate.evaluate_run(run_1, example_1)
+    assert isinstance(result, EvaluationResult)
+    assert result.score == 1
+
+
+async def test_keyword_only_comparison_evaluator(run_1: Run, example_1: Example):
+    run_1.id = uuid.uuid4()
+
+    async def compare(*, runs: list[Run], example: Example) -> ComparisonEvaluationResult:
+        return ComparisonEvaluationResult(key="match", scores={r.id: int(r.outputs == example.outputs) for r in runs})
+
+    with tracing_context(enabled=False):
+        result = await DynamicComparisonRunEvaluator(compare).acompare_runs([run_1], example_1)
+    assert result.scores == {run_1.id: 1}
+
+
 async def test_dynamic_comparison_run_evaluator():
     def foo(runs: list, example):
         return ComparisonEvaluationResult(key="bar", scores={uuid.uuid4(): 3.1})

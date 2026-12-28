@@ -622,6 +622,11 @@ def comparison_evaluator(
     return DynamicComparisonRunEvaluator(func)
 
 
+def _is_positional_pair(sig: inspect.Signature, names: list[str], expected: list[str]) -> bool:
+    """Only skip argument mapping if the evaluator can take both values positionally."""
+    return names == expected and all(sig.parameters[name].kind != inspect.Parameter.KEYWORD_ONLY for name in names)
+
+
 def _normalize_evaluator_func(
     func: Callable,
 ) -> tuple[
@@ -655,10 +660,9 @@ def _normalize_evaluator_func(
         raise ValueError(msg)
     # For backwards compatibility we assume custom arg names are Run and Example
     # types, respectively.
-    elif not all(pname in supported_args or pname in args_with_defaults for pname in all_args) or all_args == [
-        "run",
-        "example",
-    ]:
+    elif not all(pname in supported_args or pname in args_with_defaults for pname in all_args) or _is_positional_pair(
+        sig, all_args, ["run", "example"]
+    ):
         return func, None
     else:
         if inspect.iscoroutinefunction(func):
@@ -764,10 +768,9 @@ def _normalize_comparison_evaluator_func(
         raise ValueError(msg)
     # For backwards compatibility we assume custom arg names are List[Run] and
     # List[Example] types, respectively.
-    elif not all(pname in supported_args or pname in args_with_defaults for pname in all_args) or all_args == [
-        "runs",
-        "example",
-    ]:
+    elif not all(pname in supported_args or pname in args_with_defaults for pname in all_args) or _is_positional_pair(
+        sig, all_args, ["runs", "example"]
+    ):
         return func, None
     else:
         if inspect.iscoroutinefunction(func):
@@ -897,10 +900,9 @@ def _normalize_summary_evaluator(func: Callable) -> SUMMARY_EVALUATOR_T:
         raise ValueError(msg)
     # For backwards compatibility we assume custom arg names are Sequence[Run] and
     # Sequence[Example] types, respectively.
-    elif not all(pname in supported_args for pname in all_args) or all_args == [
-        "runs",
-        "examples",
-    ]:
+    elif not all(pname in supported_args for pname in all_args) or _is_positional_pair(
+        sig, all_args, ["runs", "examples"]
+    ):
         return func
     else:
 

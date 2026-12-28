@@ -1819,6 +1819,7 @@ def summary_eval_outputs_reference(outputs, reference_outputs):
     "evaluator",
     [
         summary_eval_runs_examples,
+        lambda *, runs, examples: {"score": len(runs[0].dotted_order)},
         summary_eval_inputs_outputs,
         summary_eval_outputs_reference,
     ],
