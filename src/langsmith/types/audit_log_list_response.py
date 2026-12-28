@@ -505,6 +505,7 @@ class API(BaseModel):
         "create_redaction_rule",
         "update_redaction_rule",
         "delete_redaction_rule",
+        "update_redaction_settings",
         "create_insights_job",
         "create_insights_job_config",
         "update_insights_job_config",
