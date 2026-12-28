@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import threading
 import warnings
 from pathlib import Path
 from typing import Any, Optional
@@ -441,19 +442,19 @@ def test_deprecated_client_survives_warnings_as_errors_after_the_first(
 # --- the client a sandbox client constructs for itself ---
 
 
-def _tracing_threads_settle(baseline: int) -> int:
-    """Threads above the baseline once collection has had a moment to run."""
+def _new_threads_settle(before: set[threading.Thread]) -> int:
+    """Threads started since ``before`` that outlive a moment for collection to run.
+
+    Comparing counts instead would also see threads that earlier tests left behind end.
+    """
     import gc
-    import threading
     import time
 
     deadline = time.monotonic() + 5
-    while time.monotonic() < deadline:
+    while (new := set(threading.enumerate()) - before) and time.monotonic() < deadline:
         gc.collect()
-        if threading.active_count() <= baseline:
-            break
         time.sleep(0.05)
-    return threading.active_count() - baseline
+    return len(new)
 
 
 @pytest.mark.parametrize(
@@ -469,12 +470,10 @@ def _tracing_threads_settle(baseline: int) -> int:
     ids=["sync-dropped", "sync-closed", "async-dropped", "to_sync-dropped", "to_sync-closed", "to_async-dropped"],
 )
 def test_own_client_leaves_no_thread_behind(use: Any) -> None:
-    import threading
-
-    baseline = threading.active_count()
+    before = set(threading.enumerate())
     for _ in range(3):
         use()
-    assert _tracing_threads_settle(baseline) == 0
+    assert _new_threads_settle(before) == 0
 
 
 def test_own_client_starts_no_tracing_thread() -> None:
