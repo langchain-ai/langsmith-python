@@ -7,12 +7,27 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from langsmith import prompt_cache as prompt_cache_module
 from langsmith import schemas as ls_schemas
 from langsmith.prompt_cache import (
     AsyncPromptCache,
     CacheEntry,
     PromptCache,
 )
+
+
+def _live_refresh_workers(baseline: set[threading.Thread]) -> list[threading.Thread]:
+    """Return live sync refresh workers started after ``baseline`` was taken."""
+    return [t for t in threading.enumerate() if t.name == "PromptCache-refresh" and t.is_alive() and t not in baseline]
+
+
+def _live_refresh_tasks(baseline: set[asyncio.Task]) -> list[asyncio.Task]:
+    """Return unfinished async refresh tasks created after ``baseline`` was taken."""
+    return [
+        t
+        for t in asyncio.all_tasks()
+        if t.get_name() == "AsyncPromptCache-refresh" and not t.done() and t not in baseline
+    ]
 
 
 @pytest.fixture
@@ -1535,11 +1550,13 @@ class TestCacheDisabled:
     def test_cache_disabled_with_max_size_zero(self, sample_prompt_commit):
         """Test that cache is disabled when max_size is 0."""
         mock_refresh = MagicMock(return_value=sample_prompt_commit)
+        baseline = set(threading.enumerate())
         cache = PromptCache(max_size=0)
 
         try:
-            # Set should do nothing
+            # Set should do nothing, including starting a refresh worker
             cache.set("test-key", sample_prompt_commit, mock_refresh)
+            assert _live_refresh_workers(baseline) == []
 
             # Get should always return None (disabled cache doesn't track misses)
             result = cache.get("test-key", mock_refresh)
@@ -1561,11 +1578,13 @@ class TestCacheDisabled:
     async def test_async_cache_disabled_with_max_size_zero(self, sample_prompt_commit):
         """Test that async cache is disabled when max_size is 0."""
         mock_refresh = AsyncMock(return_value=sample_prompt_commit)
+        baseline = set(asyncio.all_tasks())
         cache = AsyncPromptCache(max_size=0)
 
         try:
-            # Set should do nothing
+            # Set should do nothing, including starting a refresh task
             await cache.aset("test-key", sample_prompt_commit, mock_refresh)
+            assert _live_refresh_tasks(baseline) == []
 
             # Get should always return None (disabled cache doesn't track misses)
             result = cache.get("test-key", mock_refresh)
@@ -1613,3 +1632,193 @@ class TestCacheDisabled:
             assert result is None
         finally:
             cache.shutdown()
+
+
+def _prompt(commit_hash: str) -> ls_schemas.PromptCommit:
+    return ls_schemas.PromptCommit(owner="o", repo="r", commit_hash=commit_hash, manifest={}, examples=[])
+
+
+def _mutate(cache, action: str, key: str, replacement) -> None:
+    if action == "invalidate":
+        cache.invalidate(key)
+    elif action == "clear":
+        cache.clear()
+    else:
+        cache._set(key, replacement, lambda: replacement)
+
+
+class TestRefreshLifecycleRaces:
+    """Refresh workers must not race with writers, invalidation or shutdown."""
+
+    def test_concurrent_first_set_starts_one_worker(self, monkeypatch):
+        """Concurrent first set() calls start exactly one refresh worker."""
+        original_start = PromptCache._start_refresh_thread
+
+        def slow_start(self):
+            time.sleep(0.05)
+            original_start(self)
+
+        monkeypatch.setattr(PromptCache, "_start_refresh_thread", slow_start)
+        baseline = set(threading.enumerate())
+        cache = PromptCache(max_size=100, ttl_seconds=60, refresh_interval_seconds=60)
+        n_writers = 8
+        barrier = threading.Barrier(n_writers)
+
+        def writer(i: int) -> None:
+            barrier.wait(timeout=5)
+            cache.set(f"key-{i}", _prompt(str(i)), lambda: _prompt(str(i)))
+
+        writers = [threading.Thread(target=writer, args=(i,)) for i in range(n_writers)]
+        try:
+            for t in writers:
+                t.start()
+            for t in writers:
+                t.join(timeout=5)
+            assert len(_live_refresh_workers(baseline)) == 1
+        finally:
+            cache.shutdown()
+            for t in _live_refresh_workers(baseline):
+                t.join(timeout=5)
+
+    @pytest.mark.parametrize("action", ["invalidate", "replace", "clear"])
+    def test_in_flight_refresh_does_not_write_back(self, action):
+        """A refresh racing with invalidate/replace/clear keeps the newer state."""
+        original, refreshed, replacement = _prompt("original"), _prompt("refreshed"), _prompt("replacement")
+        entered, release = threading.Event(), threading.Event()
+
+        def blocking_refresh():
+            entered.set()
+            release.wait(timeout=5)
+            return refreshed
+
+        cache = PromptCache(max_size=10, ttl_seconds=0.001, refresh_interval_seconds=60)
+        try:
+            cache.set("k", original, blocking_refresh)
+            time.sleep(0.01)
+            refresher = threading.Thread(target=cache._refresh_stale_entries)
+            refresher.start()
+            assert entered.wait(timeout=5)
+            _mutate(cache, action, "k", replacement)
+            release.set()
+            refresher.join(timeout=5)
+
+            expected = replacement if action == "replace" else None
+            assert cache.get("k", blocking_refresh) is expected
+            assert cache.metrics.refreshes == 0
+        finally:
+            release.set()
+            cache.shutdown()
+
+    def test_in_flight_refresh_does_not_restart_worker_after_shutdown(self):
+        """A refresh finishing after shutdown() neither writes back nor restarts a worker."""
+        original, refreshed = _prompt("original"), _prompt("refreshed")
+        entered, release = threading.Event(), threading.Event()
+
+        def blocking_refresh():
+            entered.set()
+            release.wait(timeout=5)
+            return refreshed
+
+        baseline = set(threading.enumerate())
+        cache = PromptCache(max_size=10, ttl_seconds=0.001, refresh_interval_seconds=60)
+        try:
+            cache.set("k", original, blocking_refresh)
+            time.sleep(0.01)
+            refresher = threading.Thread(target=cache._refresh_stale_entries)
+            refresher.start()
+            assert entered.wait(timeout=5)
+            cache.shutdown()
+            release.set()
+            refresher.join(timeout=5)
+
+            assert _live_refresh_workers(baseline) == []
+            assert cache.get("k", blocking_refresh) is original
+        finally:
+            release.set()
+            cache.shutdown()
+
+    def test_slow_refresh_outliving_shutdown_join_exits(self, monkeypatch, sample_prompt_commit):
+        """A worker stuck past the shutdown join timeout exits instead of running alongside its replacement."""
+        monkeypatch.setattr(prompt_cache_module, "_SHUTDOWN_JOIN_TIMEOUT_SECONDS", 0.1)
+        entered, release = threading.Event(), threading.Event()
+
+        def blocking_refresh():
+            entered.set()
+            release.wait(timeout=10)
+            return sample_prompt_commit
+
+        baseline = set(threading.enumerate())
+        cache = PromptCache(max_size=10, ttl_seconds=0.001, refresh_interval_seconds=0.02)
+        try:
+            cache.set("slow", sample_prompt_commit, blocking_refresh)
+            (old_worker,) = _live_refresh_workers(baseline)
+            assert entered.wait(timeout=5)
+
+            cache.shutdown()
+            assert old_worker.is_alive()
+            cache.set("other", sample_prompt_commit, lambda: sample_prompt_commit)
+
+            release.set()
+            old_worker.join(timeout=2)
+            assert not old_worker.is_alive()
+            assert len(_live_refresh_workers(baseline)) == 1
+        finally:
+            release.set()
+            cache.shutdown()
+            for t in _live_refresh_workers(baseline):
+                t.join(timeout=5)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("action", ["invalidate", "replace", "clear"])
+    async def test_async_in_flight_refresh_does_not_write_back(self, action):
+        """An async refresh racing with invalidate/replace/clear keeps the newer state."""
+        original, refreshed, replacement = _prompt("original"), _prompt("refreshed"), _prompt("replacement")
+        entered, release = asyncio.Event(), asyncio.Event()
+
+        async def blocking_refresh():
+            entered.set()
+            await release.wait()
+            return refreshed
+
+        cache = AsyncPromptCache(max_size=10, ttl_seconds=0.001, refresh_interval_seconds=60)
+        try:
+            await cache.aset("k", original, blocking_refresh)
+            await asyncio.sleep(0.01)
+            refresher = asyncio.create_task(cache._refresh_stale_entries())
+            await asyncio.wait_for(entered.wait(), timeout=5)
+            _mutate(cache, action, "k", replacement)
+            release.set()
+            await asyncio.wait_for(refresher, timeout=5)
+
+            expected = replacement if action == "replace" else None
+            assert cache.get("k", blocking_refresh) is expected
+            assert cache.metrics.refreshes == 0
+        finally:
+            release.set()
+            await cache.stop()
+
+    @pytest.mark.asyncio
+    async def test_async_stop_cancels_in_flight_refresh(self):
+        """stop() during an in-flight async refresh leaves the entry and no running task."""
+        original, refreshed = _prompt("original"), _prompt("refreshed")
+        entered, release = asyncio.Event(), asyncio.Event()
+
+        async def blocking_refresh():
+            entered.set()
+            await release.wait()
+            return refreshed
+
+        baseline = set(asyncio.all_tasks())
+        cache = AsyncPromptCache(max_size=10, ttl_seconds=0.001, refresh_interval_seconds=0.01)
+        try:
+            await cache.aset("k", original, blocking_refresh)
+            await asyncio.wait_for(entered.wait(), timeout=5)
+            await cache.stop()
+            release.set()
+            await asyncio.sleep(0.05)
+
+            assert _live_refresh_tasks(baseline) == []
+            assert cache.get("k", blocking_refresh) is original
+        finally:
+            release.set()
+            await cache.stop()
