@@ -13,6 +13,7 @@ from __future__ import annotations
 import ast
 import inspect
 import textwrap
+from collections import deque
 from typing import Callable
 
 # Python 3.14+ removes ast.Str in favor of ast.Constant
@@ -95,7 +96,14 @@ def _extract_code_evaluator_feedback_keys(func: Callable) -> list[str]:
         variables = {}
         keys = []
 
-        for node in ast.walk(function_def):
+        # Keep ast.walk's breadth-first order, but don't collect returns or
+        # assignments from scopes that belong to a nested function or class.
+        pending: deque[ast.AST] = deque(function_def.body)
+        while pending:
+            node = pending.popleft()
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                continue
+            pending.extend(ast.iter_child_nodes(node))
             if isinstance(node, ast.Assign):
                 if isinstance(node.value, ast.List):
                     list_keys = []
