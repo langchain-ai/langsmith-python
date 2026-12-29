@@ -24,6 +24,7 @@ __all__ = [
     "UnmappedOriginalAuditLogEnrichmentsAgentAccessToken",
     "UnmappedOriginalAuditLogEnrichmentsAgentAccessTokenLsTrigger",
     "UnmappedOriginalAuditLogEnrichmentsAgentCheck",
+    "UnmappedOriginalAuditLogEnrichmentsFederatedAgentAccessToken",
     "UnmappedOriginalAuditLogEnrichmentsFederatedWorkload",
     "UnmappedOriginalAuditLogEnrichmentsGateway",
     "UnmappedOriginalAuditLogEnrichmentsSandboxCluster",
@@ -844,6 +845,37 @@ class UnmappedOriginalAuditLogEnrichmentsAgentCheck(BaseModel):
 
     ls_environment_id: Optional[str] = None
 
+    ls_federation_rule_id: Optional[str] = None
+
+    ls_service_account_id: Optional[str] = None
+
+    ls_user_id: Optional[str] = None
+
+
+class UnmappedOriginalAuditLogEnrichmentsFederatedAgentAccessToken(BaseModel):
+    """Claims of a token minted for a federated agent without a deployment."""
+
+    aud: str
+
+    exp: datetime
+
+    jti: str
+
+    ls_agent_environment_id: str
+
+    ls_agent_id: str
+
+    ls_agent_uuid: str
+
+    ls_env: str
+
+    ls_proof: str
+
+    sub: str
+
+    ls_user_id: Optional[str] = None
+    """User the agent acts for, not the actor of the mint."""
+
 
 class UnmappedOriginalAuditLogEnrichmentsFederatedWorkload(BaseModel):
     """Workload that acted as a service account under a federation rule."""
@@ -980,6 +1012,9 @@ class UnmappedOriginalAuditLogEnrichments(BaseModel):
 
     duration_milliseconds: Optional[int] = None
     """Time the server took to handle the request, in milliseconds."""
+
+    federated_agent_access_token: Optional[UnmappedOriginalAuditLogEnrichmentsFederatedAgentAccessToken] = None
+    """Claims of a token minted for a federated agent without a deployment."""
 
     federated_workload: Optional[UnmappedOriginalAuditLogEnrichmentsFederatedWorkload] = None
     """Workload that acted as a service account under a federation rule."""
