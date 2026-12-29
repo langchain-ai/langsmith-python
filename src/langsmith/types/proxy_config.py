@@ -10,6 +10,8 @@ __all__ = [
     "AccessControl",
     "Callback",
     "CallbackRequestHeader",
+    "Outbound",
+    "OutboundRequestHeader",
     "Rule",
     "RuleAws",
     "RuleAwsSandboxesProxyAwsRoleConfig",
@@ -64,6 +66,50 @@ class Callback(BaseModel):
     match_hosts: Optional[List[str]] = None
 
     request_headers: Optional[List[CallbackRequestHeader]] = None
+
+
+class OutboundRequestHeader(BaseModel):
+    name: str
+
+    type: Literal["plaintext", "opaque", "workspace_secret"]
+
+    is_set: Optional[bool] = None
+
+    value: Optional[str] = None
+
+
+class Outbound(BaseModel):
+    """
+    Outbound is the sandbox's outbound handler: an endpoint the proxy asks what to do with HTTP(S) egress that no access list, rule or callback has decided. The handler answers tunnel, forward, inspect, respond or deny; it is never asked about LangSmith or the platform's own hosts.
+    """
+
+    url: str
+    """URL is the handler's endpoint, validated as a callback URL."""
+
+    intercept_https: Optional[bool] = None
+    """
+    InterceptHTTPS lets the handler answer forward, inspect or respond for HTTPS
+    destinations, which terminates TLS for them with the proxy's CA. When false the
+    handler can only tunnel or deny an HTTPS destination.
+    """
+
+    request_headers: Optional[List[OutboundRequestHeader]] = None
+    """RequestHeaders are sent verbatim on every call to URL.
+
+    Plaintext or opaque; workspace secrets are not allowed.
+    """
+
+    timeout_seconds: Optional[int] = None
+    """
+    TimeoutSeconds bounds each call to URL; on timeout the request is refused
+    with 502. Default 10.
+    """
+
+    ttl_seconds: Optional[int] = None
+    """
+    TTLSeconds is how long an answer is cached when it names no ttl_seconds of its
+    own; 0 disables caching. Default 60.
+    """
 
 
 class RuleAwsSandboxesProxyAwsRoleConfig(BaseModel):
@@ -403,5 +449,13 @@ class ProxyConfig(BaseModel):
     """
 
     no_proxy: Optional[List[str]] = None
+
+    outbound: Optional[Outbound] = None
+    """
+    Outbound is the sandbox's outbound handler: an endpoint the proxy asks what to
+    do with HTTP(S) egress that no access list, rule or callback has decided. The
+    handler answers tunnel, forward, inspect, respond or deny; it is never asked
+    about LangSmith or the platform's own hosts.
+    """
 
     rules: Optional[List[Rule]] = None

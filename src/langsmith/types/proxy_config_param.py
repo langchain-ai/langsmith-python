@@ -12,6 +12,8 @@ __all__ = [
     "AccessControl",
     "Callback",
     "CallbackRequestHeader",
+    "Outbound",
+    "OutboundRequestHeader",
     "Rule",
     "RuleAws",
     "RuleAwsSandboxesProxyAwsRoleConfig",
@@ -66,6 +68,50 @@ class Callback(TypedDict, total=False):
     match_hosts: SequenceNotStr[str]
 
     request_headers: Iterable[CallbackRequestHeader]
+
+
+class OutboundRequestHeader(TypedDict, total=False):
+    name: Required[str]
+
+    type: Required[Literal["plaintext", "opaque", "workspace_secret"]]
+
+    is_set: bool
+
+    value: str
+
+
+class Outbound(TypedDict, total=False):
+    """
+    Outbound is the sandbox's outbound handler: an endpoint the proxy asks what to do with HTTP(S) egress that no access list, rule or callback has decided. The handler answers tunnel, forward, inspect, respond or deny; it is never asked about LangSmith or the platform's own hosts.
+    """
+
+    url: Required[str]
+    """URL is the handler's endpoint, validated as a callback URL."""
+
+    intercept_https: bool
+    """
+    InterceptHTTPS lets the handler answer forward, inspect or respond for HTTPS
+    destinations, which terminates TLS for them with the proxy's CA. When false the
+    handler can only tunnel or deny an HTTPS destination.
+    """
+
+    request_headers: Iterable[OutboundRequestHeader]
+    """RequestHeaders are sent verbatim on every call to URL.
+
+    Plaintext or opaque; workspace secrets are not allowed.
+    """
+
+    timeout_seconds: int
+    """
+    TimeoutSeconds bounds each call to URL; on timeout the request is refused
+    with 502. Default 10.
+    """
+
+    ttl_seconds: int
+    """
+    TTLSeconds is how long an answer is cached when it names no ttl_seconds of its
+    own; 0 disables caching. Default 60.
+    """
 
 
 class RuleAwsSandboxesProxyAwsRoleConfig(TypedDict, total=False):
@@ -403,5 +449,13 @@ class ProxyConfigParam(TypedDict, total=False):
     """
 
     no_proxy: SequenceNotStr[str]
+
+    outbound: Outbound
+    """
+    Outbound is the sandbox's outbound handler: an endpoint the proxy asks what to
+    do with HTTP(S) egress that no access list, rule or callback has decided. The
+    handler answers tunnel, forward, inspect, respond or deny; it is never asked
+    about LangSmith or the platform's own hosts.
+    """
 
     rules: Iterable[Rule]

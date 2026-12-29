@@ -139,6 +139,20 @@ class TestBoxes:
                 ],
                 "description": "description",
                 "no_proxy": ["string"],
+                "outbound": {
+                    "url": "url",
+                    "intercept_https": True,
+                    "request_headers": [
+                        {
+                            "name": "name",
+                            "type": "plaintext",
+                            "is_set": True,
+                            "value": "value",
+                        }
+                    ],
+                    "timeout_seconds": 1,
+                    "ttl_seconds": 0,
+                },
                 "rules": [
                     {
                         "name": "name",
@@ -317,6 +331,20 @@ class TestBoxes:
                 ],
                 "description": "description",
                 "no_proxy": ["string"],
+                "outbound": {
+                    "url": "url",
+                    "intercept_https": True,
+                    "request_headers": [
+                        {
+                            "name": "name",
+                            "type": "plaintext",
+                            "is_set": True,
+                            "value": "value",
+                        }
+                    ],
+                    "timeout_seconds": 1,
+                    "ttl_seconds": 0,
+                },
                 "rules": [
                     {
                         "name": "name",
@@ -1082,6 +1110,20 @@ class TestAsyncBoxes:
                 ],
                 "description": "description",
                 "no_proxy": ["string"],
+                "outbound": {
+                    "url": "url",
+                    "intercept_https": True,
+                    "request_headers": [
+                        {
+                            "name": "name",
+                            "type": "plaintext",
+                            "is_set": True,
+                            "value": "value",
+                        }
+                    ],
+                    "timeout_seconds": 1,
+                    "ttl_seconds": 0,
+                },
                 "rules": [
                     {
                         "name": "name",
@@ -1260,6 +1302,20 @@ class TestAsyncBoxes:
                 ],
                 "description": "description",
                 "no_proxy": ["string"],
+                "outbound": {
+                    "url": "url",
+                    "intercept_https": True,
+                    "request_headers": [
+                        {
+                            "name": "name",
+                            "type": "plaintext",
+                            "is_set": True,
+                            "value": "value",
+                        }
+                    ],
+                    "timeout_seconds": 1,
+                    "ttl_seconds": 0,
+                },
                 "rules": [
                     {
                         "name": "name",
