@@ -251,6 +251,35 @@ def test_each_turn_is_forwarded_once(backend, ls_client):
     assert turn_ids(posted(ls_client)) == [turn1, turn2]
 
 
+@pytest.mark.parametrize("enabled", [True, False])
+def test_events_create_preserves_event_iterators(backend, ls_client, enabled):
+    client = make_client(backend)
+    sessions = client.beta.agents.sessions
+    create = sessions.events.create
+    received = []
+
+    def capture(session_id, *, events):
+        received.extend(events)
+        return create(session_id, events=received)
+
+    sessions.events.create = capture
+    wrap_openai(client, tracing_extra={"client": ls_client})
+    session = sessions.create(environment={})
+    events = [
+        {"type": "agent.session.input.tool_result", "turn_id": "turn_1", "call_id": "c", "success": True},
+        MESSAGE,
+    ]
+    with tracing_context(enabled=enabled):
+        sessions.events.create(session.id, events=iter(events))
+    assert received == events
+
+    (turn,) = backend.turns[session.id]
+    backend.finish_turn(session.id, turn.id)
+    if enabled:
+        wait_for(lambda: posted(ls_client))
+    assert turn_ids(posted(ls_client)) == ([turn.id] if enabled else [])
+
+
 def test_turn_held_by_a_background_subagent_is_not_skipped(backend, ls_client):
     # Turn 1's trace is published after turn 2's, as when a background subagent holds it.
     client = wrap_openai(make_client(backend), tracing_extra={"client": ls_client})
