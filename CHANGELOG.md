@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.18.4](https://github.com/langchain-ai/langsmith-python/compare/v0.18.3...v0.18.4) (2026-12-29)
+
+
+### Features
+
+* **agent-auth:** issue agent access tokens for federated agents ([c24c24b](https://github.com/langchain-ai/langsmith-python/commit/c24c24b363b0056f29f4750107d5e8e80aaa7ca6))
+* **azure:** add the PROD and DEV tier to Azure data planes ([804f016](https://github.com/langchain-ai/langsmith-python/commit/804f016e4407be53a097f4c12ae33969a141c0e5))
+* **azure:** make sandboxes opt-in on Azure BYOC data planes ([e730fd8](https://github.com/langchain-ai/langsmith-python/commit/e730fd8bce9264adc2a03d26a3ae4817d46dd58a))
+* **mda:** use Agent Auth for Studio GitHub setup behind feature flag ([18dd862](https://github.com/langchain-ai/langsmith-python/commit/18dd8625179f21bbbf93c83d6a8d560b2c271828))
+* **redaction:** persist project redaction settings and ignore rule paths ([81e9cf2](https://github.com/langchain-ai/langsmith-python/commit/81e9cf2d63e1102197fd3a0d3760519cb83fa950))
+* **sdks:** accept session_id when creating presigned feedback tokens ([b5a9936](https://github.com/langchain-ai/langsmith-python/commit/b5a993678c18413132e0461d0e8d90579b43d127))
+* **sdks:** share runs through v2 when session and trace ids are given ([f87255b](https://github.com/langchain-ai/langsmith-python/commit/f87255b5ae09c44b1ad3a9e842c4f436dce68ca3))
+
+
+### Bug Fixes
+
+* **gateway:** block workspace secrets sent outside their allowed hosts by default ([05771c1](https://github.com/langchain-ai/langsmith-python/commit/05771c1a870a29dc5b712f975e1bde2cd9b1afd3))
+* **python:** preserve Google ADK parallel tool result pairing ([fab873d](https://github.com/langchain-ai/langsmith-python/commit/fab873d0ba7b0a8a70d73e7c6b5783b9df316c01))
+* **sdk:** prevent prompt cache refresh races and stale write-backs ([7b157ea](https://github.com/langchain-ai/langsmith-python/commit/7b157ea728605132d15a67ca0929a31b7907a93f))
+* **sdk:** price OpenAI Agents SDK responses at their service tier ([d1edace](https://github.com/langchain-ai/langsmith-python/commit/d1edaceb879de801dc3c82126861b18aa65fd18d))
+
+
+### Chores
+
+* **deps-dev:** bump ty from 0.0.75 to 1.5.0 in /sdks/python ([d323046](https://github.com/langchain-ai/langsmith-python/commit/d323046752a9590a13f5d3a8ee6489b83ad67caf))
+* **deps-dev:** bump types-psutil from 7.2.2.20261122 to 7.2.2.20261206 in /sdks/python ([99f3311](https://github.com/langchain-ai/langsmith-python/commit/99f33117e7cca5bf0352c51ef108d1fa045a0187))
+* **deps:** bump the minor-and-patch group across 1 directory with 4 updates ([2171ec4](https://github.com/langchain-ai/langsmith-python/commit/2171ec411f7dde8424c5e36a8a9aeb08a0e19916))
+
 ## [0.18.3](https://github.com/langchain-ai/langsmith-python/compare/v0.18.2...v0.18.3) (2026-12-23)
 
 
