@@ -2756,6 +2756,40 @@ def test_create_feedback_warns_without_session_id() -> None:
     session.request.assert_called_once()
 
 
+def _token_session() -> mock.Mock:
+    token = {"id": str(uuid.uuid4()), "url": "http://localhost:1984/t", "expires_at": "2027-01-01T00:00:00Z"}
+    session = mock.Mock()
+    session.request.side_effect = lambda *_, **kwargs: mock.Mock(
+        status_code=200,
+        json=lambda: [token] if isinstance(json.loads(kwargs["data"]), list) else token,
+    )
+    return session
+
+
+@pytest.mark.parametrize("plural", [False, True])
+def test_presigned_feedback_tokens_session_id(plural: bool) -> None:
+    def create(client: Client, **kwargs: Any) -> None:
+        if plural:
+            client.create_presigned_feedback_tokens(uuid.uuid4(), ["Foo"], **kwargs)
+        else:
+            client.create_presigned_feedback_token(uuid.uuid4(), "Foo", **kwargs)
+
+    session = _token_session()
+    client = _feedback_client(session, ch_query_enabled=False, sdb_query_enabled=True)
+    with pytest.warns(ls_utils.LangSmithWarning, match="Pass session_id when creating"):
+        create(client)
+    session.request.assert_called_once()
+
+    session_id, start_time = uuid.uuid4(), datetime(2026, 12, 1, tzinfo=timezone.utc)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", ls_utils.LangSmithWarning)
+        create(client, session_id=session_id, start_time=start_time)
+    body = json.loads(session.request.call_args.kwargs["data"])
+    body = body[0] if plural else body
+    assert body["session_id"] == str(session_id)
+    assert datetime.fromisoformat(body["start_time"]) == start_time
+
+
 def test_create_feedback_on_a_thread() -> None:
     """Thread feedback names the thread and its project, and no run."""
     session = mock.Mock()

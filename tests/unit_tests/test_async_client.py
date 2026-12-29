@@ -499,6 +499,29 @@ async def test_async_create_feedback_requires_session_id_on_smithdb(
 
 @mock.patch("langsmith.async_client.httpx.AsyncClient")
 @pytest.mark.asyncio
+async def test_async_presigned_feedback_token_session_id(
+    mock_client_cls: mock.Mock,
+) -> None:
+    mock_httpx_client = AsyncMock()
+    mock_client_cls.return_value = mock_httpx_client
+    mock_httpx_client.request.return_value = httpx.Response(
+        200,
+        json={"id": str(uuid4()), "url": "http://localhost:1984/t", "expires_at": "2027-01-01T00:00:00Z"},
+        request=httpx.Request("POST", "http://localhost:1984/feedback/tokens"),
+    )
+    client = AsyncClient(api_url="http://localhost:1984", api_key="test-api-key")
+
+    with pytest.warns(ls_utils.LangSmithWarning, match="Pass session_id when creating"):
+        await client.create_presigned_feedback_token(uuid4(), "quality")
+
+    session_id = uuid4()
+    await client.create_presigned_feedback_token(uuid4(), "quality", session_id=session_id)
+    body = json.loads(mock_httpx_client.request.call_args.kwargs["content"])
+    assert body["session_id"] == str(session_id)
+
+
+@mock.patch("langsmith.async_client.httpx.AsyncClient")
+@pytest.mark.asyncio
 async def test_async_create_feedback_matches_sync_payload_fields(
     mock_client_cls: mock.Mock,
 ) -> None:

@@ -1411,6 +1411,8 @@ class AsyncClient:
         expiration: Optional[datetime.datetime | datetime.timedelta] = None,
         feedback_config: Optional[ls_schemas.FeedbackConfig] = None,
         feedback_id: Optional[ls_client.ID_TYPE] = None,
+        session_id: Optional[ls_client.ID_TYPE] = None,
+        start_time: Optional[datetime.datetime] = None,
     ) -> ls_schemas.FeedbackIngestToken:
         """Create a pre-signed URL to send feedback data to.
 
@@ -1434,15 +1436,24 @@ class AsyncClient:
             feedback_id: The ID of the feedback to create.
 
                 If not provided, a new feedback will be created.
+            session_id: The session (project) ID of the run.
+
+                Recommended: without it, the token may stop accepting feedback a few
+                hours after the run.
+            start_time: The start time of the run. Better performance if provided.
 
         Returns:
             The pre-signed URL for uploading feedback data.
         """
+        if session_id is None:
+            ls_client._warn_token_without_session_id()
         body: dict[str, Any] = {
             "run_id": run_id,
             "feedback_key": feedback_key,
             "feedback_config": feedback_config,
             "id": feedback_id or str(uuid.uuid4()),
+            "session_id": session_id,
+            "start_time": start_time,
         }
         if expiration is None:
             body["expires_in"] = ls_schemas.TimeDeltaInput(

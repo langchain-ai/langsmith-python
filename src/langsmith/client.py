@@ -801,6 +801,15 @@ def _check_feedback_session_id(info: ls_schemas.LangSmithInfo) -> None:
     )
 
 
+def _warn_token_without_session_id() -> None:
+    warnings.warn(
+        "Pass session_id when creating a presigned feedback token. Without it, the token may"
+        " stop accepting feedback a few hours after the run.",
+        ls_utils.LangSmithWarning,
+        stacklevel=3,
+    )
+
+
 def _check_feedback_target(
     run_id: Optional[ID_TYPE],
     project_id: Optional[ID_TYPE],
@@ -8656,6 +8665,8 @@ class Client:
         expiration: Optional[datetime.datetime | datetime.timedelta] = None,
         feedback_config: Optional[ls_schemas.FeedbackConfig] = None,
         feedback_id: Optional[ID_TYPE] = None,
+        session_id: Optional[ID_TYPE] = None,
+        start_time: Optional[datetime.datetime] = None,
     ) -> ls_schemas.FeedbackIngestToken:
         """Create a pre-signed URL to send feedback data to.
 
@@ -8678,15 +8689,22 @@ class Client:
                 or distribution over categorical values.
             feedback_id (Optional[Union[UUID, str]): The ID of the feedback to create. If not provided, a new
                 feedback will be created.
+            session_id (Optional[Union[UUID, str]]): The session (project) ID of the run. Recommended: without
+                it, the token may stop accepting feedback a few hours after the run.
+            start_time (Optional[datetime]): The start time of the run. Better performance if provided.
 
         Returns:
             FeedbackIngestToken: The pre-signed URL for uploading feedback data.
         """
+        if session_id is None:
+            _warn_token_without_session_id()
         body: dict[str, Any] = {
             "run_id": run_id,
             "feedback_key": feedback_key,
             "feedback_config": feedback_config,
             "id": feedback_id or str(uuid.uuid4()),
+            "session_id": session_id,
+            "start_time": start_time,
         }
         if expiration is None:
             body["expires_in"] = ls_schemas.TimeDeltaInput(
@@ -8720,6 +8738,8 @@ class Client:
         *,
         expiration: Optional[datetime.datetime | datetime.timedelta] = None,
         feedback_configs: Optional[Sequence[Optional[ls_schemas.FeedbackConfig]]] = None,
+        session_id: Optional[ID_TYPE] = None,
+        start_time: Optional[datetime.datetime] = None,
     ) -> Sequence[ls_schemas.FeedbackIngestToken]:
         """Create a pre-signed URL to send feedback data to.
 
@@ -8740,6 +8760,9 @@ class Client:
                 this defines how the metric should be interpreted,
                 such as a continuous score (w/ optional bounds),
                 or distribution over categorical values.
+            session_id (Optional[Union[UUID, str]]): The session (project) ID of the run. Recommended: without
+                it, the token may stop accepting feedback a few hours after the run.
+            start_time (Optional[datetime]): The start time of the run. Better performance if provided.
 
         Returns:
             Sequence[FeedbackIngestToken]: The pre-signed URL for uploading feedback data.
@@ -8749,6 +8772,8 @@ class Client:
             raise ValueError("The length of feedback_keys and feedback_configs must be the same.")
         if not feedback_configs:
             feedback_configs = [None] * len(feedback_keys)
+        if session_id is None:
+            _warn_token_without_session_id()
         # build expiry option
         expires_in, expires_at = None, None
         if expiration is None:
@@ -8776,6 +8801,8 @@ class Client:
                     "feedback_config": feedback_config,
                     "expires_in": expires_in,
                     "expires_at": expires_at,
+                    "session_id": session_id,
+                    "start_time": start_time,
                 }
                 for feedback_key, feedback_config in zip(feedback_keys, feedback_configs)
             ]
