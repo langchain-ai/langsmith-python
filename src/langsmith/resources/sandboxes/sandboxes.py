@@ -26,6 +26,14 @@ from .volumes import (
 from ..._httpx import httpx
 from ..._types import Body, Omit, Query, Headers, NotGiven, SequenceNotStr, omit, not_given
 from ..._utils import maybe_transform
+from .commands import (
+    CommandsResource,
+    AsyncCommandsResource,
+    CommandsResourceWithRawResponse,
+    AsyncCommandsResourceWithRawResponse,
+    CommandsResourceWithStreamingResponse,
+    AsyncCommandsResourceWithStreamingResponse,
+)
 from ..._compat import cached_property
 from .snapshots import (
     SnapshotsResource,
@@ -75,6 +83,10 @@ __all__ = ["SandboxesResource", "AsyncSandboxesResource"]
 
 
 class SandboxesResource(SyncAPIResource):
+    @cached_property
+    def commands(self) -> CommandsResource:
+        return CommandsResource(self._client)
+
     @cached_property
     def command_history(self) -> CommandHistoryResource:
         return CommandHistoryResource(self._client)
@@ -225,6 +237,10 @@ class SandboxesResource(SyncAPIResource):
 
 
 class AsyncSandboxesResource(AsyncAPIResource):
+    @cached_property
+    def commands(self) -> AsyncCommandsResource:
+        return AsyncCommandsResource(self._client)
+
     @cached_property
     def command_history(self) -> AsyncCommandHistoryResource:
         return AsyncCommandHistoryResource(self._client)
@@ -386,6 +402,10 @@ class SandboxesResourceWithRawResponse:
         )
 
     @cached_property
+    def commands(self) -> CommandsResourceWithRawResponse:
+        return CommandsResourceWithRawResponse(self._sandboxes.commands)
+
+    @cached_property
     def command_history(self) -> CommandHistoryResourceWithRawResponse:
         return CommandHistoryResourceWithRawResponse(self._sandboxes.command_history)
 
@@ -420,6 +440,10 @@ class AsyncSandboxesResourceWithRawResponse:
         self.retrieve_usage = async_to_raw_response_wrapper(
             sandboxes.retrieve_usage,
         )
+
+    @cached_property
+    def commands(self) -> AsyncCommandsResourceWithRawResponse:
+        return AsyncCommandsResourceWithRawResponse(self._sandboxes.commands)
 
     @cached_property
     def command_history(self) -> AsyncCommandHistoryResourceWithRawResponse:
@@ -458,6 +482,10 @@ class SandboxesResourceWithStreamingResponse:
         )
 
     @cached_property
+    def commands(self) -> CommandsResourceWithStreamingResponse:
+        return CommandsResourceWithStreamingResponse(self._sandboxes.commands)
+
+    @cached_property
     def command_history(self) -> CommandHistoryResourceWithStreamingResponse:
         return CommandHistoryResourceWithStreamingResponse(self._sandboxes.command_history)
 
@@ -492,6 +520,10 @@ class AsyncSandboxesResourceWithStreamingResponse:
         self.retrieve_usage = async_to_streamed_response_wrapper(
             sandboxes.retrieve_usage,
         )
+
+    @cached_property
+    def commands(self) -> AsyncCommandsResourceWithStreamingResponse:
+        return AsyncCommandsResourceWithStreamingResponse(self._sandboxes.commands)
 
     @cached_property
     def command_history(self) -> AsyncCommandHistoryResourceWithStreamingResponse:

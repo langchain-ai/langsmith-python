@@ -849,6 +849,18 @@ Methods:
 - <code title="get /api/v2/sandboxes/usage/costs">client.sandboxes.<a href="./src/langsmith/resources/sandboxes/sandboxes.py">list_usage_costs</a>(\*\*<a href="src/langsmith/types/sandbox_list_usage_costs_params.py">params</a>) -> <a href="./src/langsmith/types/sandbox_list_usage_costs_response.py">SyncItemsCursorGetPagination[SandboxListUsageCostsResponse]</a></code>
 - <code title="get /api/v2/sandboxes/usage">client.sandboxes.<a href="./src/langsmith/resources/sandboxes/sandboxes.py">retrieve_usage</a>() -> <a href="./src/langsmith/types/sandbox_retrieve_usage_response.py">SandboxRetrieveUsageResponse</a></code>
 
+## Commands
+
+Types:
+
+```python
+from langsmith.types.sandboxes import CommandCreateResponse
+```
+
+Methods:
+
+- <code title="post /api/v2/sandboxes/{sandbox_id}/commands">client.sandboxes.commands.<a href="./src/langsmith/resources/sandboxes/commands.py">create</a>(sandbox_id, \*\*<a href="src/langsmith/types/sandboxes/command_create_params.py">params</a>) -> <a href="./src/langsmith/types/sandboxes/command_create_response.py">CommandCreateResponse</a></code>
+
 ## CommandHistory
 
 Types:

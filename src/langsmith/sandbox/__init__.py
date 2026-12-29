@@ -133,6 +133,7 @@ from langsmith.sandbox._verify import (
     SandboxCallback,
     SandboxCallbackIdentity,
     SandboxCallbackRequest,
+    SandboxCommandExitEvent,
     SandboxTokenVerificationError,
     SandboxTokenVerifier,
     SandboxUser,
@@ -154,6 +155,7 @@ __all__ = [
     "SandboxCallback",
     "SandboxCallbackIdentity",
     "SandboxCallbackRequest",
+    "SandboxCommandExitEvent",
     "USER_TOKEN_HEADER",
     "CALLBACK_SIGNATURE_HEADER",
     # Models
