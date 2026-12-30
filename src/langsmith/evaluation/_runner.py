@@ -745,7 +745,8 @@ def evaluate_comparative(
             A list of evaluators to run on each example.
         experiment_prefix (Optional[str]): A prefix to provide for your experiment name.
         description (Optional[str]): A free-form text description for the experiment.
-        max_concurrency (int): The maximum number of concurrent evaluations to run.
+        max_concurrency (int): Maximum number of comparisons in flight, including
+            their feedback writes. Set to 0 or 1 to run serially.
         client (Optional[langsmith.Client]): The LangSmith client to use.
         metadata (Optional[dict]): Metadata to attach to the experiment.
         load_nested (bool): Whether to load all child runs for the experiment.
@@ -755,6 +756,11 @@ def evaluate_comparative(
 
     Returns:
         The results of the comparative evaluation.
+
+    Note:
+        If an evaluator or a feedback write raises, the error propagates to the
+        caller. In-flight comparisons may finish, and feedback already written
+        is not rolled back.
 
     Examples:
         Suppose you want to compare two prompts to see which one is more effective.
@@ -966,14 +972,12 @@ def evaluate_comparative(
                 runs_dict[cast(uuid.UUID, run.reference_example_id)].append(run)
 
     comparators = [comparison_evaluator(evaluator) for evaluator in evaluators or []]
-    results: dict = {}
 
     def evaluate_and_submit_feedback(
         runs_list: list[schemas.Run],
         example: schemas.Example,
         comparator: DynamicComparisonRunEvaluator,
-        executor: cf.Executor,
-    ) -> tuple[uuid.UUID, ComparisonEvaluationResult]:
+    ) -> ComparisonEvaluationResult:
         feedback_group_id = uuid.uuid4()
         runs_list = list(runs_list)
         if randomize_order:
@@ -991,8 +995,7 @@ def evaluate_comparative(
         runs_by_id = {str(run.id): run for run in runs_list}
         for run_id, score in result.scores.items():
             run = runs_by_id.get(str(run_id))
-            executor.submit(
-                client.create_feedback,
+            client.create_feedback(
                 run_id=run_id,
                 key=result.key,
                 score=score,
@@ -1003,31 +1006,40 @@ def evaluate_comparative(
                 session_id=run.session_id if run else None,
                 start_time=run.start_time if run else None,
             )
-        return example.id, result
+        return result
+
+    # A worker owns a comparison through its last feedback write. Submitting
+    # writes back to the same pool can bury them behind the entire dataset.
+    pending: dict[cf.Future[ComparisonEvaluationResult], tuple[uuid.UUID, int]] = {}
+    scores: dict[tuple[uuid.UUID, int], ComparisonEvaluationResult] = {}
+
+    def collect_completed() -> None:
+        done, _ = cf.wait(pending, return_when=cf.FIRST_COMPLETED)
+        for future in done:
+            scores[pending.pop(future)] = future.result()
 
     tqdm = _load_tqdm()
     with ls_utils.ContextThreadPoolExecutor(max_workers=max_concurrency or 1) as executor:
-        futures = []
         for example_id, runs_list in tqdm(runs_dict.items()):
-            results[example_id] = {"runs": runs_list}
-            for comparator in comparators:
-                if max_concurrency > 1:
-                    future = executor.submit(
-                        evaluate_and_submit_feedback,
-                        runs_list,
-                        data[example_id],
-                        comparator,
-                        executor,
-                    )
-                    futures.append(future)
+            for index, comparator in enumerate(comparators):
+                if max_concurrency <= 1:
+                    scores[example_id, index] = evaluate_and_submit_feedback(runs_list, data[example_id], comparator)
                 else:
-                    _, result = evaluate_and_submit_feedback(runs_list, data[example_id], comparator, executor)
-                    results[example_id][f"feedback.{result.key}"] = result
-        if futures:
-            cf.wait(futures)
-            for future in futures:
-                example_id, result = future.result()
-                results[example_id][f"feedback.{result.key}"] = result
+                    if len(pending) >= max_concurrency:
+                        collect_completed()
+                    future = executor.submit(evaluate_and_submit_feedback, runs_list, data[example_id], comparator)
+                    pending[future] = (example_id, index)
+        while pending:
+            collect_completed()
+
+    # Preserve evaluator order and the last value for repeated feedback keys,
+    # independent of the order in which workers finished.
+    results: dict = {}
+    for example_id, runs_list in runs_dict.items():
+        results[example_id] = {"runs": runs_list}
+        for index in range(len(comparators)):
+            result = scores.pop((example_id, index))
+            results[example_id][f"feedback.{result.key}"] = result
 
     return ComparativeExperimentResults(
         results,
