@@ -54,6 +54,7 @@ class DataPlanesResource(SyncAPIResource):
         additional_tags: Iterable[data_plane_create_params.AwsDataPlaneCreateRequestAdditionalTag] | Omit = omit,
         byoiam: data_plane_create_params.AwsDataPlaneCreateRequestByoiam | Omit = omit,
         byovpc: data_plane_create_params.AwsDataPlaneCreateRequestByovpc | Omit = omit,
+        custom_domain: data_plane_create_params.AwsDataPlaneCreateRequestCustomDomain | Omit = omit,
         customer_managed_keys: data_plane_create_params.AwsDataPlaneCreateRequestCustomerManagedKeys | Omit = omit,
         eks_api_privatelink_disabled: bool | Omit = omit,
         ingress: data_plane_create_params.AwsDataPlaneCreateRequestIngress | Omit = omit,
@@ -103,6 +104,9 @@ class DataPlanesResource(SyncAPIResource):
 
           byovpc: BYOVPC deploys into an existing customer VPC instead of creating one. vpc_cidr
               must then be omitted.
+
+          custom_domain: CustomDomain serves the data plane at a customer hostname. It cannot change
+              after creation.
 
           customer_managed_keys: CustomerManagedKeys encrypts data plane storage with customer-managed KMS keys.
 
@@ -154,6 +158,8 @@ class DataPlanesResource(SyncAPIResource):
         custom_hostname: str | Omit = omit,
         private_link: bool | Omit = omit,
         public_load_balancer: bool | Omit = omit,
+        sandboxes_enabled: bool | Omit = omit,
+        tier: Literal["PROD", "DEV"] | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
         # The extra values given here take precedence over values defined on the client or passed to this method.
         extra_headers: Headers | None = None,
@@ -215,6 +221,14 @@ class DataPlanesResource(SyncAPIResource):
           public_load_balancer: PublicLoadBalancer makes the load balancer internet-facing. Defaults to false.
               When true on AWS with byovpc, public_subnet_ids is required.
 
+          sandboxes_enabled: SandboxesEnabled deploys LangSmith sandboxes in the data plane. Defaults to
+              false: an idle sandbox host is one node that runs all the time.
+
+          tier: Tier selects the initial size and availability of the data plane. PROD adds a
+              zone-redundant PostgreSQL standby where the region supports it. DEV is smaller
+              and not highly available. Defaults to PROD. The tier applies only at creation
+              and is not returned when the data plane is read.
+
           extra_headers: Send extra headers
 
           extra_query: Add additional query parameters to the request
@@ -237,6 +251,7 @@ class DataPlanesResource(SyncAPIResource):
         byoiam_enabled: bool | Omit = omit,
         certificate_secret_id: str | Omit = omit,
         custom_hostname: str | Omit = omit,
+        image_registry: data_plane_create_params.GcpDataPlaneCreateRequestImageRegistry | Omit = omit,
         mtu_bytes: int | Omit = omit,
         public_load_balancer: bool | Omit = omit,
         sandboxes_enabled: bool | Omit = omit,
@@ -294,6 +309,15 @@ class DataPlanesResource(SyncAPIResource):
               LangSmith makes no public DNS records and no certificate for it. It cannot
               change after creation. Omit it for <data plane ID>.<LangSmith BYOC zone>.
 
+          image_registry: ImageRegistry is an Artifact Registry Docker repository in gcp_project_id that
+              LangSmith copies its images into, for the data plane to pull them from. The
+              customer creates it. With byoiam_enabled, the customer also creates the
+              langsmith-image-mirror service account and gives it
+              roles/artifactregistry.writer on the repository; otherwise LangSmith grants
+              that. LangSmith never deletes images from it. Until a rollout first copies the
+              images, the data plane pulls them from LangSmith's registry. Omit it to always
+              pull from LangSmith's registry.
+
           mtu_bytes: MTUBytes is the VPC network's MTU, 1300 to 8896, for example 1440 to match a
               peered network or interconnect. Defaults to GCP's 1460.
 
@@ -330,6 +354,7 @@ class DataPlanesResource(SyncAPIResource):
         | data_plane_create_params.AzureDataPlaneCreateRequestByoiam
         | Omit = omit,
         byovpc: data_plane_create_params.AwsDataPlaneCreateRequestByovpc | Omit = omit,
+        custom_domain: data_plane_create_params.AwsDataPlaneCreateRequestCustomDomain | Omit = omit,
         customer_managed_keys: data_plane_create_params.AwsDataPlaneCreateRequestCustomerManagedKeys | Omit = omit,
         eks_api_privatelink_disabled: bool | Omit = omit,
         ingress: data_plane_create_params.AwsDataPlaneCreateRequestIngress | Omit = omit,
@@ -343,12 +368,13 @@ class DataPlanesResource(SyncAPIResource):
         resource_group_id: str | Omit = omit,
         custom_hostname: str | Omit = omit,
         private_link: bool | Omit = omit,
+        sandboxes_enabled: bool | Omit = omit,
         gcp_project_id: str | Omit = omit,
         provisioner_service_account: str | Omit = omit,
         byoiam_enabled: bool | Omit = omit,
         certificate_secret_id: str | Omit = omit,
+        image_registry: data_plane_create_params.GcpDataPlaneCreateRequestImageRegistry | Omit = omit,
         mtu_bytes: int | Omit = omit,
-        sandboxes_enabled: bool | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
         # The extra values given here take precedence over values defined on the client or passed to this method.
         extra_headers: Headers | None = None,
@@ -366,6 +392,7 @@ class DataPlanesResource(SyncAPIResource):
                     "additional_tags": additional_tags,
                     "byoiam": byoiam,
                     "byovpc": byovpc,
+                    "custom_domain": custom_domain,
                     "customer_managed_keys": customer_managed_keys,
                     "eks_api_privatelink_disabled": eks_api_privatelink_disabled,
                     "ingress": ingress,
@@ -379,12 +406,13 @@ class DataPlanesResource(SyncAPIResource):
                     "resource_group_id": resource_group_id,
                     "custom_hostname": custom_hostname,
                     "private_link": private_link,
+                    "sandboxes_enabled": sandboxes_enabled,
                     "gcp_project_id": gcp_project_id,
                     "provisioner_service_account": provisioner_service_account,
                     "byoiam_enabled": byoiam_enabled,
                     "certificate_secret_id": certificate_secret_id,
+                    "image_registry": image_registry,
                     "mtu_bytes": mtu_bytes,
-                    "sandboxes_enabled": sandboxes_enabled,
                 },
                 data_plane_create_params.DataPlaneCreateParams,
             ),
@@ -609,6 +637,7 @@ class AsyncDataPlanesResource(AsyncAPIResource):
         additional_tags: Iterable[data_plane_create_params.AwsDataPlaneCreateRequestAdditionalTag] | Omit = omit,
         byoiam: data_plane_create_params.AwsDataPlaneCreateRequestByoiam | Omit = omit,
         byovpc: data_plane_create_params.AwsDataPlaneCreateRequestByovpc | Omit = omit,
+        custom_domain: data_plane_create_params.AwsDataPlaneCreateRequestCustomDomain | Omit = omit,
         customer_managed_keys: data_plane_create_params.AwsDataPlaneCreateRequestCustomerManagedKeys | Omit = omit,
         eks_api_privatelink_disabled: bool | Omit = omit,
         ingress: data_plane_create_params.AwsDataPlaneCreateRequestIngress | Omit = omit,
@@ -658,6 +687,9 @@ class AsyncDataPlanesResource(AsyncAPIResource):
 
           byovpc: BYOVPC deploys into an existing customer VPC instead of creating one. vpc_cidr
               must then be omitted.
+
+          custom_domain: CustomDomain serves the data plane at a customer hostname. It cannot change
+              after creation.
 
           customer_managed_keys: CustomerManagedKeys encrypts data plane storage with customer-managed KMS keys.
 
@@ -709,6 +741,8 @@ class AsyncDataPlanesResource(AsyncAPIResource):
         custom_hostname: str | Omit = omit,
         private_link: bool | Omit = omit,
         public_load_balancer: bool | Omit = omit,
+        sandboxes_enabled: bool | Omit = omit,
+        tier: Literal["PROD", "DEV"] | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
         # The extra values given here take precedence over values defined on the client or passed to this method.
         extra_headers: Headers | None = None,
@@ -770,6 +804,14 @@ class AsyncDataPlanesResource(AsyncAPIResource):
           public_load_balancer: PublicLoadBalancer makes the load balancer internet-facing. Defaults to false.
               When true on AWS with byovpc, public_subnet_ids is required.
 
+          sandboxes_enabled: SandboxesEnabled deploys LangSmith sandboxes in the data plane. Defaults to
+              false: an idle sandbox host is one node that runs all the time.
+
+          tier: Tier selects the initial size and availability of the data plane. PROD adds a
+              zone-redundant PostgreSQL standby where the region supports it. DEV is smaller
+              and not highly available. Defaults to PROD. The tier applies only at creation
+              and is not returned when the data plane is read.
+
           extra_headers: Send extra headers
 
           extra_query: Add additional query parameters to the request
@@ -792,6 +834,7 @@ class AsyncDataPlanesResource(AsyncAPIResource):
         byoiam_enabled: bool | Omit = omit,
         certificate_secret_id: str | Omit = omit,
         custom_hostname: str | Omit = omit,
+        image_registry: data_plane_create_params.GcpDataPlaneCreateRequestImageRegistry | Omit = omit,
         mtu_bytes: int | Omit = omit,
         public_load_balancer: bool | Omit = omit,
         sandboxes_enabled: bool | Omit = omit,
@@ -849,6 +892,15 @@ class AsyncDataPlanesResource(AsyncAPIResource):
               LangSmith makes no public DNS records and no certificate for it. It cannot
               change after creation. Omit it for <data plane ID>.<LangSmith BYOC zone>.
 
+          image_registry: ImageRegistry is an Artifact Registry Docker repository in gcp_project_id that
+              LangSmith copies its images into, for the data plane to pull them from. The
+              customer creates it. With byoiam_enabled, the customer also creates the
+              langsmith-image-mirror service account and gives it
+              roles/artifactregistry.writer on the repository; otherwise LangSmith grants
+              that. LangSmith never deletes images from it. Until a rollout first copies the
+              images, the data plane pulls them from LangSmith's registry. Omit it to always
+              pull from LangSmith's registry.
+
           mtu_bytes: MTUBytes is the VPC network's MTU, 1300 to 8896, for example 1440 to match a
               peered network or interconnect. Defaults to GCP's 1460.
 
@@ -885,6 +937,7 @@ class AsyncDataPlanesResource(AsyncAPIResource):
         | data_plane_create_params.AzureDataPlaneCreateRequestByoiam
         | Omit = omit,
         byovpc: data_plane_create_params.AwsDataPlaneCreateRequestByovpc | Omit = omit,
+        custom_domain: data_plane_create_params.AwsDataPlaneCreateRequestCustomDomain | Omit = omit,
         customer_managed_keys: data_plane_create_params.AwsDataPlaneCreateRequestCustomerManagedKeys | Omit = omit,
         eks_api_privatelink_disabled: bool | Omit = omit,
         ingress: data_plane_create_params.AwsDataPlaneCreateRequestIngress | Omit = omit,
@@ -898,12 +951,13 @@ class AsyncDataPlanesResource(AsyncAPIResource):
         resource_group_id: str | Omit = omit,
         custom_hostname: str | Omit = omit,
         private_link: bool | Omit = omit,
+        sandboxes_enabled: bool | Omit = omit,
         gcp_project_id: str | Omit = omit,
         provisioner_service_account: str | Omit = omit,
         byoiam_enabled: bool | Omit = omit,
         certificate_secret_id: str | Omit = omit,
+        image_registry: data_plane_create_params.GcpDataPlaneCreateRequestImageRegistry | Omit = omit,
         mtu_bytes: int | Omit = omit,
-        sandboxes_enabled: bool | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
         # The extra values given here take precedence over values defined on the client or passed to this method.
         extra_headers: Headers | None = None,
@@ -921,6 +975,7 @@ class AsyncDataPlanesResource(AsyncAPIResource):
                     "additional_tags": additional_tags,
                     "byoiam": byoiam,
                     "byovpc": byovpc,
+                    "custom_domain": custom_domain,
                     "customer_managed_keys": customer_managed_keys,
                     "eks_api_privatelink_disabled": eks_api_privatelink_disabled,
                     "ingress": ingress,
@@ -934,12 +989,13 @@ class AsyncDataPlanesResource(AsyncAPIResource):
                     "resource_group_id": resource_group_id,
                     "custom_hostname": custom_hostname,
                     "private_link": private_link,
+                    "sandboxes_enabled": sandboxes_enabled,
                     "gcp_project_id": gcp_project_id,
                     "provisioner_service_account": provisioner_service_account,
                     "byoiam_enabled": byoiam_enabled,
                     "certificate_secret_id": certificate_secret_id,
+                    "image_registry": image_registry,
                     "mtu_bytes": mtu_bytes,
-                    "sandboxes_enabled": sandboxes_enabled,
                 },
                 data_plane_create_params.DataPlaneCreateParams,
             ),

@@ -77,10 +77,35 @@ class ReposResource(SyncAPIResource):
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
     ) -> CreateRepoResponse:
-        """
-        Create a repo.
+        """Create an empty repo in the current workspace.
+
+        Push content to it with a commit.
+
+        Returns 409 when the workspace already has a
+        repo with the same handle.
 
         Args:
+          is_public: Whether anyone can read the repo. Public repos are refused when the organization
+              disables public sharing.
+
+          repo_handle: Name of the repo, unique in the workspace: lowercase letters, digits, hyphens
+              and underscores, starting with a letter.
+
+          description: Short description of the repo.
+
+          readme: Markdown readme shown on the repo page.
+
+          repo_type: Kind of repo: prompt (the default), file, agent or skill.
+
+          restricted_mode: When true, only the repo's owners can manage its tags and owners or delete it.
+              The creator becomes the first owner.
+
+          source: Where the repo comes from: internal or external.
+
+          tag_value_ids: IDs of resource tag values to apply to the new repo. At most 100.
+
+          tags: Free-form labels stored on the repo, for example a use case or model.
+
           extra_headers: Send extra headers
 
           extra_query: Add additional query parameters to the request
@@ -124,9 +149,14 @@ class ReposResource(SyncAPIResource):
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
     ) -> GetRepoResponse:
         """
-        Get a repo.
+        Get a repo by owner and handle, with its likes, downloads and latest commit
+        hash.
 
         Args:
+          owner: Handle of the workspace that owns the repo, or - for the current workspace.
+
+          repo: Handle of the repo.
+
           extra_headers: Send extra headers
 
           extra_query: Add additional query parameters to the request
@@ -166,9 +196,32 @@ class ReposResource(SyncAPIResource):
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
     ) -> GetRepoResponse:
         """
-        Update a repo.
+        Update a repo's description, readme, tags, visibility, archive state or
+        restricted mode.
+
+        Only the fields sent change; send at least one. Only repos in the current
+        workspace can be updated.
 
         Args:
+          owner: Handle of the workspace that owns the repo, or - for the current workspace.
+
+          repo: Handle of the repo.
+
+          description: New description. Omitted fields keep their current value.
+
+          is_archived: Archive the repo (true) or restore it (false). Archived repos are hidden from
+              lists by default.
+
+          is_public: Make the repo public or private. Changing it requires the prompts:make-public
+              permission.
+
+          readme: New markdown readme.
+
+          restricted_mode: Turn restricted mode on or off. Turning it on requires the prompts:tag
+              permission; turning it off requires being an owner of the repo.
+
+          tags: Labels for the repo, replacing the current list.
+
           extra_headers: Send extra headers
 
           extra_query: Add additional query parameters to the request
@@ -231,9 +284,56 @@ class ReposResource(SyncAPIResource):
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
     ) -> SyncOffsetPaginationRepos[RepoWithLookups]:
         """
-        Get all repos.
+        List the prompt, file, agent and skill repos the caller can read: the current
+        workspace's repos and public repos, sorted by likes by default. Only prompt
+        repos are returned unless repo_types is set, and archived repos are hidden
+        unless is_archived is set.
 
         Args:
+          has_commits: When true, only repos with at least one published commit.
+
+          include_owners: Include each repo's owners.
+
+          is_archived: true returns only archived repos, allow returns archived and active repos, and
+              false (the default) only active ones.
+
+          is_public: true returns only public repos and false only private ones. Omit for both.
+
+          limit: Number of repos per page, 1 to 100. Defaults to 20.
+
+          offset: Number of repos to skip before the page starts.
+
+          query: Search text matched against the repo handle, description and owner handle. An
+              owner/repo value searches that owner's repos by name.
+
+          single_repo_type: Single repo type to include. Use repo_types to pass several.
+
+          repo_types: Repo types to include: prompt, file, agent or skill. Defaults to prompt only.
+
+          sort_direction: Sort direction: asc or desc (the default).
+
+          sort_field: Field to sort by: num_likes (the default), num_downloads, num_views, updated_at
+              or relevance.
+
+          source: Only repos with this source: internal or external.
+
+          tag_value_id: Only repos with these resource tag value IDs.
+
+          tags: Only repos that have every one of these tags (the repo's tags field, not
+              resource tags).
+
+          tenant_handle: Only repos owned by the workspace with this handle. Ignored when tenant_id is
+              set.
+
+          tenant_id: Only repos owned by this workspace ID.
+
+          upstream_repo_handle: Only repos forked from the repo with this handle.
+
+          upstream_repo_owner: Owner handle of the repo given in upstream_repo_handle. Defaults to the current
+              workspace.
+
+          with_latest_manifest: Include each repo's latest commit manifest.
+
           extra_headers: Send extra headers
 
           extra_query: Add additional query parameters to the request
@@ -291,9 +391,16 @@ class ReposResource(SyncAPIResource):
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
     ) -> object:
         """
-        Delete a repo.
+        Delete a repo with all its commits and tags.
+
+        Deleting a repo that does not exist succeeds. In restricted mode only the repo's
+        owners can delete it.
 
         Args:
+          owner: Handle of the workspace that owns the repo, or - for the current workspace.
+
+          repo: Handle of the repo.
+
           extra_headers: Send extra headers
 
           extra_query: Add additional query parameters to the request
@@ -358,10 +465,35 @@ class AsyncReposResource(AsyncAPIResource):
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
     ) -> CreateRepoResponse:
-        """
-        Create a repo.
+        """Create an empty repo in the current workspace.
+
+        Push content to it with a commit.
+
+        Returns 409 when the workspace already has a
+        repo with the same handle.
 
         Args:
+          is_public: Whether anyone can read the repo. Public repos are refused when the organization
+              disables public sharing.
+
+          repo_handle: Name of the repo, unique in the workspace: lowercase letters, digits, hyphens
+              and underscores, starting with a letter.
+
+          description: Short description of the repo.
+
+          readme: Markdown readme shown on the repo page.
+
+          repo_type: Kind of repo: prompt (the default), file, agent or skill.
+
+          restricted_mode: When true, only the repo's owners can manage its tags and owners or delete it.
+              The creator becomes the first owner.
+
+          source: Where the repo comes from: internal or external.
+
+          tag_value_ids: IDs of resource tag values to apply to the new repo. At most 100.
+
+          tags: Free-form labels stored on the repo, for example a use case or model.
+
           extra_headers: Send extra headers
 
           extra_query: Add additional query parameters to the request
@@ -405,9 +537,14 @@ class AsyncReposResource(AsyncAPIResource):
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
     ) -> GetRepoResponse:
         """
-        Get a repo.
+        Get a repo by owner and handle, with its likes, downloads and latest commit
+        hash.
 
         Args:
+          owner: Handle of the workspace that owns the repo, or - for the current workspace.
+
+          repo: Handle of the repo.
+
           extra_headers: Send extra headers
 
           extra_query: Add additional query parameters to the request
@@ -447,9 +584,32 @@ class AsyncReposResource(AsyncAPIResource):
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
     ) -> GetRepoResponse:
         """
-        Update a repo.
+        Update a repo's description, readme, tags, visibility, archive state or
+        restricted mode.
+
+        Only the fields sent change; send at least one. Only repos in the current
+        workspace can be updated.
 
         Args:
+          owner: Handle of the workspace that owns the repo, or - for the current workspace.
+
+          repo: Handle of the repo.
+
+          description: New description. Omitted fields keep their current value.
+
+          is_archived: Archive the repo (true) or restore it (false). Archived repos are hidden from
+              lists by default.
+
+          is_public: Make the repo public or private. Changing it requires the prompts:make-public
+              permission.
+
+          readme: New markdown readme.
+
+          restricted_mode: Turn restricted mode on or off. Turning it on requires the prompts:tag
+              permission; turning it off requires being an owner of the repo.
+
+          tags: Labels for the repo, replacing the current list.
+
           extra_headers: Send extra headers
 
           extra_query: Add additional query parameters to the request
@@ -512,9 +672,56 @@ class AsyncReposResource(AsyncAPIResource):
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
     ) -> AsyncPaginator[RepoWithLookups, AsyncOffsetPaginationRepos[RepoWithLookups]]:
         """
-        Get all repos.
+        List the prompt, file, agent and skill repos the caller can read: the current
+        workspace's repos and public repos, sorted by likes by default. Only prompt
+        repos are returned unless repo_types is set, and archived repos are hidden
+        unless is_archived is set.
 
         Args:
+          has_commits: When true, only repos with at least one published commit.
+
+          include_owners: Include each repo's owners.
+
+          is_archived: true returns only archived repos, allow returns archived and active repos, and
+              false (the default) only active ones.
+
+          is_public: true returns only public repos and false only private ones. Omit for both.
+
+          limit: Number of repos per page, 1 to 100. Defaults to 20.
+
+          offset: Number of repos to skip before the page starts.
+
+          query: Search text matched against the repo handle, description and owner handle. An
+              owner/repo value searches that owner's repos by name.
+
+          single_repo_type: Single repo type to include. Use repo_types to pass several.
+
+          repo_types: Repo types to include: prompt, file, agent or skill. Defaults to prompt only.
+
+          sort_direction: Sort direction: asc or desc (the default).
+
+          sort_field: Field to sort by: num_likes (the default), num_downloads, num_views, updated_at
+              or relevance.
+
+          source: Only repos with this source: internal or external.
+
+          tag_value_id: Only repos with these resource tag value IDs.
+
+          tags: Only repos that have every one of these tags (the repo's tags field, not
+              resource tags).
+
+          tenant_handle: Only repos owned by the workspace with this handle. Ignored when tenant_id is
+              set.
+
+          tenant_id: Only repos owned by this workspace ID.
+
+          upstream_repo_handle: Only repos forked from the repo with this handle.
+
+          upstream_repo_owner: Owner handle of the repo given in upstream_repo_handle. Defaults to the current
+              workspace.
+
+          with_latest_manifest: Include each repo's latest commit manifest.
+
           extra_headers: Send extra headers
 
           extra_query: Add additional query parameters to the request
@@ -572,9 +779,16 @@ class AsyncReposResource(AsyncAPIResource):
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
     ) -> object:
         """
-        Delete a repo.
+        Delete a repo with all its commits and tags.
+
+        Deleting a repo that does not exist succeeds. In restricted mode only the repo's
+        owners can delete it.
 
         Args:
+          owner: Handle of the workspace that owns the repo, or - for the current workspace.
+
+          repo: Handle of the repo.
+
           extra_headers: Send extra headers
 
           extra_query: Add additional query parameters to the request

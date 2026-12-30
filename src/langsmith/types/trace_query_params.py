@@ -30,9 +30,8 @@ class TraceQueryParams(TypedDict, total=False):
     """
     `max_feedback_modified_at` is the exclusive upper bound (RFC3339) on feedback
     `modified_at`, applied to the feedback conditions in `trace_filter` or
-    `tree_filter` (for example eq(feedback_key, "correctness")). Requires at least
-    one feedback condition. Root runs must still fall within the `start_time`
-    window.
+    `tree_filter` (for example feedback.correctness:\\**). Requires at least one
+    feedback condition. Root runs must still fall within the `start_time` window.
     """
 
     max_start_time: Annotated[Union[str, datetime], PropertyInfo(format="iso8601")]
@@ -45,9 +44,8 @@ class TraceQueryParams(TypedDict, total=False):
     """
     `min_feedback_modified_at` is the inclusive lower bound (RFC3339) on feedback
     `modified_at`, applied to the feedback conditions in `trace_filter` or
-    `tree_filter` (for example eq(feedback_key, "correctness")). Requires at least
-    one feedback condition. Root runs must still fall within the `start_time`
-    window.
+    `tree_filter` (for example feedback.correctness:\\**). Requires at least one
+    feedback condition. Root runs must still fall within the `start_time` window.
     """
 
     min_start_time: Annotated[Union[str, datetime], PropertyInfo(format="iso8601")]
@@ -84,9 +82,8 @@ class TraceQueryParams(TypedDict, total=False):
     """
     `trace_filter` narrows results to traces whose root run matches this LangSmith
     filter expression. This filter targets root runs only — `is_root = true` is
-    implied. See
-    https://docs.langchain.com/langsmith/trace-query-syntax#filter-query-language
-    for syntax.
+    implied. See https://docs.langchain.com/langsmith/filter-traces#query-syntax for
+    syntax.
     """
 
     trace_ids: SequenceNotStr[str]

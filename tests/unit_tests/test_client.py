@@ -50,6 +50,8 @@ from requests import HTTPError
 
 import langsmith.env as ls_env
 import langsmith.utils as ls_utils
+from langsmith.resources.runs.share import AsyncShareResource, ShareResource
+from langsmith.types.runs.share_create_response import ShareCreateResponse
 from langsmith import AsyncClient, EvaluationResult, aevaluate, evaluate, run_trees
 from langsmith import schemas as ls_schemas
 from langsmith._internal import _addressing, _operations, _orjson
@@ -2754,6 +2756,40 @@ def test_create_feedback_warns_without_session_id() -> None:
     session.request.assert_called_once()
 
 
+def _token_session() -> mock.Mock:
+    token = {"id": str(uuid.uuid4()), "url": "http://localhost:1984/t", "expires_at": "2027-01-01T00:00:00Z"}
+    session = mock.Mock()
+    session.request.side_effect = lambda *_, **kwargs: mock.Mock(
+        status_code=200,
+        json=lambda: [token] if isinstance(json.loads(kwargs["data"]), list) else token,
+    )
+    return session
+
+
+@pytest.mark.parametrize("plural", [False, True])
+def test_presigned_feedback_tokens_session_id(plural: bool) -> None:
+    def create(client: Client, **kwargs: Any) -> None:
+        if plural:
+            client.create_presigned_feedback_tokens(uuid.uuid4(), ["Foo"], **kwargs)
+        else:
+            client.create_presigned_feedback_token(uuid.uuid4(), "Foo", **kwargs)
+
+    session = _token_session()
+    client = _feedback_client(session, ch_query_enabled=False, sdb_query_enabled=True)
+    with pytest.warns(ls_utils.LangSmithWarning, match="Pass session_id when creating"):
+        create(client)
+    session.request.assert_called_once()
+
+    session_id, start_time = uuid.uuid4(), datetime(2026, 12, 1, tzinfo=timezone.utc)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", ls_utils.LangSmithWarning)
+        create(client, session_id=session_id, start_time=start_time)
+    body = json.loads(session.request.call_args.kwargs["data"])
+    body = body[0] if plural else body
+    assert body["session_id"] == str(session_id)
+    assert datetime.fromisoformat(body["start_time"]) == start_time
+
+
 def test_create_feedback_on_a_thread() -> None:
     """Thread feedback names the thread and its project, and no run."""
     session = mock.Mock()
@@ -5002,18 +5038,11 @@ def test_pull_and_push_prompt(
                 "ANTHROPIC_API_KEY": "test_anthropic_key",
                 "OPENAI_API_KEY": "test_openai_key",
             }
-            try:
-                pulled_prompt = client.pull_prompt(prompt_identifier=manifest_data["repo"], include_model=include_model)
-            except ValueError as e:
-                if include_model:
-                    assert "no secrets were provided" in str(e)
-                    pulled_prompt = client.pull_prompt(
-                        prompt_identifier=manifest_data["repo"],
-                        include_model=include_model,
-                        secrets=secrets,
-                    )
-                else:
-                    raise e
+            pulled_prompt = client.pull_prompt(
+                prompt_identifier=manifest_data["repo"],
+                include_model=include_model,
+                secrets=secrets if include_model else None,
+            )
             # Capture the dumps call when pushing
             pushed_manifest = None
 
@@ -8222,6 +8251,7 @@ def _share_response(run_id: uuid.UUID) -> mock.Mock:
     [
         ("share_run", False, "Use client.runs.share.create() instead."),
         ("unshare_run", False, "Use client.runs.share.delete() instead."),
+        ("run_is_shared", False, 'Use client.runs.retrieve(selects=["SHARE_URL"]) instead.'),
         (
             "read_run_shared_link",
             False,
@@ -8254,23 +8284,11 @@ def test_run_sharing_methods_are_deprecated(method: str, takes_share_token: bool
     assert "#share-and-read-public-runs" in messages[0]
 
 
-def test_run_is_shared_does_not_warn_about_read_run_shared_link() -> None:
-    """run_is_shared() is supported; it must not warn about its internal call."""
-    client = Client(api_url="http://localhost:1984", api_key="123", session=mock.Mock())
-    run_id = uuid.uuid4()
-
-    # Only the HTTP layer is stubbed, so the real decorated
-    # read_run_shared_link() still executes.
-    with mock.patch.object(Client, "request_with_retries", return_value=_share_response(run_id)):
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", DeprecationWarning)
-            assert client.run_is_shared(run_id) is True
-
-
 @pytest.mark.parametrize(
     "method,expected",
     [
         ("share_run", "Use client.runs.share.create() instead."),
+        ("run_is_shared", 'Use client.runs.retrieve(selects=["SHARE_URL"]) instead.'),
         (
             "read_run_shared_link",
             'Use client.runs.retrieve(selects=["SHARE_URL"]) instead.',
@@ -8301,21 +8319,108 @@ async def test_async_run_sharing_methods_are_deprecated(method: str, expected: s
     assert "asyncio.run()" not in messages[0]
 
 
-async def test_async_run_is_shared_does_not_warn_about_read_run_shared_link() -> None:
-    """Same suppression as the sync client, for the async `await` path."""
+_SHARE_SESSION_ID = uuid.UUID("33333333-3333-3333-3333-333333333333")
+_SHARE_TRACE_ID = uuid.UUID("44444444-4444-4444-4444-444444444444")
+_SHARE_IDS = {"session_id": _SHARE_SESSION_ID, "trace_id": _SHARE_TRACE_ID}
+
+
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+def test_share_and_unshare_run_use_v2_with_both_ids() -> None:
+    """Sharing a child run posts its own id; unsharing deletes by trace id."""
+    client = Client(api_url="http://localhost:1984", api_key="123", info={})
+    run_id = uuid.uuid4()
+
+    with (
+        mock.patch.object(Client, "request_with_retries") as v1,
+        mock.patch.object(
+            ShareResource, "create", return_value=ShareCreateResponse(share_token=str(_SHARE_TOKEN))
+        ) as create,
+        mock.patch.object(ShareResource, "delete") as delete,
+    ):
+        url = client.share_run(run_id, **_SHARE_IDS)
+        client.unshare_run(run_id, **_SHARE_IDS)
+
+    v1.assert_not_called()
+    assert url.endswith(f"/public/{_SHARE_TOKEN}/r")
+    create.assert_called_once_with(str(run_id), session_id=str(_SHARE_SESSION_ID), trace_id=str(_SHARE_TRACE_ID))
+    delete.assert_called_once_with(str(_SHARE_TRACE_ID), session_id=str(_SHARE_SESSION_ID))
+
+
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+async def test_async_share_run_uses_v2_with_both_ids() -> None:
     from langsmith.async_client import AsyncClient
 
     client = AsyncClient(api_url="http://localhost:1984", api_key="123")
     run_id = uuid.uuid4()
 
-    with mock.patch.object(
-        AsyncClient,
-        "_arequest_with_retries",
-        new=mock.AsyncMock(return_value=_share_response(run_id)),
+    with (
+        mock.patch.object(AsyncClient, "_schedule_backend_version_check"),
+        mock.patch.object(
+            AsyncShareResource,
+            "create",
+            new=mock.AsyncMock(return_value=ShareCreateResponse(share_token=str(_SHARE_TOKEN))),
+        ) as create,
     ):
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", DeprecationWarning)
-            assert await client.run_is_shared(run_id) is True
+        url = await client.share_run(run_id, **_SHARE_IDS)
+
+    assert url.endswith(f"/public/{_SHARE_TOKEN}/r")
+    create.assert_awaited_once_with(str(run_id), session_id=str(_SHARE_SESSION_ID), trace_id=str(_SHARE_TRACE_ID))
+
+
+_SMITHDB_ONLY = {"ch_query_enabled": False, "sdb_query_enabled": True}
+_DUAL = {"ch_query_enabled": True, "sdb_query_enabled": True}
+
+
+@pytest.mark.parametrize("method", ["share_run", "unshare_run"])
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+def test_share_methods_without_ids_follow_the_query_backend(method: str) -> None:
+    """SmithDB-only raises before any request; with ClickHouse on it warns and uses v1."""
+    run_id = uuid.uuid4()
+    with mock.patch.object(Client, "request_with_retries", return_value=_share_response(run_id)) as v1:
+        client = Client(api_url="http://localhost:1984", api_key="123", info={"instance_flags": _SMITHDB_ONLY})
+        with pytest.raises(ValueError, match=rf"session_id and trace_id must be provided to {method}\(\)"):
+            getattr(client, method)(run_id)
+        v1.assert_not_called()
+
+        client = Client(api_url="http://localhost:1984", api_key="123", info={"instance_flags": _DUAL})
+        with pytest.warns(
+            ls_utils.LangSmithWarning, match=rf"{method}\(\) without session_id and trace_id"
+        ) as recorded:
+            getattr(client, method)(run_id)
+        verb = "PUT" if method == "share_run" else "DELETE"
+        assert [call.args for call in v1.call_args_list] == [(verb, f"/runs/{run_id}/share")]
+    assert recorded[-1].filename == __file__
+
+
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+async def test_async_share_run_without_ids_follows_the_query_backend() -> None:
+    from langsmith.async_client import AsyncClient
+
+    client = AsyncClient(api_url="http://localhost:1984", api_key="123")
+    run_id = uuid.uuid4()
+    v1 = mock.AsyncMock(return_value=_share_response(run_id))
+    with mock.patch.object(AsyncClient, "_arequest_with_retries", new=v1):
+        client._info = ls_schemas.LangSmithInfo(instance_flags=_SMITHDB_ONLY)
+        with pytest.raises(ValueError, match=r"session_id and trace_id must be provided to share_run\(\)"):
+            await client.share_run(run_id)
+        v1.assert_not_awaited()
+
+        client._info = ls_schemas.LangSmithInfo(instance_flags=_DUAL)
+        with pytest.warns(
+            ls_utils.LangSmithWarning, match=r"share_run\(\) without session_id and trace_id"
+        ) as recorded:
+            await client.share_run(run_id)
+        v1.assert_awaited_once()
+    assert recorded[-1].filename == __file__
+
+
+@pytest.mark.parametrize("only", ["session_id", "trace_id"])
+@pytest.mark.parametrize("method", ["share_run", "unshare_run"])
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+def test_share_methods_reject_a_single_id(method: str, only: str) -> None:
+    client = Client(api_url="http://localhost:1984", api_key="123", session=mock.Mock())
+    with pytest.raises(ValueError, match="passed together"):
+        getattr(client, method)(uuid.uuid4(), **{only: _SHARE_IDS[only]})
 
 
 _QUEUE_METHODS = [
@@ -8387,6 +8492,155 @@ async def test_async_annotation_queue_run_methods_are_deprecated(method: str, re
     assert len(messages) == 1, messages
     assert f"{method}() is deprecated" in messages[0]
     assert f"Use {replacement} instead." in messages[0]
+
+
+def _aq_requests(request_mock: mock.Mock) -> list[tuple[str, str, Any]]:
+    return [(c.args[0], c.args[1], c.kwargs["json"]) for c in request_mock.call_args_list]
+
+
+def _aq_flags(enabled: Optional[bool] = True) -> dict[str, Any]:
+    return {} if enabled is None else {"annotation_queue_run_methods_on_items_supported": enabled}
+
+
+@pytest.mark.parametrize("flag,uses_items", [(True, True), (False, False), (None, False)])
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+def test_add_runs_to_annotation_queue_routes_by_instance_flag(flag: Optional[bool], uses_items: bool) -> None:
+    """Backends that report the flag get the items route; others keep the legacy one."""
+    client = Client(
+        api_url="http://localhost:1984",
+        api_key="123",
+        session=mock.Mock(),
+        info=ls_schemas.LangSmithInfo(instance_flags=_aq_flags(flag)),
+    )
+    queue_id = uuid.uuid4()
+    run_id = uuid.uuid4()
+
+    with mock.patch.object(Client, "request_with_retries", return_value=mock.Mock(status_code=200)) as request:
+        client.add_runs_to_annotation_queue(queue_id, run_ids=[run_id])
+
+    if uses_items:
+        expected = (
+            "POST",
+            f"/v1/platform/annotation-queues/{queue_id}/items",
+            {"items": [{"item_type": "RUN", "run_id": str(run_id)}]},
+        )
+    else:
+        expected = ("POST", f"/annotation-queues/{queue_id}/runs", [str(run_id)])
+    assert _aq_requests(request) == [expected]
+
+
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+def test_add_runs_to_annotation_queue_items_stops_at_failed_batch() -> None:
+    """A failed batch raises, and later batches are not sent."""
+    client = Client(
+        api_url="http://localhost:1984",
+        api_key="123",
+        session=mock.Mock(),
+        info=ls_schemas.LangSmithInfo(instance_flags=_aq_flags()),
+    )
+
+    with mock.patch.object(Client, "request_with_retries", side_effect=ls_utils.LangSmithError("boom")) as request:
+        with pytest.raises(ls_utils.LangSmithError):
+            client.add_runs_to_annotation_queue(uuid.uuid4(), run_ids=[uuid.uuid4() for _ in range(101)])
+
+    assert request.call_count == 1
+
+
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+def test_add_runs_to_annotation_queue_items_sends_run_keys_in_batches() -> None:
+    """Run keys keep their lookup fields, and more than 100 runs take several requests."""
+    client = Client(
+        api_url="http://localhost:1984",
+        api_key="123",
+        session=mock.Mock(),
+        info=ls_schemas.LangSmithInfo(instance_flags=_aq_flags()),
+    )
+    queue_id = uuid.uuid4()
+    session_id = uuid.uuid4()
+    start_time = datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
+    runs = [{"run_id": uuid.uuid4(), "session_id": session_id, "start_time": start_time} for _ in range(101)]
+
+    with mock.patch.object(Client, "request_with_retries", return_value=mock.Mock(status_code=200)) as request:
+        client.add_runs_to_annotation_queue(queue_id, runs=runs)
+
+    sent = _aq_requests(request)
+    assert [len(body["items"]) for _, _, body in sent] == [100, 1]
+    assert sent[0][2]["items"][0] == {
+        "item_type": "RUN",
+        "run_id": str(runs[0]["run_id"]),
+        "session_id": str(session_id),
+        "start_time": start_time.isoformat(),
+    }
+
+
+@pytest.mark.parametrize("flag,uses_items", [(True, True), (False, False), (None, False)])
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+def test_delete_run_from_annotation_queue_routes_by_instance_flag(flag: Optional[bool], uses_items: bool) -> None:
+    """Backends that delete items by run ID get the items route; others keep the legacy one."""
+    client = Client(
+        api_url="http://localhost:1984",
+        api_key="123",
+        session=mock.Mock(),
+        info=ls_schemas.LangSmithInfo(instance_flags=_aq_flags(flag)),
+    )
+    queue_id = uuid.uuid4()
+    run_id = uuid.uuid4()
+
+    with mock.patch.object(Client, "request_with_retries", return_value=mock.Mock(status_code=200)) as request:
+        client.delete_run_from_annotation_queue(queue_id, run_id=run_id)
+
+    call = request.call_args
+    if uses_items:
+        assert call.args == ("POST", f"/v1/platform/annotation-queues/{queue_id}/items/delete")
+        assert call.kwargs["json"] == {"run_ids": [str(run_id)]}
+    else:
+        assert call.args == ("DELETE", f"/annotation-queues/{queue_id}/runs/{run_id}")
+
+
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+async def test_async_delete_run_from_annotation_queue_uses_items() -> None:
+    from langsmith.async_client import AsyncClient
+
+    client = AsyncClient(api_url="http://localhost:1984", api_key="123")
+    client._info = ls_schemas.LangSmithInfo(instance_flags=_aq_flags())
+    queue_id = uuid.uuid4()
+    run_id = uuid.uuid4()
+
+    with mock.patch.object(
+        AsyncClient,
+        "_arequest_with_retries",
+        new=mock.AsyncMock(return_value=mock.Mock(status_code=200)),
+    ) as request:
+        await client.delete_run_from_annotation_queue(queue_id, run_id=run_id)
+
+    assert _aq_requests(request) == [
+        ("POST", f"/v1/platform/annotation-queues/{queue_id}/items/delete", {"run_ids": [str(run_id)]})
+    ]
+
+
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+async def test_async_add_runs_to_annotation_queue_uses_items() -> None:
+    from langsmith.async_client import AsyncClient
+
+    client = AsyncClient(api_url="http://localhost:1984", api_key="123")
+    client._info = ls_schemas.LangSmithInfo(instance_flags=_aq_flags())
+    queue_id = uuid.uuid4()
+    run_id = uuid.uuid4()
+
+    with mock.patch.object(
+        AsyncClient,
+        "_arequest_with_retries",
+        new=mock.AsyncMock(return_value=mock.Mock(status_code=200)),
+    ) as request:
+        await client.add_runs_to_annotation_queue(queue_id, run_ids=[run_id])
+
+    assert _aq_requests(request) == [
+        (
+            "POST",
+            f"/v1/platform/annotation-queues/{queue_id}/items",
+            {"items": [{"item_type": "RUN", "run_id": str(run_id)}]},
+        )
+    ]
 
 
 def _gtr_example_id() -> uuid.UUID:

@@ -353,3 +353,30 @@ class TunnelUnsupportedVersionError(TunnelError):
     """Protocol version mismatch between the tunnel client and the daemon."""
 
     pass
+
+
+def raise_from_exec_error(msg: dict, *, command_id: str = "") -> None:
+    """Raise the exception for an exec error message, from either exec transport."""
+    error_type = msg.get("error_type", "CommandError")
+    error_msg = msg.get("error", "Unknown error")
+
+    if error_type == "CommandTimeout":
+        raise CommandTimeoutError(error_msg)
+    if error_type == "CommandNotFound":
+        raise SandboxOperationError(
+            f"Command not found: {command_id}" if command_id else error_msg,
+            operation="reconnect" if command_id else "command",
+            error_type=error_type,
+        )
+    if error_type == "SessionExpired":
+        raise SandboxOperationError(
+            f"Session expired: {command_id}" if command_id else error_msg,
+            operation="reconnect" if command_id else "command",
+            error_type=error_type,
+        )
+
+    raise SandboxOperationError(
+        error_msg,
+        operation="reconnect" if command_id else "command",
+        error_type=error_type,
+    )

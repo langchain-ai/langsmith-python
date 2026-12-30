@@ -549,3 +549,66 @@ def test_callback_jwks_url(kwargs, callback_url):
 def test_rejects_insecure_callback_jwks_url():
     with pytest.raises(ValueError, match="https"):
         SandboxTokenVerifier(api_url=API_URL, callback_jwks_url="http://langsmith.internal/keys")
+
+
+class TestCommandExit:
+    def _exit_body(self) -> bytes:
+        return json.dumps(
+            {
+                "event": "command.exited",
+                "identity": {"tenant_id": "t-1", "sandbox_id": "sb-1"},
+                "sandbox_name": "my-box",
+                "command_id": "cmd-1",
+                "status": "SUCCEEDED",
+                "exit_code": 0,
+                "finished_at": "2026-12-27T16:00:00Z",
+                "stdout_size_bytes": 12,
+                "stderr_size_bytes": 0,
+                "metadata": {"task_id": "task-1"},
+            }
+        ).encode()
+
+    def test_valid(self, jwks, key, verifier):
+        body = self._exit_body()
+        claims = {**_callback_claims(body), "sub": "langsmith-sandbox-command-exit"}
+        ev = verifier.verify_command_exit(
+            body=body,
+            signature=_sign(key, claims),
+            aud=CALLBACK_URL,
+            issuer=APP_URL,
+        )
+        assert ev.event == "command.exited"
+        assert ev.sandbox_name == "my-box"
+        assert ev.command_id == "cmd-1"
+        assert ev.status == "SUCCEEDED"
+        assert ev.exit_code == 0
+        assert ev.stdout_size_bytes == 12
+        assert ev.metadata == {"task_id": "task-1"}
+
+    async def test_async(self, jwks, key, verifier):
+        body = self._exit_body()
+        claims = {**_callback_claims(body), "sub": "langsmith-sandbox-command-exit"}
+        ev = await verifier.averify_command_exit(
+            body=body,
+            signature=_sign(key, claims),
+            aud=CALLBACK_URL,
+        )
+        assert ev.command_id == "cmd-1"
+
+    def test_rejects_proxy_callback_subject(self, jwks, key, verifier):
+        body = self._exit_body()
+        with pytest.raises(SandboxTokenVerificationError, match="not a command-exit signature"):
+            verifier.verify_command_exit(
+                body=body,
+                signature=_sign(key, _callback_claims(body)),
+                aud=CALLBACK_URL,
+            )
+
+    def test_rejects_wrong_or_empty_audience(self, jwks, key, verifier):
+        body = self._exit_body()
+        claims = {**_callback_claims(body), "sub": "langsmith-sandbox-command-exit"}
+        sig = _sign(key, claims)
+        with pytest.raises(SandboxTokenVerificationError):
+            verifier.verify_command_exit(body=body, signature=sig, aud="https://other.example.com/hook")
+        with pytest.raises(ValueError, match="aud is required"):
+            verifier.verify_command_exit(body=body, signature=sig, aud="")

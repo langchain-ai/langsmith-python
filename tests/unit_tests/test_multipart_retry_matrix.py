@@ -21,6 +21,7 @@ import json
 import logging
 import re
 import threading
+import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
@@ -94,8 +95,15 @@ def endpoint(socket_enabled):
 
 @pytest.fixture
 def no_sleep():
-    """Keep urllib3's backoff decisions, drop the wall-clock cost."""
-    with mock.patch("urllib3.util.retry.time.sleep") as slept:
+    """Skip delays but record only this thread's calls to the shared time.sleep."""
+    test_thread = threading.get_ident()
+    slept = mock.Mock()
+
+    def _sleep(seconds):
+        if threading.get_ident() == test_thread:
+            slept(seconds)
+
+    with mock.patch("urllib3.util.retry.time.sleep", _sleep):
         yield slept
 
 
@@ -313,7 +321,8 @@ def test_prepare_multipart_data_retry_counts_streamed_body(
     )
 
 
-def test_retry_after_header_value_drives_the_delay(endpoint, no_sleep):
+@pytest.mark.parametrize("background_sleep", [False, True], ids=["test-thread", "with-background-sleep"])
+def test_retry_after_header_value_drives_the_delay(endpoint, no_sleep, background_sleep):
     """429 retries honour Retry-After, not ``backoff_factor``.
 
     Both (429, ...) rows in RETRY_MATRIX are 4 requests, so the counts no longer
@@ -322,6 +331,11 @@ def test_retry_after_header_value_drives_the_delay(endpoint, no_sleep):
     endpoint.status = 429
     endpoint.retry_after = 2
     client = _client(endpoint)
+
+    if background_sleep:
+        worker = threading.Thread(target=time.sleep, args=(2.0,))
+        worker.start()
+        worker.join()
 
     client._send_multipart_req(_one_run_payload())
 

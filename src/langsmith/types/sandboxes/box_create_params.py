@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Dict, Iterable
+from typing import Dict, Union, Iterable
 from typing_extensions import Literal, Required, TypedDict
 
 from ..._types import SequenceNotStr
@@ -95,7 +95,8 @@ class BoxCreateParams(TypedDict, total=False):
     stop (idle timeout or explicit stop) so the next start resumes from where it
     left off. Default false discards memory and keeps only the filesystem, so the
     next start is a cold boot. Restarts triggered by infrastructure maintenance
-    always preserve memory regardless of this setting.
+    always preserve memory regardless of this setting. Saved memory is deleted 7
+    days after the stop; a later start cold-boots.
     """
 
     proxy_config: ProxyConfigParam
@@ -106,6 +107,9 @@ class BoxCreateParams(TypedDict, total=False):
     nil → if-present: resume from memory when the snapshot has it, else cold-boot
     (default). true → always: resume from memory; rejected if the snapshot has none.
     false → never: always cold-boot.
+
+    A snapshot's memory is deleted 7 days after capture and then counts as none: the
+    default cold-boots, and true is rejected.
 
     Applies to this request only.
     """
@@ -129,6 +133,20 @@ class BoxCreateParams(TypedDict, total=False):
     """
     SnapshotName is a synonym for Snapshot, accepted for compatibility with clients
     that predate it. Set one or the other.
+    """
+
+    startup_command: Union[str, SequenceNotStr[str]]
+    """
+    StartupCommand is a command the sandbox keeps running in the background, as its
+    run_config user and in its work_dir. It starts at create and at every start
+    after a stop that discarded memory, and again whenever it exits: a second later
+    at first, waiting twice as long after each quick exit, up to five minutes. It
+    must stay in the foreground, as a container's main process does: once it exits,
+    whatever it left running (`cmd &`, a daemon that forked) is killed before it
+    restarts. A start that restores memory keeps it running as it was. A string runs
+    through the sandbox's shell; an array is an argv. Omitted, the sandbox takes its
+    snapshot's; an empty string or array sets none. Anyone who can read the sandbox
+    sees it, so pass credentials in run_config.env_vars, not on its command line.
     """
 
     tag_value_ids: SequenceNotStr[str]
@@ -177,4 +195,7 @@ class Volume(TypedDict, total=False):
     """Volume is the volume's ID or name."""
 
     read_only: bool
-    """ReadOnly mounts the volume read-only; many sandboxes may do so at once."""
+    """ReadOnly mounts the volume read-only; many sandboxes may do so at once.
+
+    Deprecated: multi-sandbox access is moving to volume-level access_mode.
+    """

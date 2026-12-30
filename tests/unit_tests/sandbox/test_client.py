@@ -303,6 +303,7 @@ class TestSandboxOperations:
                     mount_path="/mnt/mounts/customer-data",
                     bucket="example-bucket",
                     prefix="datasets/customer-data",
+                    location="europe-west1",
                     read_only=False,
                     cache={
                         "max_size_bytes": 12345,

@@ -1,6 +1,6 @@
 # File generated from our OpenAPI spec by Stainless. See CONTRIBUTING.md for details.
 
-from typing import Dict, List, Optional
+from typing import Dict, List, Union, Optional
 from typing_extensions import Literal
 
 from .._models import BaseModel
@@ -63,9 +63,10 @@ class SnapshotResponse(BaseModel):
 
     memory_snapshot_size_bytes: Optional[int] = None
     """
-    MemorySnapshotSizeBytes is non-nil iff the snapshot was captured with VM memory
-    state. A non-nil value is the canonical signal that this snapshot can
-    warm-restore from memory; nil means rootfs only.
+    MemorySnapshotSizeBytes is non-nil iff the snapshot holds VM memory state it can
+    still restore: it was captured with include_memory, and the memory has not
+    expired. Memory expires 7 days after capture and is then deleted, and sandboxes
+    created from the snapshot cold-boot; nil means rootfs only.
     """
 
     mount_config: Optional[SandboxMountConfig] = None
@@ -101,6 +102,13 @@ class SnapshotResponse(BaseModel):
     """
 
     source_sandbox_id: Optional[str] = None
+
+    startup_command: Union[str, List[str], None] = None
+    """
+    StartupCommand is what sandboxes from this snapshot keep running in the
+    background, unless their create request sets their own. Absent when it carries
+    none.
+    """
 
     status: Optional[str] = None
 

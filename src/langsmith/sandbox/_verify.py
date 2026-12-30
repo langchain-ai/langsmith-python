@@ -33,6 +33,7 @@ USER_TOKEN_HEADER = "X-Langsmith-User-Token"
 CALLBACK_SIGNATURE_HEADER = "X-LangSmith-Signature-JWT"
 
 _CALLBACK_SUBJECT = "langsmith-sandbox-callback"
+_COMMAND_EXIT_SUBJECT = "langsmith-sandbox-command-exit"
 # Any JOSE asymmetric algorithm; PyJWK binds the algorithm to the key the kid selects.
 _USER_TOKEN_ALGORITHMS = [
     "RS256",
@@ -107,6 +108,23 @@ class SandboxCallback:
     port: int
     identity: SandboxCallbackIdentity
     request: Optional[SandboxCallbackRequest]
+
+
+@dataclass(frozen=True)
+class SandboxCommandExitEvent:
+    """A verified command-exit webhook payload."""
+
+    event: str
+    identity: SandboxCallbackIdentity
+    sandbox_name: Optional[str]
+    command_id: str
+    status: str
+    exit_code: Optional[int]
+    reason: Optional[str]
+    finished_at: datetime
+    stdout_size_bytes: int
+    stderr_size_bytes: int
+    metadata: Optional[dict[str, Any]]
 
 
 def _import_jwt() -> Any:
@@ -312,6 +330,36 @@ class SandboxTokenVerifier:
         key, _ = await self._callbacks.key_async(kid)
         return self._decode_callback(signature, _require_key(key, kid), body, aud, issuer)
 
+    def verify_command_exit(
+        self,
+        *,
+        body: Union[bytes, str],
+        signature: str,
+        aud: AudienceMatcher,
+        issuer: Optional[str] = None,
+    ) -> SandboxCommandExitEvent:
+        """Verify a signed command-exit webhook request and return its payload."""
+        if not aud:
+            raise ValueError("aud is required")
+        kid = self._kid(signature, _CALLBACK_ALGORITHMS)
+        key, _ = self._callbacks.key_sync(kid)
+        return self._decode_command_exit(signature, _require_key(key, kid), body, aud, issuer)
+
+    async def averify_command_exit(
+        self,
+        *,
+        body: Union[bytes, str],
+        signature: str,
+        aud: AudienceMatcher,
+        issuer: Optional[str] = None,
+    ) -> SandboxCommandExitEvent:
+        """Async version of :meth:`verify_command_exit`."""
+        if not aud:
+            raise ValueError("aud is required")
+        kid = self._kid(signature, _CALLBACK_ALGORITHMS)
+        key, _ = await self._callbacks.key_async(kid)
+        return self._decode_command_exit(signature, _require_key(key, kid), body, aud, issuer)
+
     def _kid(self, token: str, algorithms: list[str]) -> str:
         if not token:
             raise SandboxTokenVerificationError("token is empty")
@@ -358,7 +406,7 @@ class SandboxTokenVerifier:
             _USER_TOKEN_ALGORITHMS,
         )
         subject = claims["sub"]
-        if not isinstance(subject, str) or not subject or subject == _CALLBACK_SUBJECT:
+        if not isinstance(subject, str) or not subject or subject in (_CALLBACK_SUBJECT, _COMMAND_EXIT_SUBJECT):
             raise SandboxTokenVerificationError("token is not a user token")
         return SandboxUser(
             subject=subject,
@@ -367,14 +415,16 @@ class SandboxTokenVerifier:
             expires_at=datetime.fromtimestamp(claims["exp"], tz=timezone.utc),
         )
 
-    def _decode_callback(
+    def _verify_signed_body(
         self,
         signature: str,
         key: Any,
         body: Union[bytes, str],
+        subject: str,
+        wrong_subject_msg: str,
         aud: Optional[AudienceMatcher],
         issuer: Optional[str],
-    ) -> SandboxCallback:
+    ) -> bytes:
         claims = self._decode(
             signature,
             key,
@@ -384,19 +434,42 @@ class SandboxTokenVerifier:
             _CALLBACK_ALGORITHMS,
         )
         if callable(aud):
-            audiences = claims["aud"]
-            if isinstance(audiences, str):
-                audiences = [audiences]
+            audiences = [claims["aud"]] if isinstance(claims["aud"], str) else claims["aud"]
             if not any(isinstance(a, str) and aud(a) for a in audiences):
                 raise SandboxTokenVerificationError("signature audience does not match")
-        if claims["sub"] != _CALLBACK_SUBJECT:
-            raise SandboxTokenVerificationError("signature is not a callback signature")
+        if claims["sub"] != subject:
+            raise SandboxTokenVerificationError(wrong_subject_msg)
         raw = body.encode() if isinstance(body, str) else body
-        digest = hashlib.sha256(raw).hexdigest()
         expected = claims["body_sha256"]
-        if not isinstance(expected, str) or not hmac.compare_digest(expected, digest):
+        if not isinstance(expected, str) or not hmac.compare_digest(expected, hashlib.sha256(raw).hexdigest()):
             raise SandboxTokenVerificationError("body does not match signature")
+        return raw
+
+    def _decode_callback(
+        self,
+        signature: str,
+        key: Any,
+        body: Union[bytes, str],
+        aud: Optional[AudienceMatcher],
+        issuer: Optional[str],
+    ) -> SandboxCallback:
+        raw = self._verify_signed_body(
+            signature, key, body, _CALLBACK_SUBJECT, "signature is not a callback signature", aud, issuer
+        )
         return _parse_callback(raw)
+
+    def _decode_command_exit(
+        self,
+        signature: str,
+        key: Any,
+        body: Union[bytes, str],
+        aud: Optional[AudienceMatcher],
+        issuer: Optional[str],
+    ) -> SandboxCommandExitEvent:
+        raw = self._verify_signed_body(
+            signature, key, body, _COMMAND_EXIT_SUBJECT, "signature is not a command-exit signature", aud, issuer
+        )
+        return _parse_command_exit(raw)
 
 
 class _JWKSCache:
@@ -571,3 +644,56 @@ def _parse_full_request(r: Mapping[str, Any]) -> SandboxCallbackRequest:
         body=base64.b64decode(r.get("body_base64") or "", validate=True),
         body_truncated=bool(r.get("body_truncated")),
     )
+
+
+def _parse_command_exit(raw: bytes) -> SandboxCommandExitEvent:
+    try:
+        data = json.loads(raw)
+        if not isinstance(data, Mapping):
+            raise TypeError("body must be a JSON object")
+        identity = data["identity"]
+        if not isinstance(identity, Mapping):
+            raise TypeError("identity must be a JSON object")
+        event = data["event"]
+        command_id = data["command_id"]
+        status = data["status"]
+        finished_at_raw = data["finished_at"]
+        if (
+            event != "command.exited"
+            or not isinstance(command_id, str)
+            or not command_id
+            or not isinstance(status, str)
+            or not status
+            or not isinstance(finished_at_raw, str)
+            or not isinstance(identity["tenant_id"], str)
+            or not identity["tenant_id"]
+            or not isinstance(identity["sandbox_id"], str)
+            or not identity["sandbox_id"]
+        ):
+            raise ValueError("missing or invalid required fields")
+        exit_code = data.get("exit_code")
+        if exit_code is not None and (isinstance(exit_code, bool) or not isinstance(exit_code, int)):
+            raise TypeError("exit_code must be an integer")
+        metadata = data.get("metadata")
+        if metadata is not None and not isinstance(metadata, Mapping):
+            raise TypeError("metadata must be a JSON object")
+        return SandboxCommandExitEvent(
+            event=event,
+            identity=SandboxCallbackIdentity(
+                tenant_id=identity["tenant_id"],
+                sandbox_id=identity["sandbox_id"],
+                organization_id=identity.get("organization_id"),
+                ls_user_id=identity.get("ls_user_id"),
+            ),
+            sandbox_name=data.get("sandbox_name") or None,
+            command_id=command_id,
+            status=status,
+            exit_code=exit_code,
+            reason=data.get("reason") or None,
+            finished_at=datetime.fromisoformat(finished_at_raw.replace("Z", "+00:00")),
+            stdout_size_bytes=int(data.get("stdout_size_bytes", 0)),
+            stderr_size_bytes=int(data.get("stderr_size_bytes", 0)),
+            metadata=dict(metadata) if metadata is not None else None,
+        )
+    except (ValueError, KeyError, TypeError) as e:
+        raise SandboxTokenVerificationError(f"malformed command-exit body: {e}") from e

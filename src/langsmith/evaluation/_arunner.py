@@ -623,6 +623,8 @@ class _AsyncExperimentManager(_ExperimentManagerMixin):
         disable_evaluator_tracing: bool = False,
         error_handling: Literal["log", "ignore"] = "log",
         upload_decisions: Optional[dict[uuid.UUID, bool]] = None,
+        close_experiment: bool = False,
+        created_experiment: bool = False,
     ):
         super().__init__(
             experiment=experiment,
@@ -630,6 +632,8 @@ class _AsyncExperimentManager(_ExperimentManagerMixin):
             client=client,
             description=description,
         )
+        self._close_experiment = close_experiment
+        self._created_experiment = created_experiment
         self._data = data
         self._evaluator_keys = evaluator_keys
         self._examples: Optional[AsyncIterable[schemas.Example]] = None
@@ -864,6 +868,7 @@ class _AsyncExperimentManager(_ExperimentManagerMixin):
             (result["example"] async for result in r1),
             runs=(result["run"] async for result in r2),
             evaluation_results=(result["evaluation_results"] async for result in r3),
+            close_experiment=True,
         )
 
     async def awith_predictions(
@@ -881,6 +886,7 @@ class _AsyncExperimentManager(_ExperimentManagerMixin):
         return self._copy(
             (pred["example"] async for pred in r1),
             runs=(pred["run"] async for pred in r2),
+            close_experiment=True,
         )
 
     async def awith_evaluators(
@@ -1201,6 +1207,8 @@ class _AsyncExperimentManager(_ExperimentManagerMixin):
             "attachment_raw_data_dict": self._attachment_raw_data_dict,
             "error_handling": self._error_handling,
             "disable_evaluator_tracing": self._disable_evaluator_tracing,
+            "close_experiment": self._close_experiment,
+            "created_experiment": self._created_experiment,
         }
         full_args = list(args) + list(default_args[len(args) :])
         full_kwargs = {**default_kwargs, **kwargs}
@@ -1277,6 +1285,7 @@ class AsyncExperimentResults:
             summary_scores = await manager.aget_summary_scores()
             async with self._condition:
                 self._summary_results = summary_scores
+            await aitertools.aio_to_thread(contextvars.copy_context(), manager._set_end_time)
         finally:
             # Wake consumers parked in __anext__ on success *and* failure. If
             # this task raises without notifying, they wait forever and never

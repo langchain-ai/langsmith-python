@@ -46,6 +46,7 @@ class TestSnapshots:
                 "user": "user",
                 "work_dir": "work_dir",
             },
+            startup_command="string",
             tag="tag",
         )
         assert_matches_type(SnapshotResponse, snapshot, path=["response"])
@@ -290,6 +291,7 @@ class TestAsyncSnapshots:
                 "user": "user",
                 "work_dir": "work_dir",
             },
+            startup_command="string",
             tag="tag",
         )
         assert_matches_type(SnapshotResponse, snapshot, path=["response"])

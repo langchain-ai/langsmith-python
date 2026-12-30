@@ -145,6 +145,14 @@ class Rule(BaseModel):
 
     dataset_name: Optional[str] = None
 
+    disabled_reason: Optional[str] = None
+    """DisabledReason says why LangSmith turned the rule off.
+
+    "invalid_filter" means the rule's filter uses syntax that is no longer
+    supported; update the filter and enable the rule again. Absent when the rule is
+    enabled or was turned off by a user.
+    """
+
     effective_spend_limit: Optional[EffectiveSpendLimit] = None
 
     evaluator_id: Optional[str] = None

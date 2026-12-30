@@ -15,11 +15,13 @@ from .registry_list_params import RegistryListParams as RegistryListParams
 from .snapshot_list_params import SnapshotListParams as SnapshotListParams
 from .volume_create_params import VolumeCreateParams as VolumeCreateParams
 from .volume_update_params import VolumeUpdateParams as VolumeUpdateParams
+from .command_create_params import CommandCreateParams as CommandCreateParams
 from .registry_create_params import RegistryCreateParams as RegistryCreateParams
 from .registry_list_response import RegistryListResponse as RegistryListResponse
 from .registry_update_params import RegistryUpdateParams as RegistryUpdateParams
 from .snapshot_create_params import SnapshotCreateParams as SnapshotCreateParams
 from .box_batch_delete_params import BoxBatchDeleteParams as BoxBatchDeleteParams
+from .command_create_response import CommandCreateResponse as CommandCreateResponse
 from .network_log_query_params import NetworkLogQueryParams as NetworkLogQueryParams
 from .box_batch_delete_response import BoxBatchDeleteResponse as BoxBatchDeleteResponse
 from .box_create_snapshot_params import BoxCreateSnapshotParams as BoxCreateSnapshotParams

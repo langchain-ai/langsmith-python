@@ -21,10 +21,10 @@ from langsmith.sandbox._models import (
     ExecutionResult,
     OutputChunk,
 )
+from langsmith.sandbox._exceptions import raise_from_exec_error
 from langsmith.sandbox._ws_execute import (
     _build_auth_headers,
     _build_ws_url,
-    _raise_from_error_msg,
     _WSStreamControl,
     reconnect_ws_stream,
     run_ws_stream,
@@ -137,18 +137,18 @@ class TestWSStreamControl:
 
 
 # =============================================================================
-# Tests: _raise_from_error_msg
+# Tests: raise_from_exec_error
 # =============================================================================
 
 
 class TestRaiseFromErrorMsg:
     def test_command_timeout(self):
         with pytest.raises(CommandTimeoutError):
-            _raise_from_error_msg({"type": "error", "error": "timed out", "error_type": "CommandTimeout"})
+            raise_from_exec_error({"type": "error", "error": "timed out", "error_type": "CommandTimeout"})
 
     def test_command_not_found(self):
         with pytest.raises(SandboxOperationError, match="Command not found") as exc_info:
-            _raise_from_error_msg(
+            raise_from_exec_error(
                 {
                     "type": "error",
                     "error": "not found",
@@ -161,7 +161,7 @@ class TestRaiseFromErrorMsg:
 
     def test_session_expired(self):
         with pytest.raises(SandboxOperationError, match="Session expired") as exc_info:
-            _raise_from_error_msg(
+            raise_from_exec_error(
                 {"type": "error", "error": "expired", "error_type": "SessionExpired"},
                 command_id="cmd-456",
             )
@@ -169,11 +169,11 @@ class TestRaiseFromErrorMsg:
 
     def test_generic_error(self):
         with pytest.raises(SandboxOperationError, match="something broke"):
-            _raise_from_error_msg({"type": "error", "error": "something broke", "error_type": "Unknown"})
+            raise_from_exec_error({"type": "error", "error": "something broke", "error_type": "Unknown"})
 
     def test_default_error_type(self):
         with pytest.raises(SandboxOperationError):
-            _raise_from_error_msg({"type": "error", "error": "oops"})
+            raise_from_exec_error({"type": "error", "error": "oops"})
 
 
 # =============================================================================
@@ -962,7 +962,7 @@ class TestSandboxRunWs:
         """Without the library and without the SSE feature, run() has no
         transport: it says so rather than silently degrading."""
         monkeypatch.delenv("LANGSMITH_EXPERIMENTAL_FEATURES", raising=False)
-        monkeypatch.setattr("langsmith.sandbox._sandbox.WEBSOCKETS_AVAILABLE", False)
+        monkeypatch.setattr("langsmith.sandbox._ws_execute.WEBSOCKETS_AVAILABLE", False)
         sandbox = self._make_sandbox()
 
         with pytest.raises(ImportError) as excinfo:

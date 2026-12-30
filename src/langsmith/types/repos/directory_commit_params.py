@@ -21,6 +21,11 @@ class DirectoryCommitParams(TypedDict, total=False):
     """
 
     parent_commit: str
+    """
+    ParentCommit is the hash (8 to 64 characters) of the commit these changes build
+    on. When set and it is no longer the latest commit, the request fails with 409
+    stale_parent_commit. Omit it to commit on top of the latest commit.
+    """
 
     skip_webhooks: bool
     """SkipWebhooks suppresses Context Hub commit webhooks for this commit."""

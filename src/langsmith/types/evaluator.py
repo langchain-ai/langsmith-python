@@ -82,6 +82,8 @@ class Evaluator(BaseModel):
 
     dataset_name: Optional[str] = None
 
+    disabled_reason: Optional[str] = None
+
     effective_spend_limit: Optional[EffectiveSpendLimit] = None
     """
     spend_limit if set; otherwise the organization's default evaluator spend limit,

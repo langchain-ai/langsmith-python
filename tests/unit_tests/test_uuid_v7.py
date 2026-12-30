@@ -1,4 +1,6 @@
 import datetime
+import time
+import uuid
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -19,6 +21,38 @@ def _uuid_v7_ms(uuid_obj) -> int:
     """
     s = str(uuid_obj).replace("-", "")
     return int(s[:12], 16)
+
+
+@pytest.mark.parametrize(
+    ("nanoseconds", "expected_ms"),
+    [
+        (0, 0),
+        (999_999, 0),
+        (1_000_000, 1),
+        (999_999_999, 999),
+        (1_000_000_000, 1000),
+        (1_717_747_750_123_456_789, 1_717_747_750_123),
+        (281_474_976_710_655_000_000, 281_474_976_710_655),
+    ],
+)
+def test_uuid7_explicit_timestamp(nanoseconds: int, expected_ms: int) -> None:
+    for result in (uuid7(nanoseconds), uuid7(nanoseconds=nanoseconds)):
+        assert type(result) is uuid.UUID
+        assert result.version == 7
+        assert result.variant == uuid.RFC_4122
+        assert _uuid_v7_ms(result) == expected_ms
+
+
+def test_uuid7_default_and_none_use_current_time() -> None:
+    before_ms = time.time_ns() // 1_000_000
+    results = (uuid7(), uuid7(None))
+    after_ms = time.time_ns() // 1_000_000
+
+    for result in results:
+        assert type(result) is uuid.UUID
+        assert result.version == 7
+        assert result.variant == uuid.RFC_4122
+        assert before_ms <= _uuid_v7_ms(result) <= after_ms
 
 
 def test_traceable_uses_uuidv7_and_start_time_matches_run_id() -> None:
@@ -188,16 +222,13 @@ def test_uuid7_deterministic_timestamp_handling() -> None:
     from the hash rather than the clock, keeping the function pure -- it is
     called repeatedly for the same id and every call must agree.
     """
-    import time
-    import uuid as uuid_module
-
     # UUID7 input: timestamp preserved
     original_v7 = uuid7()
     derived_v7 = uuid7_deterministic(original_v7, "key")
     assert _uuid_v7_ms(derived_v7) == _uuid_v7_ms(original_v7)
 
     # UUID4 input: still a valid v7, and independent of when it was derived
-    original_v4 = uuid_module.uuid4()
+    original_v4 = uuid.uuid4()
     derived_v4 = uuid7_deterministic(original_v4, "key")
     time.sleep(0.01)
 

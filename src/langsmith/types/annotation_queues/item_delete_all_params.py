@@ -11,3 +11,5 @@ __all__ = ["ItemDeleteAllParams"]
 
 class ItemDeleteAllParams(TypedDict, total=False):
     item_ids: SequenceNotStr[str]
+
+    run_ids: SequenceNotStr[str]

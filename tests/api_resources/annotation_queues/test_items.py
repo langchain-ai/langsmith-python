@@ -180,6 +180,7 @@ class TestItems:
             max_start_time=parse_datetime("2019-12-27T18:11:19.117Z"),
             min_start_time=parse_datetime("2019-12-27T18:11:19.117Z"),
             page_size=0,
+            source_rule_id="182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
         )
         assert_matches_type(SyncItemsBidirectionalCursorGetPagination[ItemListResponse], item, path=["response"])
 
@@ -353,6 +354,7 @@ class TestItems:
         item = client.annotation_queues.items.delete_all(
             queue_id="queue_id",
             item_ids=["string"],
+            run_ids=["string"],
         )
         assert_matches_type(ItemDeleteAllResponse, item, path=["response"])
 
@@ -411,6 +413,7 @@ class TestItems:
             has_unresolved_keys=True,
             max_start_time=parse_datetime("2019-12-27T18:11:19.117Z"),
             min_start_time=parse_datetime("2019-12-27T18:11:19.117Z"),
+            source_rule_id="182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
             start_time="start_time",
         )
         assert_matches_type(ItemRetrieveCountResponse, item, path=["response"])
@@ -871,6 +874,7 @@ class TestAsyncItems:
             max_start_time=parse_datetime("2019-12-27T18:11:19.117Z"),
             min_start_time=parse_datetime("2019-12-27T18:11:19.117Z"),
             page_size=0,
+            source_rule_id="182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
         )
         assert_matches_type(AsyncItemsBidirectionalCursorGetPagination[ItemListResponse], item, path=["response"])
 
@@ -1044,6 +1048,7 @@ class TestAsyncItems:
         item = await async_client.annotation_queues.items.delete_all(
             queue_id="queue_id",
             item_ids=["string"],
+            run_ids=["string"],
         )
         assert_matches_type(ItemDeleteAllResponse, item, path=["response"])
 
@@ -1102,6 +1107,7 @@ class TestAsyncItems:
             has_unresolved_keys=True,
             max_start_time=parse_datetime("2019-12-27T18:11:19.117Z"),
             min_start_time=parse_datetime("2019-12-27T18:11:19.117Z"),
+            source_rule_id="182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
             start_time="start_time",
         )
         assert_matches_type(ItemRetrieveCountResponse, item, path=["response"])

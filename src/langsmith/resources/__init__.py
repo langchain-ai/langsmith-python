@@ -120,6 +120,14 @@ from .sandboxes import (
     SandboxesResourceWithStreamingResponse,
     AsyncSandboxesResourceWithStreamingResponse,
 )
+from .audit_logs import (
+    AuditLogsResource,
+    AsyncAuditLogsResource,
+    AuditLogsResourceWithRawResponse,
+    AsyncAuditLogsResourceWithRawResponse,
+    AuditLogsResourceWithStreamingResponse,
+    AsyncAuditLogsResourceWithStreamingResponse,
+)
 from .evaluators import (
     EvaluatorsResource,
     AsyncEvaluatorsResource,
@@ -151,6 +159,14 @@ from .model_prices import (
     AsyncModelPricesResourceWithRawResponse,
     ModelPricesResourceWithStreamingResponse,
     AsyncModelPricesResourceWithStreamingResponse,
+)
+from .tracing_views import (
+    TracingViewsResource,
+    AsyncTracingViewsResource,
+    TracingViewsResourceWithRawResponse,
+    AsyncTracingViewsResourceWithRawResponse,
+    TracingViewsResourceWithStreamingResponse,
+    AsyncTracingViewsResourceWithStreamingResponse,
 )
 from .workspace_tags import (
     WorkspaceTagsResource,
@@ -322,6 +338,12 @@ __all__ = [
     "AsyncWorkspaceTagsResourceWithRawResponse",
     "WorkspaceTagsResourceWithStreamingResponse",
     "AsyncWorkspaceTagsResourceWithStreamingResponse",
+    "AuditLogsResource",
+    "AsyncAuditLogsResource",
+    "AuditLogsResourceWithRawResponse",
+    "AsyncAuditLogsResourceWithRawResponse",
+    "AuditLogsResourceWithStreamingResponse",
+    "AsyncAuditLogsResourceWithStreamingResponse",
     "UserGroupsResource",
     "AsyncUserGroupsResource",
     "UserGroupsResourceWithRawResponse",
@@ -340,6 +362,12 @@ __all__ = [
     "AsyncCommitsResourceWithRawResponse",
     "CommitsResourceWithStreamingResponse",
     "AsyncCommitsResourceWithStreamingResponse",
+    "TracingViewsResource",
+    "AsyncTracingViewsResource",
+    "TracingViewsResourceWithRawResponse",
+    "AsyncTracingViewsResourceWithRawResponse",
+    "TracingViewsResourceWithStreamingResponse",
+    "AsyncTracingViewsResourceWithStreamingResponse",
     "IssuesResource",
     "AsyncIssuesResource",
     "IssuesResourceWithRawResponse",

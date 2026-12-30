@@ -257,19 +257,24 @@ class ToolIdState:
         self._unanswered[tool_call.get("name", "")].append(call_id)
         return call_id
 
-    def result_id(self, tool_result: dict[str, Any]) -> str:
-        """Return the id of the call a tool result answers, or "" if unknown."""
-        pending = self._unanswered[tool_result.get("name", "")]
-        own_id = tool_result.get("tool_use_id")
-        if own_id:
-            # Drop the call this answers, so a later result whose id ADK stripped
-            # cannot re-pair with it.
-            try:
-                pending.remove(str(own_id))
-            except ValueError:
-                pass
-            return str(own_id)
-        return str(pending.popleft() if pending else "")
+    def result_ids(self, tool_results: list[dict[str, Any]]) -> list[str]:
+        """Pair one content's parallel results with calls, in result order."""
+        # A stripped result may arrive before a sibling with a known id.
+        # Reserve all known matches before falling back to call order.
+        ids = [str(result.get("tool_use_id") or "") for result in tool_results]
+        for result, own_id in zip(tool_results, ids):
+            if own_id:
+                pending = self._unanswered[result.get("name", "")]
+                try:
+                    pending.remove(own_id)
+                except ValueError:
+                    pass
+        for index, result in enumerate(tool_results):
+            if not ids[index]:
+                pending = self._unanswered[result.get("name", "")]
+                if pending:
+                    ids[index] = pending.popleft()
+        return ids
 
 
 _RELAY_PREFIX = "For context:"
@@ -528,14 +533,14 @@ def convert_llm_request_to_messages(
                 }
             )
         elif tool_results:
-            for tr in tool_results:
+            for tr, tool_call_id in zip(tool_results, id_state.result_ids(tool_results)):
                 c = tr.get("content")
                 message = {
                     "role": "tool",
                     "name": tr.get("name", ""),
                     "content": (json.dumps(c, default=str) if isinstance(c, dict) else str(c or "")),
                 }
-                if tool_call_id := id_state.result_id(tr):
+                if tool_call_id:
                     message["tool_call_id"] = tool_call_id
                 messages.append(message)
         elif reasoning and role == "assistant":

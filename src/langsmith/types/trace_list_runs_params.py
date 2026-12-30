@@ -24,10 +24,9 @@ class TraceListRunsParams(TypedDict, total=False):
     filter: str
     """
     `filter` narrows which runs within this trace are returned, using a LangSmith
-    filter expression evaluated against each run. For example: `eq(run_type, "llm")`
-    for LLM runs only, or `eq(status, "error")` for failed runs. See
-    https://docs.langchain.com/langsmith/trace-query-syntax#filter-query-language
-    for syntax.
+    filter expression evaluated against each run. For example: `run_type:llm` for
+    LLM runs only, or `status:error` for failed runs. See
+    https://docs.langchain.com/langsmith/filter-traces#query-syntax for syntax.
     """
 
     max_start_time: Annotated[Union[str, datetime], PropertyInfo(format="iso8601")]

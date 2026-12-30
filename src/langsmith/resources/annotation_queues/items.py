@@ -173,6 +173,7 @@ class ItemsResource(SyncAPIResource):
         max_start_time: Union[str, datetime] | Omit = omit,
         min_start_time: Union[str, datetime] | Omit = omit,
         page_size: int | Omit = omit,
+        source_rule_id: str | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
         # The extra values given here take precedence over values defined on the client or passed to this method.
         extra_headers: Headers | None = None,
@@ -226,6 +227,8 @@ class ItemsResource(SyncAPIResource):
 
           page_size: Page size (max 100)
 
+          source_rule_id: Only items added by this automation rule
+
           extra_headers: Send extra headers
 
           extra_query: Add additional query parameters to the request
@@ -255,6 +258,7 @@ class ItemsResource(SyncAPIResource):
                         "max_start_time": max_start_time,
                         "min_start_time": min_start_time,
                         "page_size": page_size,
+                        "source_rule_id": source_rule_id,
                     },
                     item_list_params.ItemListParams,
                 ),
@@ -365,6 +369,7 @@ class ItemsResource(SyncAPIResource):
         queue_id: str,
         *,
         item_ids: SequenceNotStr[str] | Omit = omit,
+        run_ids: SequenceNotStr[str] | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
         # The extra values given here take precedence over values defined on the client or passed to this method.
         extra_headers: Headers | None = None,
@@ -372,10 +377,10 @@ class ItemsResource(SyncAPIResource):
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
     ) -> ItemDeleteAllResponse:
-        """Remove RUN or THREAD items from a single annotation queue by item ID.
-
-        Both
-        active and completed items can be removed.
+        """
+        Remove RUN or THREAD items from a single annotation queue by item ID, or remove
+        RUN items by run ID. Provide item_ids or run_ids, not both. Both active and
+        completed items can be removed. With run_ids, every item of each run is removed.
 
         Args:
           extra_headers: Send extra headers
@@ -390,7 +395,13 @@ class ItemsResource(SyncAPIResource):
             raise ValueError(f"Expected a non-empty value for `queue_id` but received {queue_id!r}")
         return self._post(
             path_template("/api/v1/platform/annotation-queues/{queue_id}/items/delete", queue_id=queue_id),
-            body=maybe_transform({"item_ids": item_ids}, item_delete_all_params.ItemDeleteAllParams),
+            body=maybe_transform(
+                {
+                    "item_ids": item_ids,
+                    "run_ids": run_ids,
+                },
+                item_delete_all_params.ItemDeleteAllParams,
+            ),
             options=make_request_options(
                 extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
             ),
@@ -407,6 +418,7 @@ class ItemsResource(SyncAPIResource):
         has_unresolved_keys: bool | Omit = omit,
         max_start_time: Union[str, datetime] | Omit = omit,
         min_start_time: Union[str, datetime] | Omit = omit,
+        source_rule_id: str | Omit = omit,
         start_time: str | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
         # The extra values given here take precedence over values defined on the client or passed to this method.
@@ -440,6 +452,8 @@ class ItemsResource(SyncAPIResource):
 
           min_start_time: Trace started at or after this time
 
+          source_rule_id: Only items added by this automation rule
+
           start_time: Archived strictly after this time. Only used when status=archived
 
           extra_headers: Send extra headers
@@ -467,6 +481,7 @@ class ItemsResource(SyncAPIResource):
                         "has_unresolved_keys": has_unresolved_keys,
                         "max_start_time": max_start_time,
                         "min_start_time": min_start_time,
+                        "source_rule_id": source_rule_id,
                         "start_time": start_time,
                     },
                     item_retrieve_count_params.ItemRetrieveCountParams,
@@ -811,6 +826,7 @@ class AsyncItemsResource(AsyncAPIResource):
         max_start_time: Union[str, datetime] | Omit = omit,
         min_start_time: Union[str, datetime] | Omit = omit,
         page_size: int | Omit = omit,
+        source_rule_id: str | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
         # The extra values given here take precedence over values defined on the client or passed to this method.
         extra_headers: Headers | None = None,
@@ -864,6 +880,8 @@ class AsyncItemsResource(AsyncAPIResource):
 
           page_size: Page size (max 100)
 
+          source_rule_id: Only items added by this automation rule
+
           extra_headers: Send extra headers
 
           extra_query: Add additional query parameters to the request
@@ -893,6 +911,7 @@ class AsyncItemsResource(AsyncAPIResource):
                         "max_start_time": max_start_time,
                         "min_start_time": min_start_time,
                         "page_size": page_size,
+                        "source_rule_id": source_rule_id,
                     },
                     item_list_params.ItemListParams,
                 ),
@@ -1003,6 +1022,7 @@ class AsyncItemsResource(AsyncAPIResource):
         queue_id: str,
         *,
         item_ids: SequenceNotStr[str] | Omit = omit,
+        run_ids: SequenceNotStr[str] | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
         # The extra values given here take precedence over values defined on the client or passed to this method.
         extra_headers: Headers | None = None,
@@ -1010,10 +1030,10 @@ class AsyncItemsResource(AsyncAPIResource):
         extra_body: Body | None = None,
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
     ) -> ItemDeleteAllResponse:
-        """Remove RUN or THREAD items from a single annotation queue by item ID.
-
-        Both
-        active and completed items can be removed.
+        """
+        Remove RUN or THREAD items from a single annotation queue by item ID, or remove
+        RUN items by run ID. Provide item_ids or run_ids, not both. Both active and
+        completed items can be removed. With run_ids, every item of each run is removed.
 
         Args:
           extra_headers: Send extra headers
@@ -1028,7 +1048,13 @@ class AsyncItemsResource(AsyncAPIResource):
             raise ValueError(f"Expected a non-empty value for `queue_id` but received {queue_id!r}")
         return await self._post(
             path_template("/api/v1/platform/annotation-queues/{queue_id}/items/delete", queue_id=queue_id),
-            body=await async_maybe_transform({"item_ids": item_ids}, item_delete_all_params.ItemDeleteAllParams),
+            body=await async_maybe_transform(
+                {
+                    "item_ids": item_ids,
+                    "run_ids": run_ids,
+                },
+                item_delete_all_params.ItemDeleteAllParams,
+            ),
             options=make_request_options(
                 extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
             ),
@@ -1045,6 +1071,7 @@ class AsyncItemsResource(AsyncAPIResource):
         has_unresolved_keys: bool | Omit = omit,
         max_start_time: Union[str, datetime] | Omit = omit,
         min_start_time: Union[str, datetime] | Omit = omit,
+        source_rule_id: str | Omit = omit,
         start_time: str | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
         # The extra values given here take precedence over values defined on the client or passed to this method.
@@ -1078,6 +1105,8 @@ class AsyncItemsResource(AsyncAPIResource):
 
           min_start_time: Trace started at or after this time
 
+          source_rule_id: Only items added by this automation rule
+
           start_time: Archived strictly after this time. Only used when status=archived
 
           extra_headers: Send extra headers
@@ -1105,6 +1134,7 @@ class AsyncItemsResource(AsyncAPIResource):
                         "has_unresolved_keys": has_unresolved_keys,
                         "max_start_time": max_start_time,
                         "min_start_time": min_start_time,
+                        "source_rule_id": source_rule_id,
                         "start_time": start_time,
                     },
                     item_retrieve_count_params.ItemRetrieveCountParams,

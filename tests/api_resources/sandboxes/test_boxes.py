@@ -95,6 +95,7 @@ class TestBoxes:
                         "encryption": {"kms_key": "kms_key"},
                         "gcs": {
                             "bucket": "bucket",
+                            "location": "location",
                             "prefix": "prefix",
                         },
                         "git": {
@@ -138,6 +139,20 @@ class TestBoxes:
                 ],
                 "description": "description",
                 "no_proxy": ["string"],
+                "outbound": {
+                    "url": "url",
+                    "intercept_https": True,
+                    "request_headers": [
+                        {
+                            "name": "name",
+                            "type": "plaintext",
+                            "is_set": True,
+                            "value": "value",
+                        }
+                    ],
+                    "timeout_seconds": 1,
+                    "ttl_seconds": 0,
+                },
                 "rules": [
                     {
                         "name": "name",
@@ -194,6 +209,7 @@ class TestBoxes:
             snapshot="snapshot",
             snapshot_id="snapshot_id",
             snapshot_name="snapshot_name",
+            startup_command="string",
             tag_value_ids=["string"],
             vcpus=0,
             volumes=[
@@ -315,6 +331,20 @@ class TestBoxes:
                 ],
                 "description": "description",
                 "no_proxy": ["string"],
+                "outbound": {
+                    "url": "url",
+                    "intercept_https": True,
+                    "request_headers": [
+                        {
+                            "name": "name",
+                            "type": "plaintext",
+                            "is_set": True,
+                            "value": "value",
+                        }
+                    ],
+                    "timeout_seconds": 1,
+                    "ttl_seconds": 0,
+                },
                 "rules": [
                     {
                         "name": "name",
@@ -367,6 +397,7 @@ class TestBoxes:
                 "user": "user",
                 "work_dir": "work_dir",
             },
+            startup_command="string",
             tag_value_ids=["string"],
             vcpus=0,
         )
@@ -568,6 +599,7 @@ class TestBoxes:
                 "user": "user",
                 "work_dir": "work_dir",
             },
+            startup_command="string",
             tag="tag",
         )
         assert_matches_type(SnapshotResponse, box, path=["response"])
@@ -1034,6 +1066,7 @@ class TestAsyncBoxes:
                         "encryption": {"kms_key": "kms_key"},
                         "gcs": {
                             "bucket": "bucket",
+                            "location": "location",
                             "prefix": "prefix",
                         },
                         "git": {
@@ -1077,6 +1110,20 @@ class TestAsyncBoxes:
                 ],
                 "description": "description",
                 "no_proxy": ["string"],
+                "outbound": {
+                    "url": "url",
+                    "intercept_https": True,
+                    "request_headers": [
+                        {
+                            "name": "name",
+                            "type": "plaintext",
+                            "is_set": True,
+                            "value": "value",
+                        }
+                    ],
+                    "timeout_seconds": 1,
+                    "ttl_seconds": 0,
+                },
                 "rules": [
                     {
                         "name": "name",
@@ -1133,6 +1180,7 @@ class TestAsyncBoxes:
             snapshot="snapshot",
             snapshot_id="snapshot_id",
             snapshot_name="snapshot_name",
+            startup_command="string",
             tag_value_ids=["string"],
             vcpus=0,
             volumes=[
@@ -1254,6 +1302,20 @@ class TestAsyncBoxes:
                 ],
                 "description": "description",
                 "no_proxy": ["string"],
+                "outbound": {
+                    "url": "url",
+                    "intercept_https": True,
+                    "request_headers": [
+                        {
+                            "name": "name",
+                            "type": "plaintext",
+                            "is_set": True,
+                            "value": "value",
+                        }
+                    ],
+                    "timeout_seconds": 1,
+                    "ttl_seconds": 0,
+                },
                 "rules": [
                     {
                         "name": "name",
@@ -1306,6 +1368,7 @@ class TestAsyncBoxes:
                 "user": "user",
                 "work_dir": "work_dir",
             },
+            startup_command="string",
             tag_value_ids=["string"],
             vcpus=0,
         )
@@ -1507,6 +1570,7 @@ class TestAsyncBoxes:
                 "user": "user",
                 "work_dir": "work_dir",
             },
+            startup_command="string",
             tag="tag",
         )
         assert_matches_type(SnapshotResponse, box, path=["response"])

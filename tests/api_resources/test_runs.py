@@ -96,7 +96,7 @@ class TestRuns:
         run = client.runs.query_v2(
             ai_search="The customer was charged twice",
             cursor="eyJ2IjoxLCJhIjoicnVucy5xdWVyeSIsImsiOiJwYXNzIiwiYiI6InNkYiIsInQiOiJsdChjdXJzb3IsICcyMDI1LTEyLTEyIDE5OjAzOjI4LjQ4MTI1NTAxOWIxM2YyJykifQ",
-            filter='and(eq(run_type, "llm"), gt(latency, 5))',
+            filter="run_type:llm AND latency:>5",
             has_error=False,
             ids=["018e4c7e-a9fb-7ef0-a5b6-6ea3a82e9327", "f47ac10b-58cc-4372-a567-0e02b2c3d479"],
             include_subtree_usage=True,
@@ -112,9 +112,9 @@ class TestRuns:
             run_type="LLM",
             selects=["ID", "NAME", "PROJECT_ID", "START_TIME", "RUN_TYPE", "STATUS"],
             sem_filter="x",
-            trace_filter='eq(status, "success")',
+            trace_filter="status:success",
             trace_id="f47ac10b-58cc-4372-a567-0e02b2c3d479",
-            tree_filter='has(tags, "production")',
+            tree_filter="tags:production",
             accept="Accept",
         )
         assert_matches_type(SyncItemsCursorPostPagination[Run], run, path=["response"])
@@ -281,7 +281,7 @@ class TestAsyncRuns:
         run = await async_client.runs.query_v2(
             ai_search="The customer was charged twice",
             cursor="eyJ2IjoxLCJhIjoicnVucy5xdWVyeSIsImsiOiJwYXNzIiwiYiI6InNkYiIsInQiOiJsdChjdXJzb3IsICcyMDI1LTEyLTEyIDE5OjAzOjI4LjQ4MTI1NTAxOWIxM2YyJykifQ",
-            filter='and(eq(run_type, "llm"), gt(latency, 5))',
+            filter="run_type:llm AND latency:>5",
             has_error=False,
             ids=["018e4c7e-a9fb-7ef0-a5b6-6ea3a82e9327", "f47ac10b-58cc-4372-a567-0e02b2c3d479"],
             include_subtree_usage=True,
@@ -297,9 +297,9 @@ class TestAsyncRuns:
             run_type="LLM",
             selects=["ID", "NAME", "PROJECT_ID", "START_TIME", "RUN_TYPE", "STATUS"],
             sem_filter="x",
-            trace_filter='eq(status, "success")',
+            trace_filter="status:success",
             trace_id="f47ac10b-58cc-4372-a567-0e02b2c3d479",
-            tree_filter='has(tags, "production")',
+            tree_filter="tags:production",
             accept="Accept",
         )
         assert_matches_type(AsyncItemsCursorPostPagination[Run], run, path=["response"])

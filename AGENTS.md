@@ -58,3 +58,21 @@ prefix is only added when the configured `api_url` does not already end in `/v1`
 
 When adding a new platform endpoint, follow the same pattern instead of inlining
 `/v1/platform/...`.
+
+### Sandboxes
+
+Sandbox functionality goes on the main client's `sandboxes` surface, in
+`src/langsmith/sandbox/`: `AsyncSandboxes`, which `sandboxes` returns on
+`Client` and `AsyncClient` alike (async, as their other generated resources
+are), and `Sandboxes`, its sync form. Both subclass the generated sandboxes
+resource. Add new methods there, sync and async together.
+
+`SandboxClient` and `AsyncSandboxClient` are deprecated shims over that surface.
+They exist so old code keeps working and get no new features: do not add
+methods, arguments or behaviour to them, and do not use them in new code, docs
+or examples.
+
+Sandbox code does not build its own auth or HTTP client. The endpoint,
+workspace, credentials and transport come from the wrapped main client, read for
+every request and connect (`sandbox/_auth.py`, `sandbox/_transport.py`); the
+sandbox retry policy sits on top of that transport.

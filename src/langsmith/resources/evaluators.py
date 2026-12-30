@@ -3,10 +3,17 @@
 from __future__ import annotations
 
 import typing_extensions
-from typing import Dict, Iterable, Optional
+from typing import Dict, Union, Iterable, Optional
+from datetime import datetime
 from typing_extensions import Literal
 
-from ..types import evaluator_list_params, evaluator_list_v2_params, evaluator_create_decision_model_params
+from ..types import (
+    evaluator_list_params,
+    evaluator_list_v2_params,
+    evaluator_create_rule_params,
+    evaluator_create_decision_model_params,
+    evaluator_create_trajectory_model_params,
+)
 from .._httpx import httpx
 from .._types import Body, Omit, Query, Headers, NotGiven, SequenceNotStr, omit, not_given
 from .._utils import maybe_transform, async_maybe_transform
@@ -23,6 +30,10 @@ from ..types.rule import Rule
 from .._base_client import AsyncPaginator, make_request_options
 from ..types.evaluator import Evaluator
 from ..types.evaluator_list_response import EvaluatorListResponse
+from ..types.evaluator_webhook_param import EvaluatorWebhookParam
+from ..types.evaluator_top_level_param import EvaluatorTopLevelParam
+from ..types.code_evaluator_top_level_param import CodeEvaluatorTopLevelParam
+from ..types.evaluator_pagerduty_alert_param import EvaluatorPagerdutyAlertParam
 
 __all__ = ["EvaluatorsResource", "AsyncEvaluatorsResource"]
 
@@ -216,6 +227,266 @@ class EvaluatorsResource(SyncAPIResource):
                     "variable_mapping": variable_mapping,
                 },
                 evaluator_create_decision_model_params.EvaluatorCreateDecisionModelParams,
+            ),
+            options=make_request_options(
+                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+            ),
+            cast_to=Evaluator,
+        )
+
+    def create_rule(
+        self,
+        *,
+        display_name: str,
+        sampling_rate: float,
+        add_to_annotation_queue_id: Optional[str] | Omit = omit,
+        add_to_dataset_id: Optional[str] | Omit = omit,
+        add_to_dataset_prefer_correction: bool | Omit = omit,
+        alerts: Optional[Iterable[EvaluatorPagerdutyAlertParam]] | Omit = omit,
+        backfill_from: Union[str, datetime, None] | Omit = omit,
+        code_evaluators: Optional[Iterable[CodeEvaluatorTopLevelParam]] | Omit = omit,
+        create_alignment_queue: bool | Omit = omit,
+        dataset_id: Optional[str] | Omit = omit,
+        evaluator_id: Optional[str] | Omit = omit,
+        evaluator_version: Optional[int] | Omit = omit,
+        evaluators: Optional[Iterable[EvaluatorTopLevelParam]] | Omit = omit,
+        extend_annotation_queue_trace_retention: Optional[bool] | Omit = omit,
+        extend_dataset_trace_retention: Optional[bool] | Omit = omit,
+        extend_evaluator_trace_retention: bool | Omit = omit,
+        extend_only: bool | Omit = omit,
+        extend_webhook_trace_retention: Optional[bool] | Omit = omit,
+        filter: Optional[str] | Omit = omit,
+        group_by: Optional[Literal["thread_id", "trajectory_id"]] | Omit = omit,
+        include_extended_stats: bool | Omit = omit,
+        is_enabled: bool | Omit = omit,
+        is_tracing_disabled: bool | Omit = omit,
+        num_few_shot_examples: Optional[int] | Omit = omit,
+        session_id: Optional[str] | Omit = omit,
+        spend_limit: Optional[evaluator_create_rule_params.SpendLimit] | Omit = omit,
+        thread_filter: Optional[str] | Omit = omit,
+        trace_filter: Optional[str] | Omit = omit,
+        tracer_session_issue_id: Optional[str] | Omit = omit,
+        transient: bool | Omit = omit,
+        tree_filter: Optional[str] | Omit = omit,
+        use_corrections_dataset: bool | Omit = omit,
+        webhooks: Optional[Iterable[EvaluatorWebhookParam]] | Omit = omit,
+        # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
+        # The extra values given here take precedence over values defined on the client or passed to this method.
+        extra_headers: Headers | None = None,
+        extra_query: Query | None = None,
+        extra_body: Body | None = None,
+        timeout: float | httpx.Timeout | None | NotGiven = not_given,
+    ) -> Evaluator:
+        """
+        Create a run rule (automation) on a tracing project or dataset.
+
+        The rule picks runs by filter and sampling rate, then evaluates them, adds them
+        to an annotation queue or dataset, or sends them to webhooks. Set exactly one of
+        session_id and dataset_id. Requires the rules:create permission.
+
+        Args:
+          display_name: Name of the rule.
+
+          sampling_rate: Fraction of matching runs the rule processes, from 0 to 1. 1 processes every
+              matching run; 0 processes none.
+
+          add_to_annotation_queue_id: ID of an annotation queue to add matching runs to.
+
+          add_to_dataset_id: ID of a dataset to add matching runs to as examples.
+
+          add_to_dataset_prefer_correction: Whether examples added to add_to_dataset_id use a run's corrected output when it
+              has one. Needs add_to_dataset_id.
+
+          alerts: No longer supported. A non-empty list is rejected.
+
+          backfill_from: Start time (RFC 3339) of a one-time backfill over runs that already exist. Unset
+              processes only runs that arrive after the rule is created. A backfill starts
+              only when the rule is created.
+
+          code_evaluators: An inline code evaluator for the rule, as a list of one item with code and
+              language (python or javascript).
+
+          create_alignment_queue: Whether to create an annotation queue for aligning the evaluator with human
+              judgments. Needs an LLM evaluator.
+
+          dataset_id: ID of the dataset whose experiment runs the rule processes. Set exactly one of
+              session_id and dataset_id.
+
+          evaluator_id: ID of an existing evaluator to attach to the rule, instead of an inline
+              evaluator.
+
+          evaluator_version: Version of the evaluator format. Ignored on create, where the server picks the
+              version; on update, unset keeps the stored version.
+
+          evaluators: An inline LLM-as-judge evaluator for the rule, as a list of one item with a
+              structured key (prompt, model, schema, variable_mapping). A rule has at most one
+              evaluator across evaluators, code_evaluators and evaluator_id.
+
+          extend_annotation_queue_trace_retention: Whether traces the rule adds to an annotation queue upgrade to extended
+              retention. Unset means true, or false on a transient rule.
+
+          extend_dataset_trace_retention: Whether traces the rule adds to a dataset upgrade to extended retention. Unset
+              means false.
+
+          extend_evaluator_trace_retention: Whether traces the evaluator scores upgrade to extended retention. Needs an
+              evaluator; not allowed on dataset rules. On a project rule with an evaluator,
+              omitting it turns it on.
+
+          extend_only: Whether the rule upgrades matching traces to extended retention. With no
+              evaluator or other action set, that is all it does.
+
+          extend_webhook_trace_retention: Whether traces the rule sends to a webhook upgrade to extended retention. Unset
+              means false.
+
+          filter: Run filter in the LangSmith filter query language, for example eq(is_root,
+              true). Only runs that match are processed. Empty matches every run.
+
+          group_by: Process whole threads (thread_id) or agent trajectories (trajectory_id) instead
+              of each run. Unset processes each run. Ignored on dataset rules.
+
+          include_extended_stats: Whether to give the evaluator and webhooks per-type token and cost details for
+              each run. Not for thread or trajectory rules.
+
+          is_enabled: Whether the rule processes new runs. A disabled rule does nothing.
+
+          is_tracing_disabled: Whether to skip tracing the evaluator's own runs. Set to false to record each
+              evaluation as a trace.
+
+          num_few_shot_examples: How many examples from the corrections dataset to include in the evaluator
+              prompt. Used with use_corrections_dataset.
+
+          session_id: ID of the tracing project whose runs the rule processes. Set exactly one of
+              session_id and dataset_id.
+
+          spend_limit: Model spend cap for the rule's evaluator, with limit_usd and window (weekly).
+
+          thread_filter: Filter applied to threads. Only for rules with group_by set to thread_id or
+              trajectory_id.
+
+          trace_filter: Filter applied to the root run of each run's trace. Only runs whose trace root
+              matches are processed.
+
+          tracer_session_issue_id: ID of an issue in the project that this rule's evaluator was created for.
+              Records the evaluator on the issue. Needs session_id.
+
+          transient: Whether the rule is a one-off backfill, deleted once it has processed the runs
+              up to its creation time.
+
+          tree_filter: Filter applied to the other runs in each run's trace. Only runs whose trace
+              contains a matching run are processed.
+
+          use_corrections_dataset: Whether to store human corrections of the evaluator's feedback in a corrections
+              dataset and use them as few-shot examples. Needs an LLM evaluator with a single
+              feedback key.
+
+          webhooks: Webhooks to POST matching runs to, each with a url and optional headers.
+
+          extra_headers: Send extra headers
+
+          extra_query: Add additional query parameters to the request
+
+          extra_body: Add additional JSON properties to the request
+
+          timeout: Override the client-level default timeout for this request, in seconds
+        """
+        return self._post(
+            "/api/v1/runs/rules",
+            body=maybe_transform(
+                {
+                    "display_name": display_name,
+                    "sampling_rate": sampling_rate,
+                    "add_to_annotation_queue_id": add_to_annotation_queue_id,
+                    "add_to_dataset_id": add_to_dataset_id,
+                    "add_to_dataset_prefer_correction": add_to_dataset_prefer_correction,
+                    "alerts": alerts,
+                    "backfill_from": backfill_from,
+                    "code_evaluators": code_evaluators,
+                    "create_alignment_queue": create_alignment_queue,
+                    "dataset_id": dataset_id,
+                    "evaluator_id": evaluator_id,
+                    "evaluator_version": evaluator_version,
+                    "evaluators": evaluators,
+                    "extend_annotation_queue_trace_retention": extend_annotation_queue_trace_retention,
+                    "extend_dataset_trace_retention": extend_dataset_trace_retention,
+                    "extend_evaluator_trace_retention": extend_evaluator_trace_retention,
+                    "extend_only": extend_only,
+                    "extend_webhook_trace_retention": extend_webhook_trace_retention,
+                    "filter": filter,
+                    "group_by": group_by,
+                    "include_extended_stats": include_extended_stats,
+                    "is_enabled": is_enabled,
+                    "is_tracing_disabled": is_tracing_disabled,
+                    "num_few_shot_examples": num_few_shot_examples,
+                    "session_id": session_id,
+                    "spend_limit": spend_limit,
+                    "thread_filter": thread_filter,
+                    "trace_filter": trace_filter,
+                    "tracer_session_issue_id": tracer_session_issue_id,
+                    "transient": transient,
+                    "tree_filter": tree_filter,
+                    "use_corrections_dataset": use_corrections_dataset,
+                    "webhooks": webhooks,
+                },
+                evaluator_create_rule_params.EvaluatorCreateRuleParams,
+            ),
+            options=make_request_options(
+                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+            ),
+            cast_to=Evaluator,
+        )
+
+    def create_trajectory_model(
+        self,
+        *,
+        display_name: str,
+        questions: Dict[str, evaluator_create_trajectory_model_params.Questions],
+        session_id: str,
+        filter: Optional[str] | Omit = omit,
+        sampling_rate: float | Omit = omit,
+        # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
+        # The extra values given here take precedence over values defined on the client or passed to this method.
+        extra_headers: Headers | None = None,
+        extra_query: Query | None = None,
+        extra_body: Body | None = None,
+        timeout: float | httpx.Timeout | None | NotGiven = not_given,
+    ) -> Evaluator:
+        """
+        Create a raven-1 trajectory model evaluator from its questions, and attach it to
+        a project to evaluate each thread's trajectory once the thread goes idle. Each
+        question's key becomes a feedback key. Requires an organization admin to turn on
+        raven-1.
+
+        Args:
+          display_name: The evaluator's name.
+
+          questions: The questions, keyed by feedback key, in the order to ask them. Choice questions
+              take up to 16 options.
+
+          session_id: The tracing project whose threads to evaluate.
+
+          filter: Only evaluate threads whose runs match this filter.
+
+          sampling_rate: The fraction of threads to evaluate.
+
+          extra_headers: Send extra headers
+
+          extra_query: Add additional query parameters to the request
+
+          extra_body: Add additional JSON properties to the request
+
+          timeout: Override the client-level default timeout for this request, in seconds
+        """
+        return self._post(
+            "/api/v1/runs/rules/trajectory-models",
+            body=maybe_transform(
+                {
+                    "display_name": display_name,
+                    "questions": questions,
+                    "session_id": session_id,
+                    "filter": filter,
+                    "sampling_rate": sampling_rate,
+                },
+                evaluator_create_trajectory_model_params.EvaluatorCreateTrajectoryModelParams,
             ),
             options=make_request_options(
                 extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
@@ -502,6 +773,266 @@ class AsyncEvaluatorsResource(AsyncAPIResource):
             cast_to=Evaluator,
         )
 
+    async def create_rule(
+        self,
+        *,
+        display_name: str,
+        sampling_rate: float,
+        add_to_annotation_queue_id: Optional[str] | Omit = omit,
+        add_to_dataset_id: Optional[str] | Omit = omit,
+        add_to_dataset_prefer_correction: bool | Omit = omit,
+        alerts: Optional[Iterable[EvaluatorPagerdutyAlertParam]] | Omit = omit,
+        backfill_from: Union[str, datetime, None] | Omit = omit,
+        code_evaluators: Optional[Iterable[CodeEvaluatorTopLevelParam]] | Omit = omit,
+        create_alignment_queue: bool | Omit = omit,
+        dataset_id: Optional[str] | Omit = omit,
+        evaluator_id: Optional[str] | Omit = omit,
+        evaluator_version: Optional[int] | Omit = omit,
+        evaluators: Optional[Iterable[EvaluatorTopLevelParam]] | Omit = omit,
+        extend_annotation_queue_trace_retention: Optional[bool] | Omit = omit,
+        extend_dataset_trace_retention: Optional[bool] | Omit = omit,
+        extend_evaluator_trace_retention: bool | Omit = omit,
+        extend_only: bool | Omit = omit,
+        extend_webhook_trace_retention: Optional[bool] | Omit = omit,
+        filter: Optional[str] | Omit = omit,
+        group_by: Optional[Literal["thread_id", "trajectory_id"]] | Omit = omit,
+        include_extended_stats: bool | Omit = omit,
+        is_enabled: bool | Omit = omit,
+        is_tracing_disabled: bool | Omit = omit,
+        num_few_shot_examples: Optional[int] | Omit = omit,
+        session_id: Optional[str] | Omit = omit,
+        spend_limit: Optional[evaluator_create_rule_params.SpendLimit] | Omit = omit,
+        thread_filter: Optional[str] | Omit = omit,
+        trace_filter: Optional[str] | Omit = omit,
+        tracer_session_issue_id: Optional[str] | Omit = omit,
+        transient: bool | Omit = omit,
+        tree_filter: Optional[str] | Omit = omit,
+        use_corrections_dataset: bool | Omit = omit,
+        webhooks: Optional[Iterable[EvaluatorWebhookParam]] | Omit = omit,
+        # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
+        # The extra values given here take precedence over values defined on the client or passed to this method.
+        extra_headers: Headers | None = None,
+        extra_query: Query | None = None,
+        extra_body: Body | None = None,
+        timeout: float | httpx.Timeout | None | NotGiven = not_given,
+    ) -> Evaluator:
+        """
+        Create a run rule (automation) on a tracing project or dataset.
+
+        The rule picks runs by filter and sampling rate, then evaluates them, adds them
+        to an annotation queue or dataset, or sends them to webhooks. Set exactly one of
+        session_id and dataset_id. Requires the rules:create permission.
+
+        Args:
+          display_name: Name of the rule.
+
+          sampling_rate: Fraction of matching runs the rule processes, from 0 to 1. 1 processes every
+              matching run; 0 processes none.
+
+          add_to_annotation_queue_id: ID of an annotation queue to add matching runs to.
+
+          add_to_dataset_id: ID of a dataset to add matching runs to as examples.
+
+          add_to_dataset_prefer_correction: Whether examples added to add_to_dataset_id use a run's corrected output when it
+              has one. Needs add_to_dataset_id.
+
+          alerts: No longer supported. A non-empty list is rejected.
+
+          backfill_from: Start time (RFC 3339) of a one-time backfill over runs that already exist. Unset
+              processes only runs that arrive after the rule is created. A backfill starts
+              only when the rule is created.
+
+          code_evaluators: An inline code evaluator for the rule, as a list of one item with code and
+              language (python or javascript).
+
+          create_alignment_queue: Whether to create an annotation queue for aligning the evaluator with human
+              judgments. Needs an LLM evaluator.
+
+          dataset_id: ID of the dataset whose experiment runs the rule processes. Set exactly one of
+              session_id and dataset_id.
+
+          evaluator_id: ID of an existing evaluator to attach to the rule, instead of an inline
+              evaluator.
+
+          evaluator_version: Version of the evaluator format. Ignored on create, where the server picks the
+              version; on update, unset keeps the stored version.
+
+          evaluators: An inline LLM-as-judge evaluator for the rule, as a list of one item with a
+              structured key (prompt, model, schema, variable_mapping). A rule has at most one
+              evaluator across evaluators, code_evaluators and evaluator_id.
+
+          extend_annotation_queue_trace_retention: Whether traces the rule adds to an annotation queue upgrade to extended
+              retention. Unset means true, or false on a transient rule.
+
+          extend_dataset_trace_retention: Whether traces the rule adds to a dataset upgrade to extended retention. Unset
+              means false.
+
+          extend_evaluator_trace_retention: Whether traces the evaluator scores upgrade to extended retention. Needs an
+              evaluator; not allowed on dataset rules. On a project rule with an evaluator,
+              omitting it turns it on.
+
+          extend_only: Whether the rule upgrades matching traces to extended retention. With no
+              evaluator or other action set, that is all it does.
+
+          extend_webhook_trace_retention: Whether traces the rule sends to a webhook upgrade to extended retention. Unset
+              means false.
+
+          filter: Run filter in the LangSmith filter query language, for example eq(is_root,
+              true). Only runs that match are processed. Empty matches every run.
+
+          group_by: Process whole threads (thread_id) or agent trajectories (trajectory_id) instead
+              of each run. Unset processes each run. Ignored on dataset rules.
+
+          include_extended_stats: Whether to give the evaluator and webhooks per-type token and cost details for
+              each run. Not for thread or trajectory rules.
+
+          is_enabled: Whether the rule processes new runs. A disabled rule does nothing.
+
+          is_tracing_disabled: Whether to skip tracing the evaluator's own runs. Set to false to record each
+              evaluation as a trace.
+
+          num_few_shot_examples: How many examples from the corrections dataset to include in the evaluator
+              prompt. Used with use_corrections_dataset.
+
+          session_id: ID of the tracing project whose runs the rule processes. Set exactly one of
+              session_id and dataset_id.
+
+          spend_limit: Model spend cap for the rule's evaluator, with limit_usd and window (weekly).
+
+          thread_filter: Filter applied to threads. Only for rules with group_by set to thread_id or
+              trajectory_id.
+
+          trace_filter: Filter applied to the root run of each run's trace. Only runs whose trace root
+              matches are processed.
+
+          tracer_session_issue_id: ID of an issue in the project that this rule's evaluator was created for.
+              Records the evaluator on the issue. Needs session_id.
+
+          transient: Whether the rule is a one-off backfill, deleted once it has processed the runs
+              up to its creation time.
+
+          tree_filter: Filter applied to the other runs in each run's trace. Only runs whose trace
+              contains a matching run are processed.
+
+          use_corrections_dataset: Whether to store human corrections of the evaluator's feedback in a corrections
+              dataset and use them as few-shot examples. Needs an LLM evaluator with a single
+              feedback key.
+
+          webhooks: Webhooks to POST matching runs to, each with a url and optional headers.
+
+          extra_headers: Send extra headers
+
+          extra_query: Add additional query parameters to the request
+
+          extra_body: Add additional JSON properties to the request
+
+          timeout: Override the client-level default timeout for this request, in seconds
+        """
+        return await self._post(
+            "/api/v1/runs/rules",
+            body=await async_maybe_transform(
+                {
+                    "display_name": display_name,
+                    "sampling_rate": sampling_rate,
+                    "add_to_annotation_queue_id": add_to_annotation_queue_id,
+                    "add_to_dataset_id": add_to_dataset_id,
+                    "add_to_dataset_prefer_correction": add_to_dataset_prefer_correction,
+                    "alerts": alerts,
+                    "backfill_from": backfill_from,
+                    "code_evaluators": code_evaluators,
+                    "create_alignment_queue": create_alignment_queue,
+                    "dataset_id": dataset_id,
+                    "evaluator_id": evaluator_id,
+                    "evaluator_version": evaluator_version,
+                    "evaluators": evaluators,
+                    "extend_annotation_queue_trace_retention": extend_annotation_queue_trace_retention,
+                    "extend_dataset_trace_retention": extend_dataset_trace_retention,
+                    "extend_evaluator_trace_retention": extend_evaluator_trace_retention,
+                    "extend_only": extend_only,
+                    "extend_webhook_trace_retention": extend_webhook_trace_retention,
+                    "filter": filter,
+                    "group_by": group_by,
+                    "include_extended_stats": include_extended_stats,
+                    "is_enabled": is_enabled,
+                    "is_tracing_disabled": is_tracing_disabled,
+                    "num_few_shot_examples": num_few_shot_examples,
+                    "session_id": session_id,
+                    "spend_limit": spend_limit,
+                    "thread_filter": thread_filter,
+                    "trace_filter": trace_filter,
+                    "tracer_session_issue_id": tracer_session_issue_id,
+                    "transient": transient,
+                    "tree_filter": tree_filter,
+                    "use_corrections_dataset": use_corrections_dataset,
+                    "webhooks": webhooks,
+                },
+                evaluator_create_rule_params.EvaluatorCreateRuleParams,
+            ),
+            options=make_request_options(
+                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+            ),
+            cast_to=Evaluator,
+        )
+
+    async def create_trajectory_model(
+        self,
+        *,
+        display_name: str,
+        questions: Dict[str, evaluator_create_trajectory_model_params.Questions],
+        session_id: str,
+        filter: Optional[str] | Omit = omit,
+        sampling_rate: float | Omit = omit,
+        # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
+        # The extra values given here take precedence over values defined on the client or passed to this method.
+        extra_headers: Headers | None = None,
+        extra_query: Query | None = None,
+        extra_body: Body | None = None,
+        timeout: float | httpx.Timeout | None | NotGiven = not_given,
+    ) -> Evaluator:
+        """
+        Create a raven-1 trajectory model evaluator from its questions, and attach it to
+        a project to evaluate each thread's trajectory once the thread goes idle. Each
+        question's key becomes a feedback key. Requires an organization admin to turn on
+        raven-1.
+
+        Args:
+          display_name: The evaluator's name.
+
+          questions: The questions, keyed by feedback key, in the order to ask them. Choice questions
+              take up to 16 options.
+
+          session_id: The tracing project whose threads to evaluate.
+
+          filter: Only evaluate threads whose runs match this filter.
+
+          sampling_rate: The fraction of threads to evaluate.
+
+          extra_headers: Send extra headers
+
+          extra_query: Add additional query parameters to the request
+
+          extra_body: Add additional JSON properties to the request
+
+          timeout: Override the client-level default timeout for this request, in seconds
+        """
+        return await self._post(
+            "/api/v1/runs/rules/trajectory-models",
+            body=await async_maybe_transform(
+                {
+                    "display_name": display_name,
+                    "questions": questions,
+                    "session_id": session_id,
+                    "filter": filter,
+                    "sampling_rate": sampling_rate,
+                },
+                evaluator_create_trajectory_model_params.EvaluatorCreateTrajectoryModelParams,
+            ),
+            options=make_request_options(
+                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+            ),
+            cast_to=Evaluator,
+        )
+
     def list_v2(
         self,
         *,
@@ -597,6 +1128,12 @@ class EvaluatorsResourceWithRawResponse:
         self.create_decision_model = to_raw_response_wrapper(
             evaluators.create_decision_model,
         )
+        self.create_rule = to_raw_response_wrapper(
+            evaluators.create_rule,
+        )
+        self.create_trajectory_model = to_raw_response_wrapper(
+            evaluators.create_trajectory_model,
+        )
         self.list_v2 = to_raw_response_wrapper(
             evaluators.list_v2,
         )
@@ -613,6 +1150,12 @@ class AsyncEvaluatorsResourceWithRawResponse:
         )
         self.create_decision_model = async_to_raw_response_wrapper(
             evaluators.create_decision_model,
+        )
+        self.create_rule = async_to_raw_response_wrapper(
+            evaluators.create_rule,
+        )
+        self.create_trajectory_model = async_to_raw_response_wrapper(
+            evaluators.create_trajectory_model,
         )
         self.list_v2 = async_to_raw_response_wrapper(
             evaluators.list_v2,
@@ -631,6 +1174,12 @@ class EvaluatorsResourceWithStreamingResponse:
         self.create_decision_model = to_streamed_response_wrapper(
             evaluators.create_decision_model,
         )
+        self.create_rule = to_streamed_response_wrapper(
+            evaluators.create_rule,
+        )
+        self.create_trajectory_model = to_streamed_response_wrapper(
+            evaluators.create_trajectory_model,
+        )
         self.list_v2 = to_streamed_response_wrapper(
             evaluators.list_v2,
         )
@@ -647,6 +1196,12 @@ class AsyncEvaluatorsResourceWithStreamingResponse:
         )
         self.create_decision_model = async_to_streamed_response_wrapper(
             evaluators.create_decision_model,
+        )
+        self.create_rule = async_to_streamed_response_wrapper(
+            evaluators.create_rule,
+        )
+        self.create_trajectory_model = async_to_streamed_response_wrapper(
+            evaluators.create_trajectory_model,
         )
         self.list_v2 = async_to_streamed_response_wrapper(
             evaluators.list_v2,

@@ -4,7 +4,29 @@ from __future__ import annotations
 
 from typing_extensions import Required, TypedDict
 
-__all__ = ["GcpDataPlaneCreateRequestParam"]
+__all__ = ["GcpDataPlaneCreateRequestParam", "ImageRegistry"]
+
+
+class ImageRegistry(TypedDict, total=False):
+    """
+    ImageRegistry is an Artifact Registry Docker repository in gcp_project_id
+    that LangSmith copies its images into, for the data plane to pull them
+    from. The customer creates it. With byoiam_enabled, the customer also
+    creates the langsmith-image-mirror service account and gives it
+    roles/artifactregistry.writer on the repository; otherwise LangSmith
+    grants that. LangSmith never deletes images from it. Until a rollout
+    first copies the images, the data plane pulls them from LangSmith's
+    registry. Omit it to always pull from LangSmith's registry.
+    """
+
+    location: Required[str]
+    """Location is the repository's location, such as us-central1."""
+
+    repository_id: Required[str]
+    """
+    RepositoryID is the repository's ID: 1 to 63 lowercase letters, digits or
+    hyphens, starting with a letter and ending with a letter or digit.
+    """
 
 
 class GcpDataPlaneCreateRequestParam(TypedDict, total=False):
@@ -61,6 +83,18 @@ class GcpDataPlaneCreateRequestParam(TypedDict, total=False):
     hostname, and \\**.hostname for scale-to-zero deployments, to the ingress address.
     LangSmith makes no public DNS records and no certificate for it. It cannot
     change after creation. Omit it for <data plane ID>.<LangSmith BYOC zone>.
+    """
+
+    image_registry: ImageRegistry
+    """
+    ImageRegistry is an Artifact Registry Docker repository in gcp_project_id that
+    LangSmith copies its images into, for the data plane to pull them from. The
+    customer creates it. With byoiam_enabled, the customer also creates the
+    langsmith-image-mirror service account and gives it
+    roles/artifactregistry.writer on the repository; otherwise LangSmith grants
+    that. LangSmith never deletes images from it. Until a rollout first copies the
+    images, the data plane pulls them from LangSmith's registry. Omit it to always
+    pull from LangSmith's registry.
     """
 
     mtu_bytes: int

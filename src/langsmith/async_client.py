@@ -71,9 +71,7 @@ if TYPE_CHECKING:
     from langsmith.resources.public.public import (
         AsyncPublicResource,
     )
-    from langsmith.resources.sandboxes.sandboxes import (
-        AsyncSandboxesResource,
-    )
+    from langsmith.sandbox._async_client import AsyncSandboxes
     from langsmith.resources.threads import AsyncThreadsResource
     from langsmith.resources.traces import AsyncTracesResource
 
@@ -94,6 +92,8 @@ class AsyncClient:
         "_profile_auth",
         "_profile_auth_headers",
         "_langsmith_api",
+        "_langsmith_api_sync",
+        "_sandboxes",
         "_info",
         "_checked_min_versions",
         "_version_check_tasks",
@@ -106,6 +106,7 @@ class AsyncClient:
     _profile_auth: Optional[_profiles.ProfileAuth]
     _profile_auth_headers: dict[str, str]
     _info: Optional[ls_schemas.LangSmithInfo]
+    _sandboxes: Optional[AsyncSandboxes]
 
     def _compute_headers(self) -> dict[str, str]:
         headers = {**self._custom_headers}
@@ -170,7 +171,7 @@ class AsyncClient:
             )
             ls_utils.raise_for_status_with_text(response)
             self._info = ls_schemas.LangSmithInfo(**response.json())
-        except BaseException as e:
+        except Exception as e:
             logger.warning(f"Failed to get info from {self._api_url}: {repr(e)}")
             self._info = ls_schemas.LangSmithInfo()
         return self._info
@@ -327,6 +328,9 @@ class AsyncClient:
         else:
             self._cache = None
 
+        self._sandboxes = None
+        # Opened by a sync sandbox surface of this client (``sandboxes.to_sync()``), closed with it.
+        self._langsmith_api_sync: Optional[_openapi_auth.SyncClient] = None
         self._langsmith_api = _openapi_auth.AsyncClient(
             header_provider=self._current_openapi_headers,
             api_key=self._api_key,
@@ -379,10 +383,26 @@ class AsyncClient:
         return self._langsmith_api.online_evaluators
 
     @property
-    def sandboxes(self) -> AsyncSandboxesResource:
-        """Access the sandboxes resource (registries, snapshots, boxes)."""
+    def sandboxes(self) -> AsyncSandboxes:
+        """Sandboxes of this deployment: create and run them, snapshots, registries.
+
+        The entry point for sandbox work, async like this client. It offers
+        the methods of ``langsmith.sandbox`` (``sandbox()``,
+        ``create_sandbox()``, ``create_snapshot()``, ...) and the generated
+        sandbox API resources (``boxes``, ``snapshots``, ``volumes``,
+        ``registries``, ...), all with this client's endpoint, workspace and
+        credentials.
+
+        Example:
+            async with await client.sandboxes.sandbox() as sandbox:
+                print((await sandbox.run("python --version")).stdout)
+        """
         self._schedule_backend_version_check("0.16.0")
-        return self._langsmith_api.sandboxes
+        if self._sandboxes is None:
+            from langsmith.sandbox._async_client import AsyncSandboxes
+
+            self._sandboxes = AsyncSandboxes(client=self)
+        return self._sandboxes
 
     @property
     def datasets(self) -> AsyncDatasetsResource:
@@ -438,6 +458,12 @@ class AsyncClient:
         if self._cache is not None:
             await self._cache.stop()
         await self._client.aclose()
+        # The generated API client has a connection pool of its own, which the
+        # generated resources and ``sandboxes`` send through.
+        await self._langsmith_api.close()
+        api_sync, self._langsmith_api_sync = self._langsmith_api_sync, None
+        if api_sync is not None:
+            api_sync.close()
 
     def __repr__(self) -> str:
         """Return a string representation of the instance.
@@ -888,7 +914,14 @@ class AsyncClient:
         "See https://docs.langchain.com/langsmith/smithdb-sdk-migration-feedback"
         "#share-and-read-public-runs for the migration guide."
     )
-    async def share_run(self, run_id: ls_client.ID_TYPE, *, share_id: Optional[ls_client.ID_TYPE] = None) -> str:
+    async def share_run(
+        self,
+        run_id: ls_client.ID_TYPE,
+        *,
+        share_id: Optional[ls_client.ID_TYPE] = None,
+        session_id: Optional[ls_client.ID_TYPE] = None,
+        trace_id: Optional[ls_client.ID_TYPE] = None,
+    ) -> str:
         """Get a share link for a run asynchronously.
 
         .. admonition:: Deprecated
@@ -899,17 +932,26 @@ class AsyncClient:
 
         Args:
             run_id (ID_TYPE): The ID of the run to share.
-            share_id: Custom share ID.
+            share_id: Ignored. The server always generates the share token.
+            session_id: The ID of the run's project.
 
-                If not provided, a random UUID will be generated.
+                Pass it with ``trace_id``. Required on SmithDB-only deployments, and
+                omitting it warns elsewhere.
+            trace_id: The ID of the run's trace (its root run).
+
+                Pass it with ``session_id``.
 
         Returns:
-            The URL of the shared run.
+            The URL of the shared run. A child run shares its whole trace.
 
         Raises:
             httpx.HTTPStatusError: If the API request fails.
         """
         run_id_ = ls_client._as_uuid(run_id, "run_id")
+        if ids := ls_client._check_share_ids(session_id, trace_id):
+            share = await self.runs.share.create(str(run_id_), session_id=ids[0], trace_id=ids[1])
+            return f"{self._host_url}/public/{share.share_token}/r"
+        ls_client._check_share_ids_missing(await self.info(), "share_run")
         data = {
             "run_id": str(run_id_),
             "share_token": str(share_id or uuid.uuid4()),
@@ -923,8 +965,22 @@ class AsyncClient:
         share_token = response.json()["share_token"]
         return f"{self._host_url}/public/{share_token}/r"
 
+    @_deprecated(
+        "run_is_shared() is deprecated and will be removed after Feb 15, 2027. "
+        'Use client.runs.retrieve(selects=["SHARE_URL"]) instead. '
+        "See https://docs.langchain.com/langsmith/smithdb-sdk-migration-feedback"
+        "#share-and-read-public-runs for the migration guide."
+    )
     async def run_is_shared(self, run_id: ls_client.ID_TYPE) -> bool:
-        """Get share state for a run asynchronously."""
+        """Get share state for a run asynchronously.
+
+        .. admonition:: Deprecated
+
+            Use :meth:`langsmith.AsyncClient.runs.retrieve` with ``selects=["SHARE_URL"]`` instead.
+            The run is shared when ``share_url`` is set.
+            See https://docs.langchain.com/langsmith/smithdb-sdk-migration-feedback#share-and-read-public-runs for the migration guide.
+            Will be removed after Feb 15, 2027.
+        """
         with _suppress_deprecation_warning():
             link = await self.read_run_shared_link(ls_client._as_uuid(run_id, "run_id"))
         return link is not None
@@ -1355,6 +1411,8 @@ class AsyncClient:
         expiration: Optional[datetime.datetime | datetime.timedelta] = None,
         feedback_config: Optional[ls_schemas.FeedbackConfig] = None,
         feedback_id: Optional[ls_client.ID_TYPE] = None,
+        session_id: Optional[ls_client.ID_TYPE] = None,
+        start_time: Optional[datetime.datetime] = None,
     ) -> ls_schemas.FeedbackIngestToken:
         """Create a pre-signed URL to send feedback data to.
 
@@ -1378,15 +1436,24 @@ class AsyncClient:
             feedback_id: The ID of the feedback to create.
 
                 If not provided, a new feedback will be created.
+            session_id: The session (project) ID of the run.
+
+                Recommended: without it, the token may stop accepting feedback a few
+                hours after the run.
+            start_time: The start time of the run. Better performance if provided.
 
         Returns:
             The pre-signed URL for uploading feedback data.
         """
+        if session_id is None:
+            ls_client._warn_token_without_session_id()
         body: dict[str, Any] = {
             "run_id": run_id,
             "feedback_key": feedback_key,
             "feedback_config": feedback_config,
             "id": feedback_id or str(uuid.uuid4()),
+            "session_id": session_id,
+            "start_time": start_time,
         }
         if expiration is None:
             body["expires_in"] = ls_schemas.TimeDeltaInput(
@@ -1637,8 +1704,17 @@ class AsyncClient:
             runs (Optional[Sequence[RunKey]]): The runs to add, each with
                 its full lookup key.
         """
-        if runs is not None and run_ids is not None:
+        if (runs is None) == (run_ids is None):
             raise ls_utils.LangSmithUserError("Provide exactly one of `runs` or `run_ids`.")
+        info = await self.info()
+        if ls_client._supports_annotation_queue_items(info.instance_flags):
+            path = ls_client._platform_path(
+                self._api_url, f"annotation-queues/{ls_client._as_uuid(queue_id, 'queue_id')}/items"
+            )
+            for batch in ls_client._annotation_queue_item_batches(run_ids=run_ids, runs=runs):
+                response = await self._arequest_with_retries("POST", path, json={"items": batch})
+                ls_utils.raise_for_status_with_text(response)
+            return
         base = f"/annotation-queues/{ls_client._as_uuid(queue_id, 'queue_id')}/runs"
         json_body: Union[list[str], list[dict[str, str]]]
         if runs is not None:
@@ -1671,6 +1747,17 @@ class AsyncClient:
             run_id (Union[UUID, str]): The ID of the run to be added to the annotation
                 queue.
         """
+        info = await self.info()
+        if ls_client._supports_annotation_queue_items(info.instance_flags):
+            response = await self._arequest_with_retries(
+                "POST",
+                ls_client._platform_path(
+                    self._api_url, f"annotation-queues/{ls_client._as_uuid(queue_id, 'queue_id')}/items/delete"
+                ),
+                json={"run_ids": [str(ls_client._as_uuid(run_id, "run_id"))]},
+            )
+            ls_utils.raise_for_status_with_text(response)
+            return
         response = await self._arequest_with_retries(
             "DELETE",
             f"/annotation-queues/{ls_client._as_uuid(queue_id, 'queue_id')}/runs/{ls_client._as_uuid(run_id, 'run_id')}",

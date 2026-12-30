@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Dict, List, Iterable
+from typing import Dict, List, Union, Iterable
 from typing_extensions import Literal
 
 from ..._httpx import httpx
@@ -85,6 +85,7 @@ class BoxesResource(SyncAPIResource):
         snapshot: str | Omit = omit,
         snapshot_id: str | Omit = omit,
         snapshot_name: str | Omit = omit,
+        startup_command: Union[str, SequenceNotStr[str]] | Omit = omit,
         tag_value_ids: SequenceNotStr[str] | Omit = omit,
         vcpus: int | Omit = omit,
         volumes: Iterable[box_create_params.Volume] | Omit = omit,
@@ -147,7 +148,8 @@ class BoxesResource(SyncAPIResource):
               stop (idle timeout or explicit stop) so the next start resumes from where it
               left off. Default false discards memory and keeps only the filesystem, so the
               next start is a cold boot. Restarts triggered by infrastructure maintenance
-              always preserve memory regardless of this setting.
+              always preserve memory regardless of this setting. Saved memory is deleted 7
+              days after the stop; a later start cold-boots.
 
           restore_memory:
               RestoreMemory selects how the sandbox handles a snapshot's captured memory:
@@ -155,6 +157,9 @@ class BoxesResource(SyncAPIResource):
               nil → if-present: resume from memory when the snapshot has it, else cold-boot
               (default). true → always: resume from memory; rejected if the snapshot has none.
               false → never: always cold-boot.
+
+              A snapshot's memory is deleted 7 days after capture and then counts as none: the
+              default cold-boots, and true is rejected.
 
               Applies to this request only.
 
@@ -167,6 +172,17 @@ class BoxesResource(SyncAPIResource):
 
           snapshot_name: SnapshotName is a synonym for Snapshot, accepted for compatibility with clients
               that predate it. Set one or the other.
+
+          startup_command: StartupCommand is a command the sandbox keeps running in the background, as its
+              run_config user and in its work_dir. It starts at create and at every start
+              after a stop that discarded memory, and again whenever it exits: a second later
+              at first, waiting twice as long after each quick exit, up to five minutes. It
+              must stay in the foreground, as a container's main process does: once it exits,
+              whatever it left running (`cmd &`, a daemon that forked) is killed before it
+              restarts. A start that restores memory keeps it running as it was. A string runs
+              through the sandbox's shell; an array is an argv. Omitted, the sandbox takes its
+              snapshot's; an empty string or array sets none. Anyone who can read the sandbox
+              sees it, so pass credentials in run_config.env_vars, not on its command line.
 
           volumes: Volumes (beta) attaches existing volumes at mount paths inside the sandbox. At
               most 4; requires sandbox volumes to be enabled for your workspace. Attaching a
@@ -204,6 +220,7 @@ class BoxesResource(SyncAPIResource):
                     "snapshot": snapshot,
                     "snapshot_id": snapshot_id,
                     "snapshot_name": snapshot_name,
+                    "startup_command": startup_command,
                     "tag_value_ids": tag_value_ids,
                     "vcpus": vcpus,
                     "volumes": volumes,
@@ -262,6 +279,7 @@ class BoxesResource(SyncAPIResource):
         body_name: str | Omit = omit,
         proxy_config: ProxyConfigParam | Omit = omit,
         run_config: box_update_params.RunConfig | Omit = omit,
+        startup_command: Union[str, SequenceNotStr[str]] | Omit = omit,
         tag_value_ids: SequenceNotStr[str] | Omit = omit,
         vcpus: int | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
@@ -283,6 +301,12 @@ class BoxesResource(SyncAPIResource):
           run_config: RunConfig changes what subsequent commands run with: user and work_dir replace
               the current values, env_vars merge over them. Commands already running are
               unaffected.
+
+          startup_command: StartupCommand replaces the command the sandbox keeps running, from its next
+              start: that start stops the old command and starts the new one, even when it
+              restores memory. An empty string or array removes it. The running sandbox is
+              unaffected until then. Anyone who can read the sandbox sees it, so pass
+              credentials in run_config.env_vars, not on its command line.
 
           extra_headers: Send extra headers
 
@@ -306,6 +330,7 @@ class BoxesResource(SyncAPIResource):
                     "body_name": body_name,
                     "proxy_config": proxy_config,
                     "run_config": run_config,
+                    "startup_command": startup_command,
                     "tag_value_ids": tag_value_ids,
                     "vcpus": vcpus,
                 },
@@ -494,6 +519,7 @@ class BoxesResource(SyncAPIResource):
         include_memory: bool | Omit = omit,
         labels: Dict[str, str] | Omit = omit,
         run_config: box_create_snapshot_params.RunConfig | Omit = omit,
+        startup_command: Union[str, SequenceNotStr[str]] | Omit = omit,
         tag: str | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
         # The extra values given here take precedence over values defined on the client or passed to this method.
@@ -540,13 +566,20 @@ class BoxesResource(SyncAPIResource):
           include_memory: IncludeMemory, when true, captures a full VM memory snapshot alongside the
               filesystem clone. Only honored when the sandbox is running AND Checkpoint is
               omitted (i.e. a fresh in-VM checkpoint is requested). Defaults to false to keep
-              snapshots small unless memory restore is explicitly desired.
+              snapshots small unless memory restore is explicitly desired. The memory is
+              deleted 7 days after capture; after that, sandboxes created from the snapshot
+              cold-boot from its filesystem.
 
           labels: Labels seed the captured snapshot's labels.
 
           run_config: RunConfig overrides the runtime configuration the snapshot carries: for a
               docker_image export, the image's USER, WORKDIR and ENV; for a capture of the
               running VM, the sandbox's own. user and work_dir replace, env_vars merge.
+
+          startup_command: StartupCommand replaces the command the snapshot carries for sandboxes created
+              from it to keep running in the background. By default a capture of the running
+              VM keeps the sandbox's own and a docker_image export carries none; an empty
+              string or array sets none.
 
           tag: mutable Docker-style tag; defaults to "latest"
 
@@ -575,6 +608,7 @@ class BoxesResource(SyncAPIResource):
                     "include_memory": include_memory,
                     "labels": labels,
                     "run_config": run_config,
+                    "startup_command": startup_command,
                     "tag": tag,
                 },
                 box_create_snapshot_params.BoxCreateSnapshotParams,
@@ -662,26 +696,33 @@ class BoxesResource(SyncAPIResource):
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
     ) -> DownloadURLResponse:
         """
-        Generate a tokenized link that downloads a single file from a sandbox with no
-        further authentication. This mints a token rather than creating an addressable
-        resource, so it returns 200 with no Location header. The token pins the sandbox,
-        the file path, the response content type and disposition, and the sandbox flags,
-        so a link cannot be repointed at another file or served under a weaker policy.
-        The file is always served with a Content-Security-Policy: a sandbox directive,
-        plus a default-src holding every fetch to the file's own download host and a set
-        of pre-approved third-party origins. csp_sandbox_flags may loosen the sandbox
-        with allow-downloads, allow-forms, allow-modals, allow-orientation-lock,
+        Copy a file out of a sandbox and generate a tokenized link that downloads that
+        copy with no further authentication. The file is copied into LangSmith's blob
+        storage when the link is generated, so the link always serves the file as it was
+        then, keeps working while the sandbox is stopped, and never starts the sandbox;
+        changing or deleting the file in the sandbox afterwards does not change the
+        link. Files up to 512 MiB can be copied; a path that does not exist or names a
+        directory answers 400. By default a link never expires: it and its copy last as
+        long as the sandbox and are deleted with it. expires_in_seconds makes the link
+        stop working sooner. This mints a token rather than creating an addressable
+        resource, so it returns 200 with no Location header. The copy keeps the response
+        content type and disposition and the sandbox flags, so a link cannot be
+        repointed at another file or served under a weaker policy. The file is always
+        served with a Content-Security-Policy: a sandbox directive, plus a default-src
+        holding every fetch to the file's own download host and a set of pre-approved
+        third-party origins. csp_sandbox_flags may loosen the sandbox with
+        allow-downloads, allow-forms, allow-modals, allow-orientation-lock,
         allow-pointer-lock, allow-popups, allow-presentation, allow-same-origin,
-        allow-scripts, or allow-top-navigation-by-user-activation. Every file is served
-        from its own host, derived from the sandbox and the path, so allow-same-origin
-        gives a page localStorage and IndexedDB that no other file can read, and
-        re-minting a link for the same file keeps them. csp_sandbox set to false drops
-        the sandbox directive altogether, and csp_sandbox_flags must then be omitted.
-        csp_source_bundles selects the third-party origins: cdnjs, google-fonts,
-        jsdelivr, and unpkg are all allowed when the field is omitted, 'none' holds the
-        file to its own host, and 'any' sends no default-src at all. Links never expire
-        unless expires_in_seconds is set. The link is served from the sandbox service
-        domain, not the API host.
+        allow-scripts, or allow-top-navigation-by-user-activation. Every link to a
+        sandbox's files is served from that sandbox's own host, so a page can load the
+        sandbox's other linked files (a stylesheet, a script, an image) by their link
+        paths (/<token>), and allow-same-origin gives the sandbox's pages localStorage
+        and IndexedDB that no other sandbox's files can read. csp_sandbox set to false
+        drops the sandbox directive altogether, and csp_sandbox_flags must then be
+        omitted. csp_source_bundles selects the third-party origins: cdnjs,
+        google-fonts, jsdelivr, and unpkg are all allowed when the field is omitted,
+        'none' holds the file to its own host, and 'any' sends no default-src at all.
+        The link is served from the sandbox service domain, not the API host.
 
         Args:
           csp_sandbox: CSPSandbox false serves the file with no CSP sandbox directive; omit to keep it.
@@ -692,7 +733,8 @@ class BoxesResource(SyncAPIResource):
           csp_source_bundles: CSPSourceBundles allow the served file to fetch from named third-party origins;
               omit to send no fetch directive.
 
-          expires_in_seconds: ExpiresInSeconds is optional; a link with no expiry never expires.
+          expires_in_seconds: ExpiresInSeconds is optional; omitted, the link works for as long as the sandbox
+              exists.
 
           extra_headers: Send extra headers
 
@@ -995,6 +1037,7 @@ class AsyncBoxesResource(AsyncAPIResource):
         snapshot: str | Omit = omit,
         snapshot_id: str | Omit = omit,
         snapshot_name: str | Omit = omit,
+        startup_command: Union[str, SequenceNotStr[str]] | Omit = omit,
         tag_value_ids: SequenceNotStr[str] | Omit = omit,
         vcpus: int | Omit = omit,
         volumes: Iterable[box_create_params.Volume] | Omit = omit,
@@ -1057,7 +1100,8 @@ class AsyncBoxesResource(AsyncAPIResource):
               stop (idle timeout or explicit stop) so the next start resumes from where it
               left off. Default false discards memory and keeps only the filesystem, so the
               next start is a cold boot. Restarts triggered by infrastructure maintenance
-              always preserve memory regardless of this setting.
+              always preserve memory regardless of this setting. Saved memory is deleted 7
+              days after the stop; a later start cold-boots.
 
           restore_memory:
               RestoreMemory selects how the sandbox handles a snapshot's captured memory:
@@ -1065,6 +1109,9 @@ class AsyncBoxesResource(AsyncAPIResource):
               nil → if-present: resume from memory when the snapshot has it, else cold-boot
               (default). true → always: resume from memory; rejected if the snapshot has none.
               false → never: always cold-boot.
+
+              A snapshot's memory is deleted 7 days after capture and then counts as none: the
+              default cold-boots, and true is rejected.
 
               Applies to this request only.
 
@@ -1077,6 +1124,17 @@ class AsyncBoxesResource(AsyncAPIResource):
 
           snapshot_name: SnapshotName is a synonym for Snapshot, accepted for compatibility with clients
               that predate it. Set one or the other.
+
+          startup_command: StartupCommand is a command the sandbox keeps running in the background, as its
+              run_config user and in its work_dir. It starts at create and at every start
+              after a stop that discarded memory, and again whenever it exits: a second later
+              at first, waiting twice as long after each quick exit, up to five minutes. It
+              must stay in the foreground, as a container's main process does: once it exits,
+              whatever it left running (`cmd &`, a daemon that forked) is killed before it
+              restarts. A start that restores memory keeps it running as it was. A string runs
+              through the sandbox's shell; an array is an argv. Omitted, the sandbox takes its
+              snapshot's; an empty string or array sets none. Anyone who can read the sandbox
+              sees it, so pass credentials in run_config.env_vars, not on its command line.
 
           volumes: Volumes (beta) attaches existing volumes at mount paths inside the sandbox. At
               most 4; requires sandbox volumes to be enabled for your workspace. Attaching a
@@ -1114,6 +1172,7 @@ class AsyncBoxesResource(AsyncAPIResource):
                     "snapshot": snapshot,
                     "snapshot_id": snapshot_id,
                     "snapshot_name": snapshot_name,
+                    "startup_command": startup_command,
                     "tag_value_ids": tag_value_ids,
                     "vcpus": vcpus,
                     "volumes": volumes,
@@ -1172,6 +1231,7 @@ class AsyncBoxesResource(AsyncAPIResource):
         body_name: str | Omit = omit,
         proxy_config: ProxyConfigParam | Omit = omit,
         run_config: box_update_params.RunConfig | Omit = omit,
+        startup_command: Union[str, SequenceNotStr[str]] | Omit = omit,
         tag_value_ids: SequenceNotStr[str] | Omit = omit,
         vcpus: int | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
@@ -1193,6 +1253,12 @@ class AsyncBoxesResource(AsyncAPIResource):
           run_config: RunConfig changes what subsequent commands run with: user and work_dir replace
               the current values, env_vars merge over them. Commands already running are
               unaffected.
+
+          startup_command: StartupCommand replaces the command the sandbox keeps running, from its next
+              start: that start stops the old command and starts the new one, even when it
+              restores memory. An empty string or array removes it. The running sandbox is
+              unaffected until then. Anyone who can read the sandbox sees it, so pass
+              credentials in run_config.env_vars, not on its command line.
 
           extra_headers: Send extra headers
 
@@ -1216,6 +1282,7 @@ class AsyncBoxesResource(AsyncAPIResource):
                     "body_name": body_name,
                     "proxy_config": proxy_config,
                     "run_config": run_config,
+                    "startup_command": startup_command,
                     "tag_value_ids": tag_value_ids,
                     "vcpus": vcpus,
                 },
@@ -1404,6 +1471,7 @@ class AsyncBoxesResource(AsyncAPIResource):
         include_memory: bool | Omit = omit,
         labels: Dict[str, str] | Omit = omit,
         run_config: box_create_snapshot_params.RunConfig | Omit = omit,
+        startup_command: Union[str, SequenceNotStr[str]] | Omit = omit,
         tag: str | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
         # The extra values given here take precedence over values defined on the client or passed to this method.
@@ -1450,13 +1518,20 @@ class AsyncBoxesResource(AsyncAPIResource):
           include_memory: IncludeMemory, when true, captures a full VM memory snapshot alongside the
               filesystem clone. Only honored when the sandbox is running AND Checkpoint is
               omitted (i.e. a fresh in-VM checkpoint is requested). Defaults to false to keep
-              snapshots small unless memory restore is explicitly desired.
+              snapshots small unless memory restore is explicitly desired. The memory is
+              deleted 7 days after capture; after that, sandboxes created from the snapshot
+              cold-boot from its filesystem.
 
           labels: Labels seed the captured snapshot's labels.
 
           run_config: RunConfig overrides the runtime configuration the snapshot carries: for a
               docker_image export, the image's USER, WORKDIR and ENV; for a capture of the
               running VM, the sandbox's own. user and work_dir replace, env_vars merge.
+
+          startup_command: StartupCommand replaces the command the snapshot carries for sandboxes created
+              from it to keep running in the background. By default a capture of the running
+              VM keeps the sandbox's own and a docker_image export carries none; an empty
+              string or array sets none.
 
           tag: mutable Docker-style tag; defaults to "latest"
 
@@ -1485,6 +1560,7 @@ class AsyncBoxesResource(AsyncAPIResource):
                     "include_memory": include_memory,
                     "labels": labels,
                     "run_config": run_config,
+                    "startup_command": startup_command,
                     "tag": tag,
                 },
                 box_create_snapshot_params.BoxCreateSnapshotParams,
@@ -1574,26 +1650,33 @@ class AsyncBoxesResource(AsyncAPIResource):
         timeout: float | httpx.Timeout | None | NotGiven = not_given,
     ) -> DownloadURLResponse:
         """
-        Generate a tokenized link that downloads a single file from a sandbox with no
-        further authentication. This mints a token rather than creating an addressable
-        resource, so it returns 200 with no Location header. The token pins the sandbox,
-        the file path, the response content type and disposition, and the sandbox flags,
-        so a link cannot be repointed at another file or served under a weaker policy.
-        The file is always served with a Content-Security-Policy: a sandbox directive,
-        plus a default-src holding every fetch to the file's own download host and a set
-        of pre-approved third-party origins. csp_sandbox_flags may loosen the sandbox
-        with allow-downloads, allow-forms, allow-modals, allow-orientation-lock,
+        Copy a file out of a sandbox and generate a tokenized link that downloads that
+        copy with no further authentication. The file is copied into LangSmith's blob
+        storage when the link is generated, so the link always serves the file as it was
+        then, keeps working while the sandbox is stopped, and never starts the sandbox;
+        changing or deleting the file in the sandbox afterwards does not change the
+        link. Files up to 512 MiB can be copied; a path that does not exist or names a
+        directory answers 400. By default a link never expires: it and its copy last as
+        long as the sandbox and are deleted with it. expires_in_seconds makes the link
+        stop working sooner. This mints a token rather than creating an addressable
+        resource, so it returns 200 with no Location header. The copy keeps the response
+        content type and disposition and the sandbox flags, so a link cannot be
+        repointed at another file or served under a weaker policy. The file is always
+        served with a Content-Security-Policy: a sandbox directive, plus a default-src
+        holding every fetch to the file's own download host and a set of pre-approved
+        third-party origins. csp_sandbox_flags may loosen the sandbox with
+        allow-downloads, allow-forms, allow-modals, allow-orientation-lock,
         allow-pointer-lock, allow-popups, allow-presentation, allow-same-origin,
-        allow-scripts, or allow-top-navigation-by-user-activation. Every file is served
-        from its own host, derived from the sandbox and the path, so allow-same-origin
-        gives a page localStorage and IndexedDB that no other file can read, and
-        re-minting a link for the same file keeps them. csp_sandbox set to false drops
-        the sandbox directive altogether, and csp_sandbox_flags must then be omitted.
-        csp_source_bundles selects the third-party origins: cdnjs, google-fonts,
-        jsdelivr, and unpkg are all allowed when the field is omitted, 'none' holds the
-        file to its own host, and 'any' sends no default-src at all. Links never expire
-        unless expires_in_seconds is set. The link is served from the sandbox service
-        domain, not the API host.
+        allow-scripts, or allow-top-navigation-by-user-activation. Every link to a
+        sandbox's files is served from that sandbox's own host, so a page can load the
+        sandbox's other linked files (a stylesheet, a script, an image) by their link
+        paths (/<token>), and allow-same-origin gives the sandbox's pages localStorage
+        and IndexedDB that no other sandbox's files can read. csp_sandbox set to false
+        drops the sandbox directive altogether, and csp_sandbox_flags must then be
+        omitted. csp_source_bundles selects the third-party origins: cdnjs,
+        google-fonts, jsdelivr, and unpkg are all allowed when the field is omitted,
+        'none' holds the file to its own host, and 'any' sends no default-src at all.
+        The link is served from the sandbox service domain, not the API host.
 
         Args:
           csp_sandbox: CSPSandbox false serves the file with no CSP sandbox directive; omit to keep it.
@@ -1604,7 +1687,8 @@ class AsyncBoxesResource(AsyncAPIResource):
           csp_source_bundles: CSPSourceBundles allow the served file to fetch from named third-party origins;
               omit to send no fetch directive.
 
-          expires_in_seconds: ExpiresInSeconds is optional; a link with no expiry never expires.
+          expires_in_seconds: ExpiresInSeconds is optional; omitted, the link works for as long as the sandbox
+              exists.
 
           extra_headers: Send extra headers
 

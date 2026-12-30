@@ -14,6 +14,14 @@ from .share import (
     ShareResourceWithStreamingResponse,
     AsyncShareResourceWithStreamingResponse,
 )
+from .users import (
+    UsersResource,
+    AsyncUsersResource,
+    UsersResourceWithRawResponse,
+    AsyncUsersResourceWithRawResponse,
+    UsersResourceWithStreamingResponse,
+    AsyncUsersResourceWithStreamingResponse,
+)
 from ...types import RunType, run_get_url_params, run_query_v2_params, run_retrieve_v2_params
 from ..._httpx import httpx
 from ..._types import Body, Omit, Query, Headers, NotGiven, SequenceNotStr, omit, not_given
@@ -52,6 +60,10 @@ class RunsResource(SyncAPIResource):
     @cached_property
     def share(self) -> ShareResource:
         return ShareResource(self._client)
+
+    @cached_property
+    def users(self) -> UsersResource:
+        return UsersResource(self._client)
 
     @cached_property
     def with_raw_response(self) -> RunsResourceWithRawResponse:
@@ -173,17 +185,19 @@ class RunsResource(SyncAPIResource):
 
         Use `filter` to match each returned run, `trace_filter` to match its trace root,
         and `tree_filter` to require a matching run anywhere in its trace. The supplied
-        filters are combined with AND. On deployments that support v2 filter syntax,
-        pass search expressions such as `run_type:llm AND latency:>5` in `filter`. For
-        fields that support literal equality, `field:value` matches exactly (for
-        example, `name:agent`). Input and output values use token matching:
-        `input.text:hello` can match `hello world`. Use `>`, `>=`, `<`, or `<=` after
-        the colon for comparisons, and `AND`, `OR`, `NOT`, and parentheses to combine
-        conditions. Quote values containing spaces or colons, as in `name:"My agent"`.
-        Use dotted paths for metadata, as in `metadata.env:prod`. On deployments that
-        route queries to the legacy backend, v2 filter expressions return HTTP 501. Use
-        [legacy function-style filters](https://docs.langchain.com/langsmith/trace-query-syntax#filter-query-language)
-        instead.
+        filters are combined with AND.
+
+        Use v2 filter syntax, such as `run_type:llm AND latency:>5`. For fields that
+        support literal equality, `field:value` matches exactly (for example,
+        `name:agent`). Input and output values use token matching: `input.text:hello`
+        can match `hello world`. Use `>`, `>=`, `<`, or `<=` after the colon for
+        comparisons, and `AND`, `OR`, `NOT`, and parentheses to combine conditions.
+        Quote values containing spaces or colons, as in `name:"My agent"`. Use dotted
+        paths for metadata, as in `metadata.env:prod`.
+
+        **Self-hosted LangSmith.** If your deployment uses the legacy query backend, use
+        [legacy function-style filters](https://docs.langchain.com/langsmith/trace-query-syntax#filter-query-language),
+        such as `eq(run_type, "llm")`. V2 filters return HTTP 501 on these deployments.
 
         `ai_search` cannot be combined with `sem_filter`. With full AI search enabled,
         `ai_search` translates natural language into query filters and time bounds and
@@ -207,10 +221,9 @@ class RunsResource(SyncAPIResource):
               as opaque and pass it back unmodified.
 
           filter: `filter` narrows results to runs matching this LangSmith filter expression,
-              evaluated against each individual run. For example: and(eq(run_type, "llm"),
-              gt(latency, 5)) or eq(status, "error"). See
-              https://docs.langchain.com/langsmith/trace-query-syntax#filter-query-language
-              for syntax.
+              evaluated against each individual run. For example: run_type:llm AND latency:>5
+              or status:error. See
+              https://docs.langchain.com/langsmith/filter-traces#query-syntax for syntax.
 
           has_error: `has_error` filters to runs that errored (true) or completed without error
               (false).
@@ -227,21 +240,20 @@ class RunsResource(SyncAPIResource):
 
           max_feedback_modified_at: `max_feedback_modified_at` is the exclusive upper bound (RFC3339) on feedback
               `modified_at`, applied to the feedback conditions in `filter`, `trace_filter`,
-              or `tree_filter` (for example eq(feedback_key, "correctness")). Requires at
-              least one feedback condition. Runs must still fall within the `start_time`
-              window.
+              or `tree_filter` (for example feedback.correctness:\\**). Requires at least one
+              feedback condition. Runs must still fall within the `start_time` window.
 
-          max_start_time: `max_start_time` is the upper bound for run `start_time` (RFC3339). Defaults to
-              now.
+          max_start_time: `max_start_time` is the exclusive upper bound for run `start_time` (RFC3339).
+              Defaults to now.
 
           min_feedback_modified_at: `min_feedback_modified_at` is the inclusive lower bound (RFC3339) on feedback
               `modified_at`, applied to the feedback conditions in `filter`, `trace_filter`,
-              or `tree_filter` (for example eq(feedback_key, "correctness")). Requires at
-              least one feedback condition. Runs must still fall within the `start_time`
-              window.
+              or `tree_filter` (for example feedback.correctness:\\**). Requires at least one
+              feedback condition. Runs must still fall within the `start_time` window.
 
-          min_start_time: `min_start_time` is the lower bound for run `start_time` (RFC3339). Defaults to
-              1 day ago.
+          min_start_time: `min_start_time` is the inclusive lower bound for run `start_time` (RFC3339).
+              Defaults to 1 day ago. The window from `min_start_time` to `max_start_time` can
+              span at most 401 days.
 
           page_size: `page_size` is the maximum number of runs to return in this response. Defaults
               to 100 when omitted; must be between 1 and 1000 inclusive when set.
@@ -269,20 +281,16 @@ class RunsResource(SyncAPIResource):
 
           trace_filter: `trace_filter` narrows results to runs whose root trace matches this LangSmith
               filter expression. Use this to filter by properties of the trace's root run —
-              for example eq(status, "success") to include only traces that completed without
-              error. See
-              https://docs.langchain.com/langsmith/trace-query-syntax#filter-query-language
-              for syntax.
+              for example status:success to include only traces that completed without error.
+              See https://docs.langchain.com/langsmith/filter-traces#query-syntax for syntax.
 
           trace_id: `trace_id` optionally limits results to runs belonging to this trace UUID.
 
           tree_filter: `tree_filter` narrows results to runs that belong to a trace containing at least
               one run matching this LangSmith filter expression anywhere in the run tree (not
               just the root). Use this to find runs inside traces that involved a specific
-              tool, tag, or model — for example has(tags, "production") or eq(name,
-              "my_tool"). See
-              https://docs.langchain.com/langsmith/trace-query-syntax#filter-query-language
-              for syntax.
+              tool, tag, or model — for example tags:production or name:my_tool. See
+              https://docs.langchain.com/langsmith/filter-traces#query-syntax for syntax.
 
           extra_headers: Send extra headers
 
@@ -457,6 +465,10 @@ class AsyncRunsResource(AsyncAPIResource):
         return AsyncShareResource(self._client)
 
     @cached_property
+    def users(self) -> AsyncUsersResource:
+        return AsyncUsersResource(self._client)
+
+    @cached_property
     def with_raw_response(self) -> AsyncRunsResourceWithRawResponse:
         """
         This property can be used as a prefix for any HTTP method call to return
@@ -576,17 +588,19 @@ class AsyncRunsResource(AsyncAPIResource):
 
         Use `filter` to match each returned run, `trace_filter` to match its trace root,
         and `tree_filter` to require a matching run anywhere in its trace. The supplied
-        filters are combined with AND. On deployments that support v2 filter syntax,
-        pass search expressions such as `run_type:llm AND latency:>5` in `filter`. For
-        fields that support literal equality, `field:value` matches exactly (for
-        example, `name:agent`). Input and output values use token matching:
-        `input.text:hello` can match `hello world`. Use `>`, `>=`, `<`, or `<=` after
-        the colon for comparisons, and `AND`, `OR`, `NOT`, and parentheses to combine
-        conditions. Quote values containing spaces or colons, as in `name:"My agent"`.
-        Use dotted paths for metadata, as in `metadata.env:prod`. On deployments that
-        route queries to the legacy backend, v2 filter expressions return HTTP 501. Use
-        [legacy function-style filters](https://docs.langchain.com/langsmith/trace-query-syntax#filter-query-language)
-        instead.
+        filters are combined with AND.
+
+        Use v2 filter syntax, such as `run_type:llm AND latency:>5`. For fields that
+        support literal equality, `field:value` matches exactly (for example,
+        `name:agent`). Input and output values use token matching: `input.text:hello`
+        can match `hello world`. Use `>`, `>=`, `<`, or `<=` after the colon for
+        comparisons, and `AND`, `OR`, `NOT`, and parentheses to combine conditions.
+        Quote values containing spaces or colons, as in `name:"My agent"`. Use dotted
+        paths for metadata, as in `metadata.env:prod`.
+
+        **Self-hosted LangSmith.** If your deployment uses the legacy query backend, use
+        [legacy function-style filters](https://docs.langchain.com/langsmith/trace-query-syntax#filter-query-language),
+        such as `eq(run_type, "llm")`. V2 filters return HTTP 501 on these deployments.
 
         `ai_search` cannot be combined with `sem_filter`. With full AI search enabled,
         `ai_search` translates natural language into query filters and time bounds and
@@ -610,10 +624,9 @@ class AsyncRunsResource(AsyncAPIResource):
               as opaque and pass it back unmodified.
 
           filter: `filter` narrows results to runs matching this LangSmith filter expression,
-              evaluated against each individual run. For example: and(eq(run_type, "llm"),
-              gt(latency, 5)) or eq(status, "error"). See
-              https://docs.langchain.com/langsmith/trace-query-syntax#filter-query-language
-              for syntax.
+              evaluated against each individual run. For example: run_type:llm AND latency:>5
+              or status:error. See
+              https://docs.langchain.com/langsmith/filter-traces#query-syntax for syntax.
 
           has_error: `has_error` filters to runs that errored (true) or completed without error
               (false).
@@ -630,21 +643,20 @@ class AsyncRunsResource(AsyncAPIResource):
 
           max_feedback_modified_at: `max_feedback_modified_at` is the exclusive upper bound (RFC3339) on feedback
               `modified_at`, applied to the feedback conditions in `filter`, `trace_filter`,
-              or `tree_filter` (for example eq(feedback_key, "correctness")). Requires at
-              least one feedback condition. Runs must still fall within the `start_time`
-              window.
+              or `tree_filter` (for example feedback.correctness:\\**). Requires at least one
+              feedback condition. Runs must still fall within the `start_time` window.
 
-          max_start_time: `max_start_time` is the upper bound for run `start_time` (RFC3339). Defaults to
-              now.
+          max_start_time: `max_start_time` is the exclusive upper bound for run `start_time` (RFC3339).
+              Defaults to now.
 
           min_feedback_modified_at: `min_feedback_modified_at` is the inclusive lower bound (RFC3339) on feedback
               `modified_at`, applied to the feedback conditions in `filter`, `trace_filter`,
-              or `tree_filter` (for example eq(feedback_key, "correctness")). Requires at
-              least one feedback condition. Runs must still fall within the `start_time`
-              window.
+              or `tree_filter` (for example feedback.correctness:\\**). Requires at least one
+              feedback condition. Runs must still fall within the `start_time` window.
 
-          min_start_time: `min_start_time` is the lower bound for run `start_time` (RFC3339). Defaults to
-              1 day ago.
+          min_start_time: `min_start_time` is the inclusive lower bound for run `start_time` (RFC3339).
+              Defaults to 1 day ago. The window from `min_start_time` to `max_start_time` can
+              span at most 401 days.
 
           page_size: `page_size` is the maximum number of runs to return in this response. Defaults
               to 100 when omitted; must be between 1 and 1000 inclusive when set.
@@ -672,20 +684,16 @@ class AsyncRunsResource(AsyncAPIResource):
 
           trace_filter: `trace_filter` narrows results to runs whose root trace matches this LangSmith
               filter expression. Use this to filter by properties of the trace's root run —
-              for example eq(status, "success") to include only traces that completed without
-              error. See
-              https://docs.langchain.com/langsmith/trace-query-syntax#filter-query-language
-              for syntax.
+              for example status:success to include only traces that completed without error.
+              See https://docs.langchain.com/langsmith/filter-traces#query-syntax for syntax.
 
           trace_id: `trace_id` optionally limits results to runs belonging to this trace UUID.
 
           tree_filter: `tree_filter` narrows results to runs that belong to a trace containing at least
               one run matching this LangSmith filter expression anywhere in the run tree (not
               just the root). Use this to find runs inside traces that involved a specific
-              tool, tag, or model — for example has(tags, "production") or eq(name,
-              "my_tool"). See
-              https://docs.langchain.com/langsmith/trace-query-syntax#filter-query-language
-              for syntax.
+              tool, tag, or model — for example tags:production or name:my_tool. See
+              https://docs.langchain.com/langsmith/filter-traces#query-syntax for syntax.
 
           extra_headers: Send extra headers
 
@@ -878,6 +886,10 @@ class RunsResourceWithRawResponse:
     def share(self) -> ShareResourceWithRawResponse:
         return ShareResourceWithRawResponse(self._runs.share)
 
+    @cached_property
+    def users(self) -> UsersResourceWithRawResponse:
+        return UsersResourceWithRawResponse(self._runs.users)
+
 
 class AsyncRunsResourceWithRawResponse:
     def __init__(self, runs: AsyncRunsResource) -> None:
@@ -906,6 +918,10 @@ class AsyncRunsResourceWithRawResponse:
     @cached_property
     def share(self) -> AsyncShareResourceWithRawResponse:
         return AsyncShareResourceWithRawResponse(self._runs.share)
+
+    @cached_property
+    def users(self) -> AsyncUsersResourceWithRawResponse:
+        return AsyncUsersResourceWithRawResponse(self._runs.users)
 
 
 class RunsResourceWithStreamingResponse:
@@ -936,6 +952,10 @@ class RunsResourceWithStreamingResponse:
     def share(self) -> ShareResourceWithStreamingResponse:
         return ShareResourceWithStreamingResponse(self._runs.share)
 
+    @cached_property
+    def users(self) -> UsersResourceWithStreamingResponse:
+        return UsersResourceWithStreamingResponse(self._runs.users)
+
 
 class AsyncRunsResourceWithStreamingResponse:
     def __init__(self, runs: AsyncRunsResource) -> None:
@@ -964,3 +984,7 @@ class AsyncRunsResourceWithStreamingResponse:
     @cached_property
     def share(self) -> AsyncShareResourceWithStreamingResponse:
         return AsyncShareResourceWithStreamingResponse(self._runs.share)
+
+    @cached_property
+    def users(self) -> AsyncUsersResourceWithStreamingResponse:
+        return AsyncUsersResourceWithStreamingResponse(self._runs.users)

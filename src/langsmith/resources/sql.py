@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from ..types import sql_query_params
 from .._httpx import httpx
-from .._types import Body, Query, Headers, NotGiven, SequenceNotStr, not_given
+from .._types import Body, Omit, Query, Headers, NotGiven, SequenceNotStr, omit, not_given
 from .._utils import maybe_transform, async_maybe_transform
 from .._compat import cached_property
 from .._resource import SyncAPIResource, AsyncAPIResource
@@ -45,6 +45,7 @@ class SqlResource(SyncAPIResource):
         *,
         project_ids: SequenceNotStr[str],
         query: str,
+        schema_only: bool | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
         # The extra values given here take precedence over values defined on the client or passed to this method.
         extra_headers: Headers | None = None,
@@ -70,6 +71,8 @@ class SqlResource(SyncAPIResource):
               `count(*) FILTER (WHERE ...)`. inputs, outputs and error can be selected but not
               used in conditions; match text in them with `SEARCH(column, 'text')` in `WHERE`.
 
+          schema_only: Return the query's column names and types with zero result rows.
+
           extra_headers: Send extra headers
 
           extra_query: Add additional query parameters to the request
@@ -88,7 +91,11 @@ class SqlResource(SyncAPIResource):
                 sql_query_params.SqlQueryParams,
             ),
             options=make_request_options(
-                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+                extra_headers=extra_headers,
+                extra_query=extra_query,
+                extra_body=extra_body,
+                timeout=timeout,
+                query=maybe_transform({"schema_only": schema_only}, sql_query_params.SqlQueryParams),
             ),
             cast_to=SqlQueryResponse,
         )
@@ -119,6 +126,7 @@ class AsyncSqlResource(AsyncAPIResource):
         *,
         project_ids: SequenceNotStr[str],
         query: str,
+        schema_only: bool | Omit = omit,
         # Use the following arguments if you need to pass additional parameters to the API that aren't available via kwargs.
         # The extra values given here take precedence over values defined on the client or passed to this method.
         extra_headers: Headers | None = None,
@@ -144,6 +152,8 @@ class AsyncSqlResource(AsyncAPIResource):
               `count(*) FILTER (WHERE ...)`. inputs, outputs and error can be selected but not
               used in conditions; match text in them with `SEARCH(column, 'text')` in `WHERE`.
 
+          schema_only: Return the query's column names and types with zero result rows.
+
           extra_headers: Send extra headers
 
           extra_query: Add additional query parameters to the request
@@ -162,7 +172,11 @@ class AsyncSqlResource(AsyncAPIResource):
                 sql_query_params.SqlQueryParams,
             ),
             options=make_request_options(
-                extra_headers=extra_headers, extra_query=extra_query, extra_body=extra_body, timeout=timeout
+                extra_headers=extra_headers,
+                extra_query=extra_query,
+                extra_body=extra_body,
+                timeout=timeout,
+                query=await async_maybe_transform({"schema_only": schema_only}, sql_query_params.SqlQueryParams),
             ),
             cast_to=SqlQueryResponse,
         )

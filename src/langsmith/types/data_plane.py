@@ -7,8 +7,11 @@ from .._models import BaseModel
 
 __all__ = [
     "DataPlane",
+    "CustomDomain",
+    "CustomDomainDNSRecord",
     "Firewall",
     "FleetOidc",
+    "ImageRegistry",
     "Ingress",
     "ProvisioningSettings",
     "ProvisioningSettingsByoiam",
@@ -17,6 +20,35 @@ __all__ = [
     "Ttl",
     "Workspace",
 ]
+
+
+class CustomDomainDNSRecord(BaseModel):
+    name: Optional[str] = None
+    """Name is the record's fully qualified name."""
+
+    type: Optional[Literal["A", "CNAME"]] = None
+    """Type is the record type: A or CNAME."""
+
+    value: Optional[str] = None
+    """Value is the IP address of an A record, or the target of a CNAME record."""
+
+
+class CustomDomain(BaseModel):
+    certificate_secret_id: Optional[str] = None
+    """
+    CertificateSecretID is the Secret Manager secret with the customer's
+    certificate.
+    """
+
+    dns_records: Optional[List[CustomDomainDNSRecord]] = None
+    """DNSRecords are the records to add in the hostname's DNS zone.
+
+    Each appears once its value is known, so the list fills in during provisioning.
+    Omitted when the data plane's live state cannot be read.
+    """
+
+    hostname: Optional[str] = None
+    """Hostname is the customer hostname, such as langsmith.example.com."""
 
 
 class Firewall(BaseModel):
@@ -68,6 +100,21 @@ class FleetOidc(BaseModel):
     """TenantMappings maps tenant claim values to workspace UUIDs.
 
     At most 500 mappings.
+    """
+
+
+class ImageRegistry(BaseModel):
+    """
+    ImageRegistry is the customer's repository a GCP data plane pulls LangSmith's images from. Omitted when it pulls them from LangSmith's registry.
+    """
+
+    location: str
+    """Location is the repository's location, such as us-central1."""
+
+    repository_id: str
+    """
+    RepositoryID is the repository's ID: 1 to 63 lowercase letters, digits or
+    hyphens, starting with a letter and ending with a letter or digit.
     """
 
 
@@ -239,9 +286,17 @@ class DataPlane(BaseModel):
 
     created_at: Optional[str] = None
 
+    custom_domain: Optional[CustomDomain] = None
+
     firewall: Optional[Firewall] = None
 
     fleet_oidc: Optional[FleetOidc] = None
+
+    image_registry: Optional[ImageRegistry] = None
+    """
+    ImageRegistry is the customer's repository a GCP data plane pulls LangSmith's
+    images from. Omitted when it pulls them from LangSmith's registry.
+    """
 
     ingress: Optional[Ingress] = None
 

@@ -14,10 +14,9 @@ from typing import Any, Callable, Optional
 
 from langsmith import utils as ls_utils
 from langsmith.sandbox._exceptions import (
-    CommandTimeoutError,
+    raise_from_exec_error,
     SandboxConnectionError,
     SandboxConnectTimeoutError,
-    SandboxOperationError,
     SandboxRetryableConnectionError,
     SandboxServerReloadError,
 )
@@ -381,33 +380,6 @@ def _raise_for_invalid_handshake(exc: Exception, ws_url: str) -> None:
     ) from exc
 
 
-def _raise_from_error_msg(msg: dict, *, command_id: str = "") -> None:
-    """Raise the appropriate exception from a server error message."""
-    error_type = msg.get("error_type", "CommandError")
-    error_msg = msg.get("error", "Unknown error")
-
-    if error_type == "CommandTimeout":
-        raise CommandTimeoutError(error_msg)
-    if error_type == "CommandNotFound":
-        raise SandboxOperationError(
-            f"Command not found: {command_id}" if command_id else error_msg,
-            operation="reconnect" if command_id else "command",
-            error_type=error_type,
-        )
-    if error_type == "SessionExpired":
-        raise SandboxOperationError(
-            f"Session expired: {command_id}" if command_id else error_msg,
-            operation="reconnect" if command_id else "command",
-            error_type=error_type,
-        )
-
-    raise SandboxOperationError(
-        error_msg,
-        operation="reconnect" if command_id else "command",
-        error_type=error_type,
-    )
-
-
 # =============================================================================
 # Sync Stream Functions
 # =============================================================================
@@ -512,7 +484,7 @@ def run_ws_stream(
                         return
 
                     elif msg_type == "error":
-                        _raise_from_error_msg(msg)
+                        raise_from_exec_error(msg)
 
         except InvalidHandshake as e:
             _raise_for_invalid_handshake(e, ws_url)
@@ -594,7 +566,7 @@ def reconnect_ws_stream(
                         return
 
                     elif msg_type == "error":
-                        _raise_from_error_msg(msg, command_id=command_id)
+                        raise_from_exec_error(msg, command_id=command_id)
 
         except InvalidHandshake as e:
             _raise_for_invalid_handshake(e, ws_url)
@@ -701,7 +673,7 @@ async def run_ws_stream_async(
                         yield msg
                         return
                     elif msg_type == "error":
-                        _raise_from_error_msg(msg)
+                        raise_from_exec_error(msg)
 
         except InvalidHandshake as e:
             _raise_for_invalid_handshake(e, ws_url)
@@ -767,7 +739,7 @@ async def reconnect_ws_stream_async(
                         yield msg
                         return
                     elif msg_type == "error":
-                        _raise_from_error_msg(msg, command_id=command_id)
+                        raise_from_exec_error(msg, command_id=command_id)
 
         except InvalidHandshake as e:
             _raise_for_invalid_handshake(e, ws_url)

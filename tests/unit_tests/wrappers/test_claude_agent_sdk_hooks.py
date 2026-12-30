@@ -1308,6 +1308,17 @@ class TestStopReasonAndResponseId:
 
         assert run.outputs["stop_reason"] == "max_tokens"
 
+    def test_undecodable_transcript_is_skipped(self, tmp_path):
+        from langsmith.integrations.claude_agent_sdk._usage import (
+            read_llm_turns_from_transcript,
+            read_usage_and_stop_reasons_from_transcript,
+        )
+
+        path = tmp_path / "main.jsonl"
+        path.write_bytes(b'{"type": "assistant", "message": {"id": "\xff"}}\n')
+        assert read_usage_and_stop_reasons_from_transcript(str(path)) == ({}, {})
+        assert read_llm_turns_from_transcript(str(path)) == []
+
     def test_reconcile_does_not_invent_an_unknown_stop_reason(self, tmp_path):
         from langsmith.integrations.claude_agent_sdk._client import TurnLifecycle
         from langsmith.integrations.claude_agent_sdk._transcripts import (
@@ -1495,6 +1506,152 @@ class TestReceiveMessagesInstrumented:
         mock_client = Client(session=MagicMock(), api_key="test", auto_batch_tracing=False)
         with tracing_context(enabled=True, client=mock_client):
             asyncio.run(coro)
+
+    @pytest.mark.parametrize("configure_globally", [False, True])
+    @pytest.mark.parametrize("enabled", [False, "local"])
+    def test_disabled_tracing_does_not_send_spans(self, monkeypatch, configure_globally, enabled):
+        import claude_agent_sdk
+        from claude_agent_sdk import ClaudeAgentOptions, HookMatcher
+
+        from langsmith.integrations.claude_agent_sdk import configure_claude_agent_sdk, trace_claude_agent_sdk_client
+        from langsmith.run_helpers import tracing_context
+
+        calls = []
+
+        async def user_hook(*args):
+            calls.append(args)
+            return {}
+
+        class Client(FakeSDKClient):
+            _transport = None
+
+            async def receive_messages(self):
+                yield AssistantMessage("hi", "msg_1")
+                for event in ("PreToolUse", "PostToolUse"):
+                    for matcher in self.options.hooks[event]:
+                        for hook in matcher.hooks:
+                            await hook({"tool_name": "Read", "tool_input": {}, "tool_response": "hi"}, "t1", None)
+                yield ResultMessage()
+
+        monkeypatch.setattr(claude_agent_sdk, "ClaudeSDKClient", Client)
+        monkeypatch.setattr(claude_agent_sdk, "SdkMcpTool", None)
+        post, patch = MagicMock(), MagicMock()
+        monkeypatch.setattr(RunTree, "post", post)
+        monkeypatch.setattr(RunTree, "patch", patch)
+
+        async def main():
+            if configure_globally:
+                assert configure_claude_agent_sdk()
+            client = Client(ClaudeAgentOptions(hooks={"PreToolUse": [HookMatcher(hooks=[user_hook])]}))
+            if not configure_globally:
+                trace_claude_agent_sdk_client(client)
+            with tracing_context(enabled=enabled, parent=RunTree(name="ambient", run_type="chain")):
+                await client.query("prompt")
+                messages = [message async for message in client.receive_response()]
+            assert [type(message) for message in messages] == [AssistantMessage, ResultMessage]
+
+        asyncio.run(main())
+        assert len(calls) == 1
+        post.assert_not_called()
+        patch.assert_not_called()
+
+    def test_per_client_tracing_requires_claude_agent_sdk(self, monkeypatch):
+        from langsmith.integrations.claude_agent_sdk import trace_claude_agent_sdk_client
+
+        monkeypatch.setitem(sys.modules, "claude_agent_sdk", None)
+        with pytest.raises(ImportError, match=r"requires the Claude Agent SDK"):
+            trace_claude_agent_sdk_client(FakeSDKClient())
+
+    @pytest.mark.parametrize("configure_first", [False, True])
+    def test_per_client_tracing(self, root_runs, monkeypatch, configure_first):
+        import claude_agent_sdk
+        from claude_agent_sdk import ClaudeAgentOptions, HookMatcher
+
+        from langsmith.integrations.claude_agent_sdk import configure_claude_agent_sdk, trace_claude_agent_sdk_client
+        from langsmith.run_helpers import get_tracing_context, tracing_context
+
+        class Client(FakeSDKClient):
+            _transport = None
+
+            async def receive_messages(self):
+                yield AssistantMessage("hi", "msg_1")
+                await asyncio.sleep(0)
+                for event in ("PreToolUse", "PostToolUse"):
+                    for matcher in self.options.hooks.get(event, []):
+                        for hook in matcher.hooks:
+                            await hook({"tool_name": "Read", "tool_input": {"file_path": "test"}}, "same_id", None)
+                yield ResultMessage()
+
+        async def original_hook(*args):
+            return {}
+
+        monkeypatch.setattr(claude_agent_sdk, "ClaudeSDKClient", Client)
+        monkeypatch.setattr(claude_agent_sdk, "SdkMcpTool", None)
+        defaults = {"shared": "global", "global_only": True}
+        shared_options = ClaudeAgentOptions(hooks={"PreToolUse": [HookMatcher(hooks=[original_hook])]})
+
+        async def main():
+            if configure_first:
+                assert configure_claude_agent_sdk(name="global", metadata=defaults)
+            a = trace_claude_agent_sdk_client(
+                Client(shared_options), name="a", metadata={"shared": "a"}, thread_id="app-a"
+            )
+            b = Client(shared_options)
+            assert trace_claude_agent_sdk_client(b, name="b", thread_id="app-b") is b
+            assert trace_claude_agent_sdk_client(b, name="b", thread_id="app-b") is b
+
+            async def run(client, receive):
+                with tracing_context(
+                    **{
+                        **get_tracing_context(),
+                        "metadata": {"session_id": "ambient", "conversation_id": "ambient", "shared": "ambient"},
+                    }
+                ):
+                    await client.query("prompt")
+                    stream = receive()
+                    try:
+                        async for message in stream:
+                            if isinstance(message, ResultMessage):
+                                break
+                    finally:
+                        await stream.aclose()
+                    assert get_tracing_context()["metadata"]["session_id"] == "ambient"
+
+            if not configure_first:
+                plain = Client(shared_options)
+                assert plain.options is shared_options
+                await run(plain, plain.receive_messages)
+                assert not root_runs
+                plain._transport = object()
+                assert configure_claude_agent_sdk(name="global", metadata=defaults)
+                # Connected before configuration: traced, without adding hooks it can no longer read.
+                await run(plain, plain.receive_messages)
+                assert len(root_runs) == 1
+                assert plain.options is shared_options
+
+            await asyncio.gather(run(a, a.receive_messages), run(b, b.receive_response))
+            default = Client(shared_options)
+            with pytest.raises(ValueError, match="thread_id must not be empty"):
+                trace_claude_agent_sdk_client(default, thread_id="")
+            trace_claude_agent_sdk_client(default, thread_id=None)
+            await run(default, default.receive_response)
+
+        self._run(main())
+
+        assert len(shared_options.hooks["PreToolUse"]) == 1
+        assert len(root_runs) == (3 if configure_first else 4)
+        by_name = {run.name: run for run in root_runs}
+        for name in ("a", "b"):
+            root = by_name[name]
+            assert root.metadata["thread_id"] == root.metadata["session_id"] == f"app-{name}"
+            assert root.metadata["claude_session_id"] == "sess_1"
+            assert root.metadata["global_only"] is True
+            assert root.metadata["shared"] == ("a" if name == "a" else "ambient")
+            (tool,) = [child for child in root.child_runs if child.run_type == "tool"]
+            assert tool.metadata["thread_id"] == f"app-{name}"
+        default = by_name["global"]
+        assert default.metadata["thread_id"] == default.metadata["session_id"] == "sess_1"
+        assert "claude_session_id" not in default.metadata
 
     def test_receive_messages_creates_root_run(self, client_cls, root_runs):
         async def main():
@@ -2235,7 +2392,7 @@ class TestReceiveMessagesInstrumented:
         assert tool.error == ERROR_MSG
         assert "hooks" not in tool.outputs
 
-    def test_capture_injects_a_prompt_hook_for_the_transcript_path(self, monkeypatch):
+    def test_prompt_hook_records_the_transcript_path_before_capture_is_on(self, monkeypatch):
         from langsmith.integrations.claude_agent_sdk._client import (
             _inject_tracing_hooks,
         )
@@ -2252,8 +2409,9 @@ class TestReceiveMessagesInstrumented:
             _inject_tracing_hooks(options, session)
             return options.hooks
 
-        assert "UserPromptSubmit" not in inject(False)
-        (matcher,) = inject(True)["UserPromptSubmit"]
+        # Hooks are set up while capture is off; capture is turned on afterwards.
+        (matcher,) = inject(False)["UserPromptSubmit"]
+        set_tracing_config(capture_hook_outputs=True)
         # A response with no tool call still finds its transcript.
         asyncio.run(matcher.hooks[0]({"transcript_path": "/tmp/t.jsonl"}, None, MagicMock()))
         assert session.main_transcript_path == "/tmp/t.jsonl"

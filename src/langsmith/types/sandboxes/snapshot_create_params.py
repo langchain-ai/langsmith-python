@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Dict
+from typing import Dict, Union
 from typing_extensions import Literal, Required, TypedDict
+
+from ..._types import SequenceNotStr
 
 __all__ = ["SnapshotCreateParams", "RunConfig"]
 
@@ -51,6 +53,16 @@ class SnapshotCreateParams(TypedDict, total=False):
     sandbox created from the snapshot runs as the image's USER, in its WORKDIR, with
     its ENV beneath the sandbox's own env_vars; user and work_dir given here replace
     the image's, and env_vars merge over it.
+    """
+
+    startup_command: Union[str, SequenceNotStr[str]]
+    """
+    StartupCommand is what sandboxes created from the snapshot keep running in the
+    background, unless their create request sets their own. A string runs through
+    the sandbox's shell; an array is an argv. Unlike a Docker image's CMD, it runs
+    in the background alongside the sandbox rather than as its main process. Anyone
+    who can read the snapshot sees it, so pass credentials in run_config.env_vars,
+    not on its command line.
     """
 
     tag: str

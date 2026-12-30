@@ -6,9 +6,11 @@ import time
 import weakref
 from collections.abc import AsyncGenerator, AsyncIterable, AsyncIterator, Iterator
 from contextlib import AsyncExitStack, aclosing, contextmanager
+from copy import copy
 from datetime import datetime, timezone
 from typing import Any, Optional
 
+from langsmith import utils as ls_utils
 from langsmith._internal import _context
 from langsmith._internal._package_version import get_package_version
 from langsmith.run_helpers import (
@@ -271,6 +273,8 @@ def _bind_hook_to_session(hook: Any, session: Optional[SessionState]) -> Any:
         return hook
 
     async def _bound(input_data: Any, tool_use_id: Any, context: Any) -> Any:
+        if not session.tracing_enabled and hook is not user_prompt_submit_hook:
+            return {}
         token = _current_session.set(session)
         try:
             return await hook(input_data, tool_use_id, context)
@@ -326,11 +330,12 @@ def _inject_tracing_hooks(options: Any, session: Optional[SessionState] = None) 
         options.hooks["PostToolUseFailure"].insert(0, langsmith_failure_matcher)
         options.hooks["SubagentStart"].insert(0, langsmith_subagent_start_matcher)
         options.hooks["SubagentStop"].insert(0, langsmith_subagent_stop_matcher)
-        if get_tracing_config().get("capture_hook_outputs"):
-            options.hooks.setdefault("UserPromptSubmit", []).insert(
-                0,
-                HookMatcher(matcher=None, hooks=[_bind_hook_to_session(user_prompt_submit_hook, session)]),
-            )
+        # Registered even with capture off: the SDK reads hooks only at connect,
+        # and capture may be turned on later. The hook only records a path.
+        options.hooks.setdefault("UserPromptSubmit", []).insert(
+            0,
+            HookMatcher(matcher=None, hooks=[_bind_hook_to_session(user_prompt_submit_hook, session)]),
+        )
 
         logger.debug("Injected LangSmith tracing hooks into ClaudeAgentOptions")
     except ImportError:
@@ -470,34 +475,51 @@ def _get_last_active_tool_run(
     return _newest_matching_tool_run(_registered_sessions(), args, tool_name)
 
 
-def instrument_claude_client(original_class: Any) -> None:
-    """Patch ``ClaudeSDKClient`` **in place** to trace calls.
+def initialize_client_tracing(client: Any) -> None:
+    """Initialize tracing state and hooks once per client."""
+    if hasattr(client, "_ls_session"):
+        return
 
-    In-place patching (rather than subclassing + reference replacement)
-    ensures that callers who imported ``ClaudeSDKClient`` *before*
-    ``configure_claude_agent_sdk()`` was called still get instrumented.
-    """
+    client._ls_session = SessionState()
+    client._ls_prompt = None
+    client._ls_start_time = None
+    client._ls_streamed_input = None
+    options = getattr(client, "options", None)
+    # A connected client has already read its hooks; it still gets message spans.
+    if options is not None and hasattr(options, "hooks") and getattr(client, "_transport", None) is None:
+        options = copy(options)
+        options.hooks = {event: list(matchers) for event, matchers in (options.hooks or {}).items()}
+        _inject_tracing_hooks(options, client._ls_session)
+        client.options = options
+
+
+def instrument_claude_client(original_class: Any, *, trace_all: bool = True) -> None:
+    """Patch the SDK client class once, with optional automatic tracing."""
+    if trace_all:
+        original_class._langsmith_trace_all = True
     if getattr(original_class, "_langsmith_instrumented", False):
-        return  # Already wrapped, avoid double-tracing
+        return
 
-    # ── stash originals ──────────────────────────────────────────────
     _orig_init = original_class.__init__
     _orig_query = original_class.query
     _orig_receive_messages = original_class.receive_messages
 
-    # ── patched __init__ ─────────────────────────────────────────────
     def _traced_init(self: Any, *args: Any, **kwargs: Any) -> None:
-        options = kwargs.get("options") or (args[0] if args else None)
-        self._ls_session = SessionState()
-        if options:
-            _inject_tracing_hooks(options, self._ls_session)
         _orig_init(self, *args, **kwargs)
-        self._ls_prompt = None
-        self._ls_start_time = None
-        self._ls_streamed_input = None
+        if getattr(original_class, "_langsmith_trace_all", False):
+            initialize_client_tracing(self)
+
+    def _tracing_enabled(client: Any) -> bool:
+        if getattr(original_class, "_langsmith_trace_all", False):
+            initialize_client_tracing(client)
+        return hasattr(client, "_ls_session")
 
     # ── patched query ────────────────────────────────────────────────
     async def _traced_query(self: Any, *args: Any, **kwargs: Any) -> Any:
+        if not _tracing_enabled(self):
+            return await _orig_query(self, *args, **kwargs)
+
+        self._ls_session.tracing_enabled = ls_utils.tracing_is_enabled() is True
         self._ls_start_time = time.time()
         self._ls_streamed_input = None
         prompt = args[0] if args else kwargs.get("prompt")
@@ -559,10 +581,18 @@ def instrument_claude_client(original_class: Any) -> None:
                         trace_metadata[attr] = val
 
         config = get_tracing_config()
-        user_metadata = config.get("metadata") or {}
+        client_config: tuple[Optional[str], dict[str, Any], Optional[str]] = getattr(
+            self, "_ls_trace_options", (None, {}, None)
+        )
+        name, client_metadata, thread_id = client_config
+        user_metadata = {**(config.get("metadata") or {}), **client_metadata}
+        thread_metadata = {"session_id": thread_id, "thread_id": thread_id} if thread_id is not None else {}
+
+        if name is None:
+            name = config.get("name") or TRACE_CHAIN_NAME
 
         trace_kwargs: dict[str, Any] = {
-            "name": config.get("name") or TRACE_CHAIN_NAME,
+            "name": name,
             "run_type": "chain",
             "inputs": trace_inputs,
             "metadata": {
@@ -606,9 +636,26 @@ def instrument_claude_client(original_class: Any) -> None:
                 _current_session.set(response_session)
                 set_parent_run_tree(response_parent)
 
-        async with AsyncExitStack() as cleanup, trace(**trace_kwargs) as run:
+        async with AsyncExitStack() as cleanup:
             # Restore the latest caller scope after trace restores its entry scope.
             cleanup.callback(_restore_caller_context)
+            if client_metadata or thread_metadata:
+                _context._METADATA.set(
+                    {
+                        **(caller_context.get("metadata") or _context._GLOBAL_METADATA or {}),
+                        **client_metadata,
+                        **thread_metadata,
+                        "ls_agent_type": "root",
+                    }
+                )
+            trace_cm = trace(**trace_kwargs)
+            try:
+                asyncio.get_running_loop()
+            except RuntimeError:
+                # Trio has no asyncio loop, which trace's async entry needs.
+                run = cleanup.enter_context(trace_cm)
+            else:
+                run = await cleanup.enter_async_context(trace_cm)
             # Include the wait for the first message in the response duration.
             if self._ls_start_time is not None:
                 run.start_time = datetime.fromtimestamp(self._ls_start_time, tz=timezone.utc)
@@ -617,9 +664,7 @@ def instrument_claude_client(original_class: Any) -> None:
             # _hooks.SessionState). This keeps concurrent ClaudeSDKClient
             # instances — eval runs, FastAPI handlers, Celery workers,
             # asyncio.gather — from corrupting each other's correlation state.
-            session = getattr(self, "_ls_session", None)
-            if session is None:
-                session = self._ls_session = SessionState()
+            session = self._ls_session
             session_token = _register_session(session)
             _set_session_root(session, run)
             parent_token = set_parent_run_tree(run)
@@ -722,16 +767,18 @@ def instrument_claude_client(original_class: Any) -> None:
                             k: v
                             for k, v in {
                                 "num_turns": getattr(msg, "num_turns", None),
-                                "session_id": session_id_val,
-                                "thread_id": session_id_val,
                                 "duration_ms": getattr(msg, "duration_ms", None),
                                 "duration_api_ms": getattr(msg, "duration_api_ms", None),
                                 "is_error": getattr(msg, "is_error", None),
                             }.items()
                             if v is not None
                         }
-                        if meta:
-                            run.metadata.update(meta)
+                        if session_id_val is not None:
+                            if thread_id is None:
+                                meta.update(session_id=session_id_val, thread_id=session_id_val)
+                            else:
+                                meta["claude_session_id"] = session_id_val
+                        run.metadata.update(meta)
                         # Stop this response's loop, then end the run and clean up.
                         # Yield ResultMessage only after that cleanup completes.
                         result_message = msg
@@ -791,15 +838,28 @@ def instrument_claude_client(original_class: Any) -> None:
         # The outer loop then waits for the first message of the next response.
         # aclosing closes each iterator when its block exits, including on errors.
         async with aclosing(_orig_receive_messages(self)) as sdk_messages:
+            if not _tracing_enabled(self):
+                async for message in sdk_messages:
+                    yield message
+                return
+
             # Wait before opening a trace so an idle connection creates no run.
             async for first_message in sdk_messages:  # OUTER loop
                 # Include the first message this loop already read in the trace.
                 messages = _prepend_message(first_message, sdk_messages)
+                self._ls_session.tracing_enabled = ls_utils.tracing_is_enabled() is True
+                if not self._ls_session.tracing_enabled:
+                    async with aclosing(messages):
+                        async for msg in messages:
+                            yield msg
+                            if type(msg).__name__ == "ResultMessage":
+                                break
+                    continue
                 # Create the generator; its body has not run and no trace exists yet.
                 response = _traced_response(self, messages)
                 async with aclosing(response):
                     # The first iteration starts _traced_response(), which enters
-                    # `async with trace(...)` to create the run, then processes
+                    # `trace(...)` to create the run, then processes
                     # a message and yields it here. Later iterations resume that
                     # same generator and run, rather than starting a new trace.
                     async for msg in response:  # INNER loop

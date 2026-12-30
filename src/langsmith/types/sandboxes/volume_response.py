@@ -12,6 +12,10 @@ class Attachment(BaseModel):
     mount_path: Optional[str] = None
 
     read_only: Optional[bool] = None
+    """ReadOnly reports whether the volume is mounted read-only.
+
+    Deprecated: multi-sandbox access is moving to volume-level access_mode.
+    """
 
     sandbox_id: Optional[str] = None
 

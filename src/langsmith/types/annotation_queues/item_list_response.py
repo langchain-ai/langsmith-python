@@ -53,6 +53,10 @@ class ItemListResponse(BaseModel):
 
     source_proposed_example_id: Optional[str] = None
 
+    source_rule_id: Optional[str] = None
+
+    source_type: Optional[Literal["RULE", "UI", "API", "BULK_ADD", "FLAG_ISSUE"]] = None
+
     start_time: Optional[str] = None
 
     thread_id: Optional[str] = None

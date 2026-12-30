@@ -28,6 +28,7 @@ logger = logging.getLogger("langsmith.cache")
 DEFAULT_PROMPT_CACHE_TTL_SECONDS = 5 * 60  # 5 minutes
 DEFAULT_PROMPT_CACHE_MAX_SIZE = 100
 DEFAULT_PROMPT_CACHE_REFRESH_INTERVAL_SECONDS = 60  # 1 minute
+_SHUTDOWN_JOIN_TIMEOUT_SECONDS = 5.0
 
 
 @dataclass
@@ -170,6 +171,28 @@ class _BasePromptCache(ABC):
 
             self._cache[key] = entry
             self._cache.move_to_end(key)
+
+    def _update_if_current(self, key: str, expected_entry: CacheEntry, value: Any) -> bool:
+        """Store a refreshed value only if ``expected_entry`` is still the cached entry for ``key``.
+
+        A refresh runs outside the lock, so the entry may have been invalidated,
+        cleared or replaced while it was in flight; those changes win.
+        """
+        with self._lock:
+            if self._max_size == 0 or self._cache.get(key) is not expected_entry:
+                return False
+            self._cache[key] = CacheEntry(
+                value=value,
+                created_at=time.time(),
+                refresh_func=expected_entry.refresh_func,
+            )
+            self._cache.move_to_end(key)
+            self._metrics.refreshes += 1
+            return True
+
+    def _record_refresh_error(self) -> None:
+        with self._lock:
+            self._metrics.refresh_errors += 1
 
     def invalidate(self, key: str) -> None:
         """Remove a specific entry from cache.
@@ -345,6 +368,8 @@ class PromptCache(_BasePromptCache):
             ttl_seconds=ttl_seconds,
             refresh_interval_seconds=refresh_interval_seconds,
         )
+        # Stop event of the current worker. Each worker gets its own event so
+        # starting a new worker never un-stops one that outlived shutdown().
         self._shutdown_event = threading.Event()
         self._refresh_thread: Optional[threading.Thread] = None
 
@@ -358,10 +383,11 @@ class PromptCache(_BasePromptCache):
             value: The value to cache.
             refresh_func: Function to refresh this cache entry when stale.
         """
-        # Start background refresh on first set (lazy initialization)
-        if self._refresh_thread is None:
-            self._start_refresh_thread()
-        self._set(key, value, refresh_func)
+        with self._lock:
+            self._set(key, value, refresh_func)
+            # Start background refresh on first set (lazy initialization)
+            if self._max_size > 0 and self._refresh_thread is None:
+                self._start_refresh_thread()
 
     def stop(self) -> None:
         """Stop background refresh thread.
@@ -375,35 +401,45 @@ class PromptCache(_BasePromptCache):
 
         Should be called when the client is being cleaned up.
         """
-        if self._shutdown_event is not None:
+        with self._lock:
             self._shutdown_event.set()
-        if self._refresh_thread is not None:
-            self._refresh_thread.join(timeout=5.0)
+            thread = self._refresh_thread
             self._refresh_thread = None
+        # Join outside the lock: the worker takes it to write refreshed values.
+        # A worker stuck in refresh_func past the timeout exits on its own,
+        # because its stop event stays set.
+        if thread is not None:
+            thread.join(timeout=_SHUTDOWN_JOIN_TIMEOUT_SECONDS)
 
     def _start_refresh_thread(self) -> None:
         """Start background thread for refreshing stale entries."""
-        if self._ttl_seconds is not None:
-            self._shutdown_event.clear()
+        with self._lock:
+            if self._ttl_seconds is None:
+                return
+            stop_event = threading.Event()
+            self._shutdown_event = stop_event
             self._refresh_thread = threading.Thread(
                 target=self._refresh_loop,
+                args=(stop_event,),
                 daemon=True,
                 name="PromptCache-refresh",
             )
             self._refresh_thread.start()
             logger.debug("Started cache refresh thread")
 
-    def _refresh_loop(self) -> None:
-        """Background loop to refresh stale entries."""
-        while not self._shutdown_event.wait(self._refresh_interval):
+    def _refresh_loop(self, stop_event: threading.Event) -> None:
+        """Background loop to refresh stale entries until ``stop_event`` is set."""
+        while not stop_event.wait(self._refresh_interval):
             try:
-                self._refresh_stale_entries()
+                self._refresh_stale_entries(stop_event)
             except Exception as e:
                 # Log but don't die - keep the refresh loop running
                 logger.exception(f"Unexpected error in cache refresh loop: {e}")
 
-    def _refresh_stale_entries(self) -> None:
-        """Check for stale entries and refresh them."""
+    def _refresh_stale_entries(self, stop_event: Optional[threading.Event] = None) -> None:
+        """Check for stale entries and refresh them, stopping once ``stop_event`` is set."""
+        if stop_event is None:
+            stop_event = self._shutdown_event
         stale_entries = self._get_stale_entries()
 
         if not stale_entries:
@@ -412,18 +448,27 @@ class PromptCache(_BasePromptCache):
         logger.debug(f"Refreshing {len(stale_entries)} stale cache entries")
 
         for key, entry in stale_entries:
-            if self._shutdown_event.is_set():
-                break
-            if entry.refresh_func is not None:
-                try:
-                    new_value = entry.refresh_func()
-                    self.set(key, new_value, entry.refresh_func)
-                    self._metrics.refreshes += 1
-                    logger.debug(f"Refreshed cache entry: {key}")
-                except Exception as e:
-                    # Keep stale data on refresh failure
-                    self._metrics.refresh_errors += 1
-                    logger.warning(f"Failed to refresh cache entry {key}: {e}")
+            if stop_event.is_set():
+                return
+            if entry.refresh_func is None:
+                continue
+            try:
+                new_value = entry.refresh_func()
+            except Exception as e:
+                if stop_event.is_set():
+                    return
+                # Keep stale data on refresh failure
+                self._record_refresh_error()
+                logger.warning(f"Failed to refresh cache entry {key}: {e}")
+                continue
+            # shutdown() sets the event under the lock, so checking it under the
+            # lock guarantees nothing is written back after shutdown() returns.
+            with self._lock:
+                if stop_event.is_set():
+                    return
+                updated = self._update_if_current(key, entry, new_value)
+            if updated:
+                logger.debug(f"Refreshed cache entry: {key}")
 
     def configure(
         self,
@@ -505,7 +550,7 @@ class AsyncPromptCache(_BasePromptCache):
             refresh_func: Async function to refresh this cache entry when stale.
         """
         # Start background refresh on first set (lazy initialization)
-        if self._refresh_task is None:
+        if self._max_size > 0 and self._refresh_task is None:
             await self.start()
         self._set(key, value, refresh_func)
 
@@ -576,17 +621,20 @@ class AsyncPromptCache(_BasePromptCache):
 
         logger.debug(f"Async refreshing {len(stale_entries)} stale cache entries")
 
+        # stop() cancels the task, which raises CancelledError at the await, so
+        # a cancelled refresh never reaches the write-back below.
         for key, entry in stale_entries:
-            if entry.refresh_func is not None:
-                try:
-                    new_value = await entry.refresh_func()
-                    await self.aset(key, new_value, entry.refresh_func)
-                    self._metrics.refreshes += 1
-                    logger.debug(f"Async refreshed cache entry: {key}")
-                except Exception as e:
-                    # Keep stale data on refresh failure
-                    self._metrics.refresh_errors += 1
-                    logger.warning(f"Failed to async refresh cache entry {key}: {e}")
+            if entry.refresh_func is None:
+                continue
+            try:
+                new_value = await entry.refresh_func()
+            except Exception as e:
+                # Keep stale data on refresh failure
+                self._record_refresh_error()
+                logger.warning(f"Failed to async refresh cache entry {key}: {e}")
+                continue
+            if self._update_if_current(key, entry, new_value):
+                logger.debug(f"Async refreshed cache entry: {key}")
 
     async def configure(
         self,

@@ -12,6 +12,8 @@ __all__ = [
     "AccessControl",
     "Callback",
     "CallbackRequestHeader",
+    "Outbound",
+    "OutboundRequestHeader",
     "Rule",
     "RuleAws",
     "RuleAwsSandboxesProxyAwsRoleConfig",
@@ -68,6 +70,50 @@ class Callback(TypedDict, total=False):
     request_headers: Iterable[CallbackRequestHeader]
 
 
+class OutboundRequestHeader(TypedDict, total=False):
+    name: Required[str]
+
+    type: Required[Literal["plaintext", "opaque", "workspace_secret"]]
+
+    is_set: bool
+
+    value: str
+
+
+class Outbound(TypedDict, total=False):
+    """
+    Outbound is the sandbox's outbound handler: an endpoint the proxy asks what to do with HTTP(S) egress that no access list, rule or callback has decided. The handler answers tunnel, forward, inspect, respond or deny; it is never asked about LangSmith or the platform's own hosts.
+    """
+
+    url: Required[str]
+    """URL is the handler's endpoint, validated as a callback URL."""
+
+    intercept_https: bool
+    """
+    InterceptHTTPS lets the handler answer forward, inspect or respond for HTTPS
+    destinations, which terminates TLS for them with the proxy's CA. When false the
+    handler can only tunnel or deny an HTTPS destination.
+    """
+
+    request_headers: Iterable[OutboundRequestHeader]
+    """RequestHeaders are sent verbatim on every call to URL.
+
+    Plaintext or opaque; workspace secrets are not allowed.
+    """
+
+    timeout_seconds: int
+    """
+    TimeoutSeconds bounds each call to URL; on timeout the request is refused
+    with 502. Default 10.
+    """
+
+    ttl_seconds: int
+    """
+    TTLSeconds is how long an answer is cached when it names no ttl_seconds of its
+    own; 0 disables caching. Default 60.
+    """
+
+
 class RuleAwsSandboxesProxyAwsRoleConfig(TypedDict, total=False):
     role_arn: Required[str]
     """
@@ -81,18 +127,18 @@ class RuleAwsSandboxesProxyAwsRoleConfig(TypedDict, total=False):
     session_tags: Dict[str, str]
     """
     SessionTags are AWS session tags on the role session, for role policies that
-    scope access with ${aws:PrincipalTag/<key>}. The role's trust policy must allow
-    sts:TagSession. At most 50; keys are 1-128 and values 1-256 letters, numbers,
-    spaces or \\__.:=+-@ (keys may also contain /); keys starting with aws: or
-    langsmith: are reserved. Only valid with role_arn, and cannot be changed after
-    creation.
+    scope access with `${aws:PrincipalTag/<key>}`. The role's trust policy must
+    allow sts:TagSession. At most 50; keys are 1-128 and values 1-256 letters,
+    numbers, spaces or \\__.:=+-@ (keys may also contain /); keys starting with aws:
+    or langsmith: are reserved. Only valid with role_arn, and cannot be changed
+    after creation.
     """
 
     subject_scope: str
     """
     SubjectScope picks the token subject the role trusts: "workspace" (the default)
-    or "tag:<tag value id>", which must be one of the sandbox's tag_value_ids. Only
-    valid with role_arn.
+    or `"tag:<tag value id>"`, which must be one of the sandbox's tag_value_ids.
+    Only valid with role_arn.
     """
 
 
@@ -164,7 +210,7 @@ class RuleAzureSandboxesProxyAzureWorkloadIdentityConfig(TypedDict, total=False)
     subject_scope: str
     """
     SubjectScope picks the token subject the federated credential trusts:
-    "workspace" (the default) or "tag:<tag value id>", which must be one of the
+    "workspace" (the default) or `"tag:<tag value id>"`, which must be one of the
     sandbox's tag_value_ids. Only valid with tenant_id.
     """
 
@@ -222,7 +268,7 @@ class RuleGcpSandboxesProxyGcpWorkloadIdentityConfig(TypedDict, total=False):
     WorkloadIdentityProvider federates an OIDC token LangSmith signs for this
     workspace through Workload Identity Federation instead of a service account key.
     Use the full resource name:
-    //iam.googleapis.com/projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>.
+    `//iam.googleapis.com/projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>`.
     Cannot be changed after creation.
     """
 
@@ -241,7 +287,7 @@ class RuleGcpSandboxesProxyGcpWorkloadIdentityConfig(TypedDict, total=False):
     subject_scope: str
     """
     SubjectScope picks the token subject the provider trusts: "workspace" (the
-    default) or "tag:<tag value id>", which must be one of the sandbox's
+    default) or `"tag:<tag value id>"`, which must be one of the sandbox's
     tag_value_ids. Only valid with workload_identity_provider.
     """
 
@@ -403,5 +449,13 @@ class ProxyConfigParam(TypedDict, total=False):
     """
 
     no_proxy: SequenceNotStr[str]
+
+    outbound: Outbound
+    """
+    Outbound is the sandbox's outbound handler: an endpoint the proxy asks what to
+    do with HTTP(S) egress that no access list, rule or callback has decided. The
+    handler answers tunnel, forward, inspect, respond or deny; it is never asked
+    about LangSmith or the platform's own hosts.
+    """
 
     rules: Iterable[Rule]

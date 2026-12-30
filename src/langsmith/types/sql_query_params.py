@@ -23,3 +23,6 @@ class SqlQueryParams(TypedDict, total=False):
     but not used in conditions; match text in them with `SEARCH(column, 'text')` in
     `WHERE`.
     """
+
+    schema_only: bool
+    """Return the query's column names and types with zero result rows."""

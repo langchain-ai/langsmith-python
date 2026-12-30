@@ -1,4 +1,4 @@
-"""Main SandboxClient class for interacting with the sandbox server API."""
+"""Sandboxes on the main LangSmith client, and the deprecated ``SandboxClient``."""
 
 from __future__ import annotations
 
@@ -10,13 +10,24 @@ import tarfile
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Optional, Union, overload
+from typing import TYPE_CHECKING, Any, Optional, Union, cast, overload
 from urllib.parse import quote
+
+from typing_extensions import Self
 
 from langsmith import utils as ls_utils
 from langsmith import Langsmith
 from langsmith._httpx import httpx
-from langsmith.client import _get_openapi_base_url
+from langsmith.client import Client, _get_openapi_base_url
+from langsmith._internal._beta_decorator import suppress_deprecation_warning
+from langsmith._compat import cached_property
+from langsmith.resources.sandboxes.sandboxes import (
+    SandboxesResource,
+    SandboxesResourceWithRawResponse,
+    SandboxesResourceWithStreamingResponse,
+)
+from langsmith.sandbox._auth import ClientSandboxAuth, resolve_client
+from langsmith.sandbox._deprecation import warn_sandbox_client_deprecated
 from langsmith.sandbox._access_delegation import (
     AccessDelegation,
     _validate_access_delegation,
@@ -54,15 +65,17 @@ from langsmith.sandbox._mounts import (
     validate_mount_config_proxy_config,
 )
 from langsmith.sandbox._proxy_config import SandboxProxyConfig
+from langsmith.sandbox._sse_execute import ExecTransport, validate_exec_transport
 from langsmith.sandbox._sandbox import Sandbox
 from langsmith.sandbox._tracing import add_sandbox_metadata
-from langsmith.sandbox._transport import RetryTransport
+from langsmith.sandbox._transport import ClientTransport, RetryTransport
 
 if TYPE_CHECKING:
+    from langsmith._internal._openapi_auth import SyncClient as GeneratedSyncClient
     from langsmith.resources.sandboxes.registries import (
         RegistriesResource,
     )
-    from langsmith.sandbox._async_client import AsyncSandboxClient
+    from langsmith.sandbox._async_client import AsyncSandboxClient, AsyncSandboxes
 
 
 def _get_default_api_endpoint() -> str:
@@ -203,26 +216,35 @@ def _make_dockerfile_build_command(
     )
 
 
-class SandboxClient:
-    """Client for interacting with the Sandbox Server API.
+class Sandboxes(SandboxesResource):
+    """Sandboxes, snapshots and registries of a LangSmith deployment, for sync code.
 
-    This client provides a simple interface for managing sandboxes and snapshots.
+    The sync form of ``langsmith.Client().sandboxes``, which is async like that
+    client's other generated resources.
+
+    Works through a main ``langsmith.Client``: its endpoint, workspace,
+    credentials and HTTP transport. It is the generated sandboxes resource
+    of that client (``boxes``, ``snapshots``, ``volumes``, ...) with the
+    methods here added.
 
     Example:
-        # Uses LANGSMITH_ENDPOINT and LANGSMITH_API_KEY from environment
-        client = SandboxClient()
+        from langsmith import Client
+        from langsmith.sandbox import Sandboxes
 
-        # Or with explicit configuration
-        client = SandboxClient(
-            api_endpoint="https://api.smith.langchain.com/v2/sandboxes",
-            api_key="your-api-key",
-        )
+        # Uses the environment or the ``langsmith auth login`` profile
+        sandboxes = Sandboxes()
 
         # Create a sandbox with the default runtime and run commands
-        with client.sandbox() as sandbox:
+        with sandboxes.sandbox() as sandbox:
             result = sandbox.run("python --version")
             print(result.stdout)
+
+        # Through a client you already have, with a different timeout
+        sandboxes = Sandboxes(client=Client(), timeout=30.0)
     """
+
+    # The class ``to_async()`` converts to, by name in ``_async_client``.
+    _converted_class = "AsyncSandboxes"
 
     def __init__(
         self,
@@ -232,15 +254,17 @@ class SandboxClient:
         api_key: Optional[str] = None,
         max_retries: int = 3,
         headers: Optional[RequestHeaders] = None,
+        client: Optional[Client] = None,
     ):
-        """Initialize the SandboxClient.
+        """Initialize the sandbox surface of a ``langsmith.Client``.
 
         Args:
             api_endpoint: Full URL of the sandbox API endpoint. If not provided,
                           derived from LANGSMITH_ENDPOINT environment variable.
             timeout: Default HTTP timeout in seconds.
             api_key: API key for authentication. If not provided, uses
-                     LANGSMITH_API_KEY environment variable.
+                     LANGSMITH_API_KEY environment variable, then the
+                     credentials of ``client``.
             max_retries: Maximum number of retries for transient errors (502, 503,
                          504), rate limits (429), and connection failures. Set to 0
                          to disable retries. Default: 3.
@@ -248,12 +272,36 @@ class SandboxClient:
                      client, including the data-plane ``/execute`` HTTP endpoint
                      and the ``/execute/ws`` WebSocket upgrade. Use this to pass
                      additional auth headers (e.g. ``X-Service-Key``).
+            client: The ``langsmith.Client`` to work through. If not provided,
+                     one is constructed from ``api_key`` and the endpoint, or
+                     from the environment and the ``langsmith auth login``
+                     profile as ``langsmith.Client()`` does. Requests are sent
+                     on its HTTP transport. Without ``api_key`` and without
+                     auth in ``headers``, it also supplies the endpoint, the
+                     workspace and the credentials, read for every request and
+                     connect; with a passed client ``LANGSMITH_API_KEY`` is
+                     left to that client. Its credentials are only sent to its
+                     own LangSmith deployment and that deployment's sandboxes.
         """
-        self._base_url = (api_endpoint or _get_default_api_endpoint()).rstrip("/")
-        resolved_api_key = api_key or _get_default_api_key()
+        resolved_api_key = api_key if client is not None else api_key or _get_default_api_key()
+        self._client_auth: Optional[ClientSandboxAuth]
+        self._base_url, self._ls_client, self._client_auth = resolve_client(
+            api_endpoint=api_endpoint,
+            api_key=resolved_api_key,
+            headers=headers,
+            client=client,
+            default_endpoint=_get_default_api_endpoint,
+        )
+        # The generated resource this extends is the wrapped client's own.
+        self._owned_api: Optional[GeneratedSyncClient] = None
+        super().__init__(self._get_api())
         self._api_key = resolved_api_key
+        # A client constructed here is closed with this one.
+        self._owns_ls_client = client is None
         self._timeout = timeout
         self._max_retries = max_retries
+        # Commands run over the exec SSE stream; only the deprecated clients use the exec WebSocket.
+        self._exec_transport: Optional[ExecTransport] = "sse"
         self._sandbox_ids: dict[str, str] = {}
         self._default_headers: dict[str, str] = dict(headers) if headers else {}
         client_headers: dict[str, str] = {}
@@ -261,9 +309,20 @@ class SandboxClient:
             client_headers["X-Api-Key"] = resolved_api_key
         if self._default_headers:
             client_headers = merge_headers(client_headers, self._default_headers)
-        transport = RetryTransport(max_retries=max_retries)
-        self._http = httpx.Client(transport=transport, timeout=timeout, headers=client_headers)
+        # Requests go out on the wrapped client's transport, under this client's retry policy.
+        transport = RetryTransport(max_retries=max_retries, transport=ClientTransport(self._get_api))
+        # The wrapped client's auth is read per request: a profile's token expires in minutes.
+        self._http = httpx.Client(transport=transport, timeout=timeout, headers=client_headers, auth=self._client_auth)
         self._registries_client: Optional[Langsmith] = None
+        # Set when the registries client is a view of the wrapped client's API, whose connections are not ours.
+        self._registries_on_ls_client = False
+
+    def _get_api(self) -> GeneratedSyncClient:
+        return self._owned_api if self._owned_api is not None else self._ls_client._get_langsmith_api_sync()
+
+    def _use_owned_api(self, api: GeneratedSyncClient) -> None:
+        self._owned_api = api
+        super().__init__(api)
 
     def _trace_sandbox(self, name: str) -> Optional[str]:
         """Attach metadata when the sandbox ID is already known."""
@@ -291,6 +350,21 @@ class SandboxClient:
             return _get_openapi_base_url(self._base_url[: -len(suffix)])
         return self._base_url
 
+    @cached_property
+    def with_raw_response(self) -> SandboxesResourceWithRawResponse:
+        """Prefix for a generated method call, to get the raw response instead of the parsed content.
+
+        These are the wrapped client's generated resources throughout, ``registries``
+        included: the ``registries`` of this object can carry a key and endpoint
+        of its own, which the raw form does not use.
+        """
+        return self._client.sandboxes.with_raw_response
+
+    @cached_property
+    def with_streaming_response(self) -> SandboxesResourceWithStreamingResponse:
+        """Like ``with_raw_response``, without reading the response body eagerly."""
+        return self._client.sandboxes.with_streaming_response
+
     @property
     def registries(self) -> RegistriesResource:
         """Manage sandbox image registries: create, list, retrieve, update, delete.
@@ -313,11 +387,20 @@ class SandboxClient:
             )
         """
         if self._registries_client is None:
-            self._registries_client = Langsmith(
-                api_key=self._api_key,
-                base_url=self._api_root(),
-                default_headers=self._default_headers or None,
-            )
+            api_root = self._api_root()
+            if self._client_auth is not None and not self._api_key:
+                # The wrapped client's generated API signs each request itself.
+                options: dict[str, Any] = {"base_url": api_root}
+                if self._default_headers:
+                    options["default_headers"] = self._default_headers
+                self._registries_client = self._get_api().with_options(**options)
+                self._registries_on_ls_client = True
+            else:
+                self._registries_client = Langsmith(
+                    api_key=self._api_key,
+                    base_url=api_root,
+                    default_headers=self._default_headers or None,
+                )
         return self._registries_client.sandboxes.registries
 
     def _request_headers(self, headers: RequestHeaders) -> Optional[dict[str, str]]:
@@ -336,43 +419,83 @@ class SandboxClient:
             return None
         return merge_headers(self._default_headers, headers)
 
-    def to_async(self) -> AsyncSandboxClient:
-        """Create an AsyncSandboxClient with the same configuration.
+    def _tunnel_auth_headers(self, url: str, headers: RequestHeaders) -> Optional[Callable[[], Mapping[str, str]]]:
+        """Return a reader of the wrapped client's current auth for a tunnel to ``url``, if it signs requests."""
+        client_auth = self._client_auth
+        if client_auth is None:
+            return None
+        return lambda: client_auth.headers_for(url, headers)
 
-        The returned client has its own HTTP connection pool; close it
-        independently (``await client.aclose()`` or ``async with``).
+    def _trust_dataplane_url(self, url: Optional[str]) -> None:
+        """Let the wrapped client's credentials go to a data plane URL the control plane returned."""
+        if self._client_auth is not None:
+            self._client_auth.trust_dataplane_url(url)
+
+    def _trusts_dataplane_url(self, url: Optional[str]) -> bool:
+        return self._client_auth is not None and self._client_auth.trusts(url)
+
+    def to_async(self) -> AsyncSandboxes:
+        """Create the async equivalent with the same configuration.
+
+        Close the returned client with ``await client.aclose()`` or
+        ``async with``. It owns its async connections unless it wraps a
+        caller-supplied client.
 
         Returns:
-            AsyncSandboxClient with the same endpoint, credentials, timeout,
+            ``AsyncSandboxes`` with the same endpoint, credentials, timeout,
             retry, and header configuration.
         """
-        from langsmith.sandbox._async_client import AsyncSandboxClient
+        from langsmith.sandbox import _async_client
 
-        return AsyncSandboxClient(
-            api_endpoint=self._base_url,
-            timeout=self._timeout,
-            api_key=self._api_key,
-            max_retries=self._max_retries,
-            headers=self._default_headers or None,
-        )
+        converted_class: type[AsyncSandboxes] = getattr(_async_client, self._converted_class)
+        # Converting is not a new use of a deprecated client.
+        with suppress_deprecation_warning():
+            converted = converted_class(
+                api_endpoint=self._base_url,
+                timeout=self._timeout,
+                api_key=self._api_key,
+                max_retries=self._max_retries,
+                headers=self._default_headers or None,
+                client=cast(Client, self._ls_client),
+            )
+        # Same wrapped client, same decision about its credentials and the data planes they may reach.
+        converted._client_auth = self._client_auth
+        converted._exec_transport = self._exec_transport
+        converted._http.auth = self._client_auth or httpx.Auth()  # the base class adds nothing
+        if self._owns_ls_client or self._owned_api is not None:
+            converted._use_owned_api(cast(Client, self._ls_client)._new_langsmith_api())
+        return converted
 
     def close(self) -> None:
-        """Close the HTTP client."""
+        """Close the HTTP client.
+
+        A ``langsmith.Client`` that was passed in is left open. Closing that
+        client ends this object too: make a new ``Sandboxes`` afterwards.
+        """
         self._http.close()
-        if self._registries_client is not None:
+        if self._registries_client is not None and not self._registries_on_ls_client:
             self._registries_client.close()
+        if self._owned_api is not None:
+            self._owned_api.close()
+        if self._owns_ls_client:
+            self._owns_ls_client = False
+            # Nothing was traced through this client, so there is nothing to wait for.
+            owned = cast(Client, self._ls_client)  # only a client constructed here is owned
+            owned.close(timeout=0)  # closes its sync generated API client too
 
     def __del__(self) -> None:
         """Close the HTTP client on garbage collection."""
         try:
             if not self._http.is_closed:
                 self._http.close()
-            if self._registries_client is not None:
+            if self._registries_client is not None and not self._registries_on_ls_client:
                 self._registries_client.close()
+            if self._owned_api is not None:
+                self._owned_api.close()
         except Exception:
             pass
 
-    def __enter__(self) -> SandboxClient:
+    def __enter__(self) -> Self:
         """Enter context manager."""
         return self
 
@@ -391,7 +514,7 @@ class SandboxClient:
         Returns:
             The string representation of the instance.
         """
-        return f"SandboxClient (API URL: {self._base_url})"
+        return f"{type(self).__name__} (API URL: {self._base_url})"
 
     # ========================================================================
     # Sandbox Operations
@@ -575,11 +698,14 @@ class SandboxClient:
                 or ``stop_sandbox()``) suspends the sandbox's memory, so the
                 next start resumes running processes instead of cold-booting.
                 Requires a persistent sandbox. Omit to use the server default
-                (off).
+                (off). Saved memory is deleted 7 days after the stop; a later
+                start cold-boots.
             restore_memory: How to handle memory captured in the snapshot,
                 for this create only. True always resumes from it (rejected if
                 the snapshot has none), False always cold-boots. Omit to
                 resume when the snapshot has memory and cold-boot otherwise.
+                A snapshot's memory is deleted 7 days after capture and then
+                counts as none.
             architecture: CPU architecture to run the sandbox on, ``"amd64"``
                 or ``"arm64"``. With no snapshot, or a ``system/`` snapshot,
                 the sandbox boots that architecture's build; any other
@@ -1625,3 +1751,69 @@ class SandboxClient:
                     last_status=snapshot.status,
                 )
             time.sleep(min(poll_interval, remaining))
+
+
+class SandboxClient(Sandboxes):
+    """Deprecated client for the sandbox API. Use ``langsmith.sandbox.Sandboxes``.
+
+    ``SandboxClient`` is ``Sandboxes`` under its old name, kept so existing
+    code keeps working: every argument and method behaves as before. It gets
+    no new features and warns once per process.
+
+    Example:
+        # Before
+        client = SandboxClient()
+        with client.sandbox() as sandbox:
+            sandbox.run("python --version")
+
+        # After
+        from langsmith.sandbox import Sandboxes
+
+        sandboxes = Sandboxes()
+        with sandboxes.sandbox() as sandbox:
+            sandbox.run("python --version")
+    """
+
+    _converted_class = "AsyncSandboxClient"
+
+    def __init__(
+        self,
+        *,
+        api_endpoint: Optional[str] = None,
+        timeout: float = 10.0,
+        api_key: Optional[str] = None,
+        max_retries: int = 3,
+        headers: Optional[RequestHeaders] = None,
+        client: Optional[Client] = None,
+        exec_transport: Optional[ExecTransport] = None,
+    ):
+        """Initialize the SandboxClient. See ``Sandboxes`` for the other arguments.
+
+        Args:
+            exec_transport: How ``Sandbox.run()`` runs commands: ``"websocket"``
+                over the exec WebSocket, or ``"sse"`` over Server-Sent Events
+                and plain HTTP requests, as ``Sandboxes`` always does. SSE
+                supports stdin, kill and ``kill_on_disconnect`` but not a PTY,
+                and needs no ``websockets`` package. If not provided, ``"sse"``
+                when ``LANGSMITH_EXPERIMENTAL_FEATURES`` names
+                ``sandbox_sse_exec``, otherwise ``"websocket"``.
+        """
+        validate_exec_transport(exec_transport)
+        warn_sandbox_client_deprecated("SandboxClient", "langsmith.sandbox.Sandboxes")
+        super().__init__(
+            api_endpoint=api_endpoint,
+            timeout=timeout,
+            api_key=api_key,
+            max_retries=max_retries,
+            headers=headers,
+            client=client,
+        )
+        self._exec_transport = exec_transport
+
+    def to_async(self) -> AsyncSandboxClient:
+        """Create an AsyncSandboxClient with the same configuration.
+
+        The returned client has its own HTTP connection pool; close it
+        independently (``await client.aclose()`` or ``async with``).
+        """
+        return cast("AsyncSandboxClient", super().to_async())

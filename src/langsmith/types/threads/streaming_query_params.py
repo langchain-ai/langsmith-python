@@ -30,10 +30,9 @@ class StreamingQueryParams(TypedDict, total=False):
     filter: str
     """
     `filter` narrows which threads are returned, using a LangSmith filter expression
-    evaluated against each thread's root run. For example: has(tags, "production")
-    or eq(status, "error"). See
-    https://docs.langchain.com/langsmith/trace-query-syntax#filter-query-language
-    for syntax.
+    evaluated against each thread's root run. For example: tags:production or
+    status:error. See
+    https://docs.langchain.com/langsmith/filter-traces#query-syntax for syntax.
     """
 
     max_start_time: Annotated[Union[str, datetime], PropertyInfo(format="iso8601")]
@@ -70,8 +69,7 @@ class StreamingQueryParams(TypedDict, total=False):
     `thread_filter` narrows results using a LangSmith filter expression evaluated
     against each complete thread summary. Self-hosted deployments require LangSmith
     v0.17 or later; unsupported deployments return 501. See
-    https://docs.langchain.com/langsmith/trace-query-syntax#filter-query-language
-    for syntax.
+    https://docs.langchain.com/langsmith/filter-traces#query-syntax for syntax.
     """
 
     trace_filter: str
@@ -80,8 +78,7 @@ class StreamingQueryParams(TypedDict, total=False):
     root run matches this LangSmith filter expression. Trace-level aggregate fields
     are evaluated using the complete trace summary. Self-hosted deployments require
     LangSmith v0.17 or later; unsupported deployments return 501. See
-    https://docs.langchain.com/langsmith/trace-query-syntax#filter-query-language
-    for syntax.
+    https://docs.langchain.com/langsmith/filter-traces#query-syntax for syntax.
     """
 
     tree_filter: str
@@ -89,8 +86,7 @@ class StreamingQueryParams(TypedDict, total=False):
     `tree_filter` narrows results to threads containing at least one trace with a
     matching run anywhere in its run tree. Self-hosted deployments require LangSmith
     v0.17 or later; unsupported deployments return 501. See
-    https://docs.langchain.com/langsmith/trace-query-syntax#filter-query-language
-    for syntax.
+    https://docs.langchain.com/langsmith/filter-traces#query-syntax for syntax.
     """
 
     accept: Annotated[str, PropertyInfo(alias="Accept")]

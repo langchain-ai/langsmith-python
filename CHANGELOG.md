@@ -1,5 +1,170 @@
 # Changelog
 
+## [0.18.4](https://github.com/langchain-ai/langsmith-python/compare/v0.18.3...v0.18.4) (2026-12-29)
+
+
+### Features
+
+* **agent-auth:** issue agent access tokens for federated agents ([c24c24b](https://github.com/langchain-ai/langsmith-python/commit/c24c24b363b0056f29f4750107d5e8e80aaa7ca6))
+* **azure:** add the PROD and DEV tier to Azure data planes ([804f016](https://github.com/langchain-ai/langsmith-python/commit/804f016e4407be53a097f4c12ae33969a141c0e5))
+* **azure:** make sandboxes opt-in on Azure BYOC data planes ([e730fd8](https://github.com/langchain-ai/langsmith-python/commit/e730fd8bce9264adc2a03d26a3ae4817d46dd58a))
+* **mda:** use Agent Auth for Studio GitHub setup behind feature flag ([18dd862](https://github.com/langchain-ai/langsmith-python/commit/18dd8625179f21bbbf93c83d6a8d560b2c271828))
+* **redaction:** persist project redaction settings and ignore rule paths ([81e9cf2](https://github.com/langchain-ai/langsmith-python/commit/81e9cf2d63e1102197fd3a0d3760519cb83fa950))
+* **sdks:** accept session_id when creating presigned feedback tokens ([b5a9936](https://github.com/langchain-ai/langsmith-python/commit/b5a993678c18413132e0461d0e8d90579b43d127))
+* **sdks:** share runs through v2 when session and trace ids are given ([f87255b](https://github.com/langchain-ai/langsmith-python/commit/f87255b5ae09c44b1ad3a9e842c4f436dce68ca3))
+
+
+### Bug Fixes
+
+* **gateway:** block workspace secrets sent outside their allowed hosts by default ([05771c1](https://github.com/langchain-ai/langsmith-python/commit/05771c1a870a29dc5b712f975e1bde2cd9b1afd3))
+* **python:** preserve Google ADK parallel tool result pairing ([fab873d](https://github.com/langchain-ai/langsmith-python/commit/fab873d0ba7b0a8a70d73e7c6b5783b9df316c01))
+* **sdk:** prevent prompt cache refresh races and stale write-backs ([7b157ea](https://github.com/langchain-ai/langsmith-python/commit/7b157ea728605132d15a67ca0929a31b7907a93f))
+* **sdk:** price OpenAI Agents SDK responses at their service tier ([d1edace](https://github.com/langchain-ai/langsmith-python/commit/d1edaceb879de801dc3c82126861b18aa65fd18d))
+
+
+### Chores
+
+* **deps-dev:** bump ty from 0.0.75 to 1.5.0 in /sdks/python ([d323046](https://github.com/langchain-ai/langsmith-python/commit/d323046752a9590a13f5d3a8ee6489b83ad67caf))
+* **deps-dev:** bump types-psutil from 7.2.2.20261122 to 7.2.2.20261206 in /sdks/python ([99f3311](https://github.com/langchain-ai/langsmith-python/commit/99f33117e7cca5bf0352c51ef108d1fa045a0187))
+* **deps:** bump the minor-and-patch group across 1 directory with 4 updates ([2171ec4](https://github.com/langchain-ai/langsmith-python/commit/2171ec411f7dde8424c5e36a8a9aeb08a0e19916))
+
+## [0.18.3](https://github.com/langchain-ai/langsmith-python/compare/v0.18.2...v0.18.3) (2026-12-23)
+
+
+### Features
+
+* **datasets:** publish example_filter in the API docs, SDKs and /info ([f9c8697](https://github.com/langchain-ai/langsmith-python/commit/f9c8697261f879dfa13325ac0ceaf1126c22bba5))
+* **fleet:** return each agent's tracing project from the Fleet agents API ([24b2d5b](https://github.com/langchain-ai/langsmith-python/commit/24b2d5b5c10bad5f2dd87826e75be7f653892909))
+* **tracing:** expose custom views in the CLI ([cc54832](https://github.com/langchain-ai/langsmith-python/commit/cc548322ad0ffeb13dd75e70e29a39e2b4172e57))
+
+
+### Bug Fixes
+
+* exclude sensitive settings from SDK trace metadata ([6e24d99](https://github.com/langchain-ai/langsmith-python/commit/6e24d99a1073fc281525f759abe588ed1fb5da92))
+* **sdk:** sandbox clients leave no tracing thread behind ([a1b3f7c](https://github.com/langchain-ai/langsmith-python/commit/a1b3f7ccf2a7a998957bdc30c3cf81af20643872))
+
+
+### Documentation
+
+* **runs:** document v2 runs query time bounds and 401-day limit ([b798251](https://github.com/langchain-ai/langsmith-python/commit/b79825105ac75b17ef2dbc6a15e171bacde9c598))
+
+## [0.18.2](https://github.com/langchain-ai/langsmith-python/compare/v0.18.1...v0.18.2) (2026-12-21)
+
+
+### Features
+
+* **sdk:** add per-client Claude Agent SDK tracing ([3157854](https://github.com/langchain-ai/langsmith-python/commit/31578549f80f7b7814b4c8acb76b1c53c48511f7))
+
+## [0.18.1](https://github.com/langchain-ai/langsmith-python/compare/v0.18.0...v0.18.1) (2026-12-21)
+
+
+### Features
+
+* **agentplatform:** add, list and remove federated logins on agent environments ([57af878](https://github.com/langchain-ai/langsmith-python/commit/57af87847373d501b974fae2641737a38e7a9ce4))
+* **agentplatform:** recognise a federated caller as its agent at the gateways ([c599668](https://github.com/langchain-ai/langsmith-python/commit/c599668242d448b4a79a63507bae007f6451cc97))
+* **annotation-queues:** delete queue items by run ID ([b0e280b](https://github.com/langchain-ai/langsmith-python/commit/b0e280b691f1974b7de19a45606bc62ed485b772))
+* **annotation-queues:** expose queue reviewers in the SDKs, CLI and MCP ([dbdaa8a](https://github.com/langchain-ai/langsmith-python/commit/dbdaa8af2dc872e96c954c0814725e0fa4e8ff4d))
+* **byoc:** let GCP data planes name a customer image registry at creation ([b5e25b0](https://github.com/langchain-ai/langsmith-python/commit/b5e25b0a0fde16bcb42ca15c930d4f60ab5f9f81))
+* **cli:** add projects update-v2 and deprecate projects update ([faf5292](https://github.com/langchain-ai/langsmith-python/commit/faf5292b173e7ad09dc10eb7c1c8b47bffb9dd50))
+* **cli:** expose audit logs in the SDKs, CLI and MCP catalog ([abca895](https://github.com/langchain-ai/langsmith-python/commit/abca8959407959d73ee664efb99e6274f8be411e))
+* **cli:** expose run rule create as evaluators create-rule ([ad74aff](https://github.com/langchain-ai/langsmith-python/commit/ad74aff992ee24eccc3561fe29fd26df79b678f8))
+* **cli:** expose the runs users query in the SDKs, CLI and MCP catalog ([da15e34](https://github.com/langchain-ai/langsmith-python/commit/da15e34d66010d798e30f5bb31e4733314e8ff60))
+* **fleet:** show agents shared across workspaces ([494777a](https://github.com/langchain-ai/langsmith-python/commit/494777a289afc78ab6191371fb891fe20d805b63))
+* **sandboxes:** run a startup command on every boot without memory ([1feb5e5](https://github.com/langchain-ai/langsmith-python/commit/1feb5e55c425b80df51deabb0217272dc1fb4c27))
+* **sandboxes:** stdin, kill and kill_on_disconnect on the exec SSE stream; client.sandboxes streams over SSE only ([7979a4c](https://github.com/langchain-ai/langsmith-python/commit/7979a4ca82b4cd297fc372139176a6953c81ef7f))
+* **sandboxes:** support shared RWX mounts for CladeFS volumes ([192d72e](https://github.com/langchain-ai/langsmith-python/commit/192d72e74f2b550d44a088e6e6d5a58034f5566f))
+* **saved-views:** add a cursor-paginated v2 list of a project's saved views ([59486d8](https://github.com/langchain-ai/langsmith-python/commit/59486d807f14a47addd7a96938c194b87fd22235))
+* **sdk:** add an opt-in result cache to the Python secret anonymizer ([7ad260b](https://github.com/langchain-ai/langsmith-python/commit/7ad260b5f32edd60dc5160fa3bf984220c1ec8fc))
+* **sdk:** make the Python secret anonymizer cache limit configurable ([6cc995a](https://github.com/langchain-ai/langsmith-python/commit/6cc995a3beac89bac2c7c504135ae0cb26ac3ea8))
+* **sdks:** move legacy annotation queue methods to the items endpoints ([ff2782f](https://github.com/langchain-ai/langsmith-python/commit/ff2782f8583b2e868c68616bedf63f02985747e3))
+
+
+### Bug Fixes
+
+* **fleet:** enforce ownership, inventory, and grant cleanup boundaries ([c249c9b](https://github.com/langchain-ai/langsmith-python/commit/c249c9b241e7cb69b46fbf3c22dff5dc2cd16aa6))
+* **sdk:** close async clients owned by converted sandboxes ([f379b4e](https://github.com/langchain-ai/langsmith-python/commit/f379b4e79c57a489517ee74e560d948b6add76b5))
+* **sdk:** exclude replica endpoints from trace metadata ([d00afc6](https://github.com/langchain-ai/langsmith-python/commit/d00afc6e0ca74df19ca2acaa789418def907ab88))
+
+
+### Performance Improvements
+
+* **sdk:** enable secret anonymizer caching by default ([ef29e32](https://github.com/langchain-ai/langsmith-python/commit/ef29e3240f531e23863ed2c95413153ce44c87b0))
+
+
+### Documentation
+
+* use v2 filters in query API references ([f717e25](https://github.com/langchain-ai/langsmith-python/commit/f717e251d374c81ba5cdc97dc36779d551311319))
+
+## [0.18.0](https://github.com/langchain-ai/langsmith-python/compare/v0.17.0...v0.18.0) (2026-12-17)
+
+
+### ⚠ BREAKING CHANGES
+
+* **sdk:** sandboxes on the main LangSmith client; deprecate SandboxClient
+
+### Features
+
+* chart thread evaluator feedback on coding agent overviews ([536ba49](https://github.com/langchain-ai/langsmith-python/commit/536ba49b9eacb6df5cff50e4ed1b6bfe0c17c137))
+* **sandboxes:** 7-day sandbox memory lifetime, enforced per workspace by flag, warn-only by default ([4a0254c](https://github.com/langchain-ai/langsmith-python/commit/4a0254cfcd7dbf915221b7c4776d089abddebccd))
+* **sandboxes:** serve download links from a stored copy behind a 16-character token ([bc3d030](https://github.com/langchain-ai/langsmith-python/commit/bc3d030133a192cdffd40f8bd19ebeea3889e0f3))
+* **sdk:** sandboxes on the main LangSmith client; deprecate SandboxClient ([1888ec8](https://github.com/langchain-ai/langsmith-python/commit/1888ec81bb07708dec4e739678f1bc2e7b2b45b7))
+* show elapsed duration in the Threads table ([52dad85](https://github.com/langchain-ai/langsmith-python/commit/52dad85cc95b1e0111658a3dad8dcf9b30cd0f99))
+
+
+### Documentation
+
+* **sandboxes:** backtick placeholder URLs in API field descriptions ([0c7903c](https://github.com/langchain-ai/langsmith-python/commit/0c7903ca543b38558f11843e23c8512094819e1d))
+
+
+### Build System
+
+* **python-sdk:** bump uuid-utils to 1.3.0 with UUIDv7 compatibility ([6fc9118](https://github.com/langchain-ai/langsmith-python/commit/6fc911884e925c61e4b1fbcf3f1801aabe3045b6))
+
+## [0.17.0](https://github.com/langchain-ai/langsmith-python/compare/v0.16.12...v0.17.0) (2026-12-16)
+
+
+### ⚠ BREAKING CHANGES
+
+* **annotation-queues:** items.list returns ItemsBidirectionalCursorGetPagination instead of ItemsCursorGetPagination in Python, TypeScript and Go
+* **runs:** cursor-paginate GET /v2/traces/{trace_id}/runs [closes LSO-5055]
+
+### Features
+
+* **annotation-queues:** expose previous_cursor on items.list pages ([26858af](https://github.com/langchain-ai/langsmith-python/commit/26858af19ab982ca684f379df9da246aa1b89693))
+* **annotation-queues:** items.list returns ItemsBidirectionalCursorGetPagination instead of ItemsCursorGetPagination in Python, TypeScript and Go ([26858af](https://github.com/langchain-ai/langsmith-python/commit/26858af19ab982ca684f379df9da246aa1b89693))
+* **byoc:** set an AWS custom domain on data plane creation ([896685d](https://github.com/langchain-ai/langsmith-python/commit/896685d0741364b6f12284387078df3968810b9c))
+* **byoc:** show GCP custom domain DNS records in the API and UI ([ef48959](https://github.com/langchain-ai/langsmith-python/commit/ef4895956684344f6920bfcf85477cab2062606e))
+* **cli:** expose organization model prices in the SDKs, CLI and MCP catalog ([aa25def](https://github.com/langchain-ai/langsmith-python/commit/aa25deffaaf9c91522734a4343e5ec77b1a708dc))
+* **cli:** expose project end users in the SDKs, CLI and MCP catalog ([9a6e144](https://github.com/langchain-ai/langsmith-python/commit/9a6e144c19f7dbd50f64eb7d22a4765ffea25bd8))
+* **cli:** expose prompt repos and commits in the CLI and MCP catalog ([b8a0af1](https://github.com/langchain-ai/langsmith-python/commit/b8a0af1308b7956c3dcccb25bdbf64149e935d93))
+* **cli:** expose user groups in the SDKs, CLI and MCP catalog ([eb2b74e](https://github.com/langchain-ai/langsmith-python/commit/eb2b74ef30323c414883c1f8372d7bd6f76805a8))
+* **evaluators:** create raven-1 trajectory model evaluators in one API call ([f686743](https://github.com/langchain-ai/langsmith-python/commit/f6867437e8c07a81433a87038a0c0b36416ea377))
+* **fleet:** publish agent and thread operations and generate them in the SDKs ([ac69593](https://github.com/langchain-ai/langsmith-python/commit/ac6959381485875856edc579479cd37a27528a6f))
+* record which rule added each annotation queue item ([9540a92](https://github.com/langchain-ai/langsmith-python/commit/9540a92bd41e8e73c387cc4b6b65a607d59da89d))
+* Report experiment webhook support and set SDK end_time ([56b5d68](https://github.com/langchain-ai/langsmith-python/commit/56b5d686b5e798d2a8ac760e8de53d334f15c150))
+* **run-rules:** turn off rules whose saved filter SmithDB rejects [closes LSO-5316] ([f14364a](https://github.com/langchain-ai/langsmith-python/commit/f14364acb2dd81515afc5aeff0d6a1f78f98d7a3))
+* **runs:** cursor-paginate GET /v2/traces/{trace_id}/runs [closes LSO-5055] ([6eb0a31](https://github.com/langchain-ai/langsmith-python/commit/6eb0a311a5c348cf04798c2f79facbb18c41acc5))
+* **sandboxes:** support regional endpoints for GCS mounts ([48df91f](https://github.com/langchain-ai/langsmith-python/commit/48df91f087ff4d731ae904dd7acc332f85008ebe))
+* **smithdb:** support PostgreSQL extended queries in the gateway ([b5e00d5](https://github.com/langchain-ai/langsmith-python/commit/b5e00d5f1112e1ad4238e45ff1f8f04372de4237))
+
+
+### Bug Fixes
+
+* **python-sdk:** validate scores against explicit feedback configs ([bbb5289](https://github.com/langchain-ai/langsmith-python/commit/bbb5289eca9ad4ffad39cc2a42e56c36a23643f6))
+* **sdk:** reject non-mcp servers in wrap_mcp_server ([ae51c9b](https://github.com/langchain-ai/langsmith-python/commit/ae51c9b53c2e48a661952543c4ad002a0a600a41))
+
+
+### Performance Improvements
+
+* **sdk:** record async spans on the event loop when traces are batched ([7b7c661](https://github.com/langchain-ai/langsmith-python/commit/7b7c661008a06d0baa5711ba900cd22ab2b16e19))
+
+
+### Build System
+
+* **deps-dev:** bump the minor-and-patch group in /sdks/python with 2 updates ([aaece3a](https://github.com/langchain-ai/langsmith-python/commit/aaece3a75861c31a4cbeff36ef1bc01a4195204b))
+* **deps-dev:** bump types-tqdm from 4.70.0.20261106 to 4.70.0.20261204 in /sdks/python ([7703f49](https://github.com/langchain-ai/langsmith-python/commit/7703f49cd783ea43d058a9aaabdcc07eb1474b45))
+* **deps:** bump the minor-and-patch group in /sdks/python with 3 updates ([ec690aa](https://github.com/langchain-ai/langsmith-python/commit/ec690aa4f089f176c2091bb6b8c99dfddeff67ea))
+
 ## [0.16.12](https://github.com/langchain-ai/langsmith-python/compare/v0.16.11...v0.16.12) (2026-12-10)
 
 

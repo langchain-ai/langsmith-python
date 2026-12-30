@@ -106,6 +106,10 @@ class SessionState:
     # Root LangSmith run used for parenting root-level hook spans.
     root_run: Optional[RunTree] = None
 
+    # Whether the latest query or response runs with tracing enabled. Hooks
+    # skip their spans when it is off; set before the response's root exists.
+    tracing_enabled: bool = True
+
     # Key: tool_use_id → ended tool run, not patched yet.
     # Filled only with ``capture_hook_outputs``; patched once the transcript
     # has been read for hook outputs.
@@ -238,8 +242,8 @@ async def user_prompt_submit_hook(
 ) -> "HookJSONOutput":
     """Record the transcript path as soon as a prompt is submitted.
 
-    Injected only with ``capture_hook_outputs``, so hook outputs are found on
-    responses that call no tool.
+    Injected on every traced client, so hook outputs are found on responses
+    that call no tool, even when ``capture_hook_outputs`` is turned on later.
     """
     session = _session_for_hook()
     transcript_path = dict(input_data).get("transcript_path")

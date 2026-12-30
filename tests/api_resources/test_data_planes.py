@@ -56,6 +56,10 @@ class TestDataPlanes:
                 "public_subnet_ids": ["string"],
                 "vpc_id": "vpc_id",
             },
+            custom_domain={
+                "certificate_arn": "certificate_arn",
+                "hostname": "hostname",
+            },
             customer_managed_keys={
                 "key_arn": "key_arn",
                 "service_key_arns": {"foo": "string"},
@@ -133,6 +137,8 @@ class TestDataPlanes:
             custom_hostname="custom_hostname",
             private_link=True,
             public_load_balancer=True,
+            sandboxes_enabled=True,
+            tier="PROD",
         )
         assert_matches_type(DataPlane, data_plane, path=["response"])
 
@@ -195,6 +201,10 @@ class TestDataPlanes:
             byoiam_enabled=True,
             certificate_secret_id="certificate_secret_id",
             custom_hostname="custom_hostname",
+            image_registry={
+                "location": "location",
+                "repository_id": "repository_id",
+            },
             mtu_bytes=0,
             public_load_balancer=True,
             sandboxes_enabled=True,
@@ -480,6 +490,10 @@ class TestAsyncDataPlanes:
                 "public_subnet_ids": ["string"],
                 "vpc_id": "vpc_id",
             },
+            custom_domain={
+                "certificate_arn": "certificate_arn",
+                "hostname": "hostname",
+            },
             customer_managed_keys={
                 "key_arn": "key_arn",
                 "service_key_arns": {"foo": "string"},
@@ -557,6 +571,8 @@ class TestAsyncDataPlanes:
             custom_hostname="custom_hostname",
             private_link=True,
             public_load_balancer=True,
+            sandboxes_enabled=True,
+            tier="PROD",
         )
         assert_matches_type(DataPlane, data_plane, path=["response"])
 
@@ -619,6 +635,10 @@ class TestAsyncDataPlanes:
             byoiam_enabled=True,
             certificate_secret_id="certificate_secret_id",
             custom_hostname="custom_hostname",
+            image_registry={
+                "location": "location",
+                "repository_id": "repository_id",
+            },
             mtu_bytes=0,
             public_load_balancer=True,
             sandboxes_enabled=True,

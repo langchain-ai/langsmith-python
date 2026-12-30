@@ -366,9 +366,7 @@ if TYPE_CHECKING:
         AsyncPublicResource,
     )
     from langsmith.resources.runs import AsyncRunsResource
-    from langsmith.resources.sandboxes.sandboxes import (
-        AsyncSandboxesResource,
-    )
+    from langsmith.sandbox._async_client import AsyncSandboxes
     from langsmith.resources.sessions import AsyncSessionsResource
     from langsmith.resources.threads import AsyncThreadsResource
     from langsmith.resources.traces import AsyncTracesResource
@@ -803,6 +801,15 @@ def _check_feedback_session_id(info: ls_schemas.LangSmithInfo) -> None:
     )
 
 
+def _warn_token_without_session_id() -> None:
+    warnings.warn(
+        "Pass session_id when creating a presigned feedback token. Without it, the token may"
+        " stop accepting feedback a few hours after the run.",
+        ls_utils.LangSmithWarning,
+        stacklevel=3,
+    )
+
+
 def _check_feedback_target(
     run_id: Optional[ID_TYPE],
     project_id: Optional[ID_TYPE],
@@ -872,6 +879,35 @@ def _as_uuid(value: ID_TYPE, var: Optional[str] = None) -> uuid.UUID:
         raise ls_utils.LangSmithUserError(f"{var} must be a valid UUID or UUID string. Got {value}") from e
 
 
+def _check_share_ids(session_id: Optional[ID_TYPE], trace_id: Optional[ID_TYPE]) -> Optional[tuple[str, str]]:
+    """Return both ids when given, None when neither is, and raise on only one."""
+    if session_id is None and trace_id is None:
+        return None
+    if session_id is None or trace_id is None:
+        raise ValueError("session_id and trace_id must be passed together.")
+    return str(_as_uuid(session_id, "session_id")), str(_as_uuid(trace_id, "trace_id"))
+
+
+def _check_share_ids_missing(info: ls_schemas.LangSmithInfo, method: str) -> None:
+    """Raise on SmithDB-only deployments, warn elsewhere.
+
+    Call only when neither ``session_id`` nor ``trace_id`` is given.
+    """
+    if get_query_backend(info.instance_flags) == QueryBackend.SMITHDB_ONLY:
+        raise ValueError(
+            f"session_id and trace_id must be provided to {method}():"
+            " this deployment cannot locate the run without them. See"
+            " https://docs.langchain.com/langsmith/smithdb-sdk-migration-feedback#share-and-read-public-runs"
+        )
+    warnings.warn(
+        f"Calling {method}() without session_id and trace_id is deprecated and will"
+        " stop working in a future release. See"
+        " https://docs.langchain.com/langsmith/smithdb-sdk-migration-feedback#share-and-read-public-runs",
+        ls_utils.LangSmithWarning,
+        stacklevel=4,  # past the decorator
+    )
+
+
 def _serialize_run_key(run: ls_schemas.RunKey, index: int) -> dict[str, str]:
     """Build the JSON body for one `runs` entry of `add_runs_to_annotation_queue`.
 
@@ -895,6 +931,30 @@ def _serialize_run_key(run: ls_schemas.RunKey, index: int) -> dict[str, str]:
             )
         )
     return body
+
+
+_AQ_ITEMS_MAX_PER_REQUEST = 100
+
+
+def _supports_annotation_queue_items(instance_flags: Optional[dict[str, Any]]) -> bool:
+    return (instance_flags or {}).get("annotation_queue_run_methods_on_items_supported") is True
+
+
+def _annotation_queue_item_batches(
+    *,
+    run_ids: Optional[list[ID_TYPE]],
+    runs: Optional[Sequence[ls_schemas.RunKey]],
+) -> list[list[dict[str, str]]]:
+    """Build `POST .../items` bodies for `add_runs_to_annotation_queue`, at most 100 items each."""
+    if runs is not None:
+        items = [{"item_type": "RUN", **_serialize_run_key(run, i)} for i, run in enumerate(runs)]
+    else:
+        items = [
+            {"item_type": "RUN", "run_id": str(_as_uuid(id_, f"run_ids[{i}]"))} for i, id_ in enumerate(run_ids or [])
+        ]
+    return [
+        items[start : start + _AQ_ITEMS_MAX_PER_REQUEST] for start in range(0, len(items), _AQ_ITEMS_MAX_PER_REQUEST)
+    ]
 
 
 @typing.overload
@@ -1059,6 +1119,7 @@ class Client:
         "_profile_auth_headers",
         "_langsmith_api",
         "_langsmith_api_sync",
+        "_sandboxes",
         "_session_provided",
     ]
 
@@ -1072,6 +1133,7 @@ class Client:
     _profile_auth_headers: dict[str, str]
     _langsmith_api: Optional[LangsmithOpenAPIClient]
     _langsmith_api_sync: Optional[SyncLangsmithOpenAPIClient]
+    _sandboxes: Optional[AsyncSandboxes]
     _session_provided: bool
 
     def __init__(
@@ -1594,6 +1656,7 @@ class Client:
 
         self._langsmith_api = None
         self._langsmith_api_sync = None
+        self._sandboxes = None
 
     # ------------------------------------------------------------------
     # Stainless v2 resource accessors
@@ -1610,48 +1673,54 @@ class Client:
             pool=self._timeout[0],
         )
 
-    def _get_langsmith_api(self) -> LangsmithOpenAPIClient:
-        if self._langsmith_api is None:
-            base_url = _get_openapi_base_url(self.api_url)
-            timeout = self._openapi_timeout()
-            http_client = None
-            if self._session_provided:
-                http_client = _AsyncHttpxClientWrapper(
-                    base_url=base_url,
-                    timeout=timeout,
-                    **_httpx_kwargs_from_session(self.session),
-                )
-            self._langsmith_api = LangsmithOpenAPIClient(
-                header_provider=self._aget_openapi_headers,
-                api_key=self._api_key,
-                tenant_id=str(self._workspace_id) if self._workspace_id else None,
+    def _new_langsmith_api(self) -> LangsmithOpenAPIClient:
+        base_url = _get_openapi_base_url(self.api_url)
+        timeout = self._openapi_timeout()
+        http_client = None
+        if self._session_provided:
+            http_client = _AsyncHttpxClientWrapper(
                 base_url=base_url,
                 timeout=timeout,
-                default_headers=_openapi_auth._normalize_headers(self._headers) or None,
-                http_client=http_client,
+                **_httpx_kwargs_from_session(self.session),
             )
+        return LangsmithOpenAPIClient(
+            header_provider=self._aget_openapi_headers,
+            api_key=self._api_key,
+            tenant_id=str(self._workspace_id) if self._workspace_id else None,
+            base_url=base_url,
+            timeout=timeout,
+            default_headers=_openapi_auth._normalize_headers(self._headers) or None,
+            http_client=http_client,
+        )
+
+    def _get_langsmith_api(self) -> LangsmithOpenAPIClient:
+        if self._langsmith_api is None:
+            self._langsmith_api = self._new_langsmith_api()
         return self._langsmith_api
+
+    def _new_langsmith_api_sync(self) -> SyncLangsmithOpenAPIClient:
+        base_url = _get_openapi_base_url(self.api_url)
+        timeout = self._openapi_timeout()
+        http_client = None
+        if self._session_provided:
+            http_client = _SyncHttpxClientWrapper(
+                base_url=base_url,
+                timeout=timeout,
+                **_httpx_kwargs_from_session(self.session),
+            )
+        return SyncLangsmithOpenAPIClient(
+            header_provider=self._current_openapi_headers,
+            api_key=self._api_key,
+            tenant_id=str(self._workspace_id) if self._workspace_id else None,
+            base_url=base_url,
+            timeout=timeout,
+            default_headers=_openapi_auth._normalize_headers(self._headers) or None,
+            http_client=http_client,
+        )
 
     def _get_langsmith_api_sync(self) -> SyncLangsmithOpenAPIClient:
         if self._langsmith_api_sync is None:
-            base_url = _get_openapi_base_url(self.api_url)
-            timeout = self._openapi_timeout()
-            http_client = None
-            if self._session_provided:
-                http_client = _SyncHttpxClientWrapper(
-                    base_url=base_url,
-                    timeout=timeout,
-                    **_httpx_kwargs_from_session(self.session),
-                )
-            self._langsmith_api_sync = SyncLangsmithOpenAPIClient(
-                header_provider=self._current_openapi_headers,
-                api_key=self._api_key,
-                tenant_id=str(self._workspace_id) if self._workspace_id else None,
-                base_url=base_url,
-                timeout=timeout,
-                default_headers=_openapi_auth._normalize_headers(self._headers) or None,
-                http_client=http_client,
-            )
+            self._langsmith_api_sync = self._new_langsmith_api_sync()
         return self._langsmith_api_sync
 
     def _current_openapi_headers(self) -> dict[str, str]:
@@ -1676,10 +1745,32 @@ class Client:
         return self._get_langsmith_api().online_evaluators
 
     @property
-    def sandboxes(self) -> AsyncSandboxesResource:
-        """Access the sandboxes resource (registries, snapshots, boxes)."""
+    def sandboxes(self) -> AsyncSandboxes:
+        """Sandboxes of this deployment: create and run them, snapshots, registries.
+
+        Async, like this client's other generated resources (``runs``,
+        ``datasets``, ...). It offers the methods of ``langsmith.sandbox``
+        (``sandbox()``, ``create_sandbox()``, ``create_snapshot()``, ...) on
+        top of the generated sandbox API resources (``boxes``, ``snapshots``,
+        ``volumes``, ``registries``, ...), all with this client's endpoint,
+        workspace and credentials.
+
+        For sync code use ``client.sandboxes.to_sync()`` or
+        ``langsmith.sandbox.Sandboxes(client=client)``.
+
+        Example:
+            async with await client.sandboxes.sandbox() as sandbox:
+                print((await sandbox.run("python --version")).stdout)
+
+            with client.sandboxes.to_sync().sandbox() as sandbox:
+                print(sandbox.run("python --version").stdout)
+        """
         _check_backend_version(self.info.version, min_version="0.16.0")
-        return self._get_langsmith_api().sandboxes
+        if self._sandboxes is None:
+            from langsmith.sandbox._async_client import AsyncSandboxes
+
+            self._sandboxes = AsyncSandboxes(client=self)
+        return self._sandboxes
 
     @property
     def datasets(self) -> AsyncDatasetsResource:
@@ -4851,7 +4942,14 @@ class Client:
         + "See https://docs.langchain.com/langsmith/smithdb-sdk-migration-feedback"
         "#share-and-read-public-runs for the migration guide."
     )
-    def share_run(self, run_id: ID_TYPE, *, share_id: Optional[ID_TYPE] = None) -> str:
+    def share_run(
+        self,
+        run_id: ID_TYPE,
+        *,
+        share_id: Optional[ID_TYPE] = None,
+        session_id: Optional[ID_TYPE] = None,
+        trace_id: Optional[ID_TYPE] = None,
+    ) -> str:
         """Get a share link for a run.
 
         .. admonition:: Deprecated
@@ -4862,13 +4960,23 @@ class Client:
 
         Args:
             run_id (Union[UUID, str]): The ID of the run to share.
-            share_id (Optional[Union[UUID, str]]): Custom share ID.
-                If not provided, a random UUID will be generated.
+            share_id (Optional[Union[UUID, str]]): Ignored. The server always
+                generates the share token.
+            session_id (Optional[Union[UUID, str]]): The ID of the run's project.
+                Pass it with ``trace_id``. Required on SmithDB-only deployments,
+                and omitting it warns elsewhere.
+            trace_id (Optional[Union[UUID, str]]): The ID of the run's trace (its root
+                run). Pass it with ``session_id``.
 
         Returns:
-            str: The URL of the shared run.
+            str: The URL of the shared run. A child run shares its whole trace.
         """
         run_id_ = _as_uuid(run_id, "run_id")
+        if ids := _check_share_ids(session_id, trace_id):
+            _check_backend_version(self.info.version, min_version="0.16.0")
+            share = self._get_langsmith_api_sync().runs.share.create(str(run_id_), session_id=ids[0], trace_id=ids[1])
+            return f"{self._host_url}/public/{share.share_token}/r"
+        _check_share_ids_missing(self.info, "share_run")
         data = {
             "run_id": str(run_id_),
             "share_token": share_id or str(uuid.uuid4()),
@@ -4890,7 +4998,13 @@ class Client:
         + "See https://docs.langchain.com/langsmith/smithdb-sdk-migration-feedback"
         "#share-and-read-public-runs for the migration guide."
     )
-    def unshare_run(self, run_id: ID_TYPE) -> None:
+    def unshare_run(
+        self,
+        run_id: ID_TYPE,
+        *,
+        session_id: Optional[ID_TYPE] = None,
+        trace_id: Optional[ID_TYPE] = None,
+    ) -> None:
         """Delete share link for a run.
 
         .. admonition:: Deprecated
@@ -4901,13 +5015,25 @@ class Client:
 
         Args:
             run_id (Union[UUID, str]): The ID of the run to unshare.
+            session_id (Optional[Union[UUID, str]]): The ID of the run's project.
+                Pass it with ``trace_id``. Required on SmithDB-only deployments,
+                and omitting it warns elsewhere.
+            trace_id (Optional[Union[UUID, str]]): The ID of the run's trace (its root
+                run). Pass it with ``session_id``.
 
         Returns:
             None
         """
+        run_id_ = _as_uuid(run_id, "run_id")
+        if ids := _check_share_ids(session_id, trace_id):
+            _check_backend_version(self.info.version, min_version="0.16.0")
+            # The share link belongs to the trace, so v2 deletes it by trace id.
+            self._get_langsmith_api_sync().runs.share.delete(ids[1], session_id=ids[0])
+            return
+        _check_share_ids_missing(self.info, "unshare_run")
         response = self.request_with_retries(
             "DELETE",
-            f"/runs/{_as_uuid(run_id, 'run_id')}/share",
+            f"/runs/{run_id_}/share",
             headers=self._headers,
         )
         ls_utils.raise_for_status_with_text(response)
@@ -4946,8 +5072,22 @@ class Client:
             return None
         return f"{self._host_url}/public/{result['share_token']}/r"
 
+    @_deprecated(
+        "run_is_shared() is deprecated and will be removed after Feb 15, 2027. "
+        'Use client.runs.retrieve(selects=["SHARE_URL"]) instead. '
+        + _SYNC_HINT
+        + "See https://docs.langchain.com/langsmith/smithdb-sdk-migration-feedback"
+        "#share-and-read-public-runs for the migration guide."
+    )
     def run_is_shared(self, run_id: ID_TYPE) -> bool:
         """Get share state for a run.
+
+        .. admonition:: Deprecated
+
+            Use :meth:`langsmith.Client.runs.retrieve` with ``selects=["SHARE_URL"]`` instead.
+            The run is shared when ``share_url`` is set.
+            See https://docs.langchain.com/langsmith/smithdb-sdk-migration-feedback#share-and-read-public-runs for the migration guide.
+            Will be removed after Feb 15, 2027.
 
         Args:
             run_id (Union[UUID, str]): The ID of the run.
@@ -8525,6 +8665,8 @@ class Client:
         expiration: Optional[datetime.datetime | datetime.timedelta] = None,
         feedback_config: Optional[ls_schemas.FeedbackConfig] = None,
         feedback_id: Optional[ID_TYPE] = None,
+        session_id: Optional[ID_TYPE] = None,
+        start_time: Optional[datetime.datetime] = None,
     ) -> ls_schemas.FeedbackIngestToken:
         """Create a pre-signed URL to send feedback data to.
 
@@ -8547,15 +8689,22 @@ class Client:
                 or distribution over categorical values.
             feedback_id (Optional[Union[UUID, str]): The ID of the feedback to create. If not provided, a new
                 feedback will be created.
+            session_id (Optional[Union[UUID, str]]): The session (project) ID of the run. Recommended: without
+                it, the token may stop accepting feedback a few hours after the run.
+            start_time (Optional[datetime]): The start time of the run. Better performance if provided.
 
         Returns:
             FeedbackIngestToken: The pre-signed URL for uploading feedback data.
         """
+        if session_id is None:
+            _warn_token_without_session_id()
         body: dict[str, Any] = {
             "run_id": run_id,
             "feedback_key": feedback_key,
             "feedback_config": feedback_config,
             "id": feedback_id or str(uuid.uuid4()),
+            "session_id": session_id,
+            "start_time": start_time,
         }
         if expiration is None:
             body["expires_in"] = ls_schemas.TimeDeltaInput(
@@ -8589,6 +8738,8 @@ class Client:
         *,
         expiration: Optional[datetime.datetime | datetime.timedelta] = None,
         feedback_configs: Optional[Sequence[Optional[ls_schemas.FeedbackConfig]]] = None,
+        session_id: Optional[ID_TYPE] = None,
+        start_time: Optional[datetime.datetime] = None,
     ) -> Sequence[ls_schemas.FeedbackIngestToken]:
         """Create a pre-signed URL to send feedback data to.
 
@@ -8609,6 +8760,9 @@ class Client:
                 this defines how the metric should be interpreted,
                 such as a continuous score (w/ optional bounds),
                 or distribution over categorical values.
+            session_id (Optional[Union[UUID, str]]): The session (project) ID of the run. Recommended: without
+                it, the token may stop accepting feedback a few hours after the run.
+            start_time (Optional[datetime]): The start time of the run. Better performance if provided.
 
         Returns:
             Sequence[FeedbackIngestToken]: The pre-signed URL for uploading feedback data.
@@ -8618,6 +8772,8 @@ class Client:
             raise ValueError("The length of feedback_keys and feedback_configs must be the same.")
         if not feedback_configs:
             feedback_configs = [None] * len(feedback_keys)
+        if session_id is None:
+            _warn_token_without_session_id()
         # build expiry option
         expires_in, expires_at = None, None
         if expiration is None:
@@ -8645,6 +8801,8 @@ class Client:
                     "feedback_config": feedback_config,
                     "expires_in": expires_in,
                     "expires_at": expires_at,
+                    "session_id": session_id,
+                    "start_time": start_time,
                 }
                 for feedback_key, feedback_config in zip(feedback_keys, feedback_configs)
             ]
@@ -9363,8 +9521,14 @@ class Client:
         Returns:
             None
         """
-        if runs is not None and run_ids is not None:
+        if (runs is None) == (run_ids is None):
             raise ls_utils.LangSmithUserError("Provide exactly one of `runs` or `run_ids`.")
+        if _supports_annotation_queue_items(self.info.instance_flags):
+            path = _platform_path(self.api_url, f"annotation-queues/{_as_uuid(queue_id, 'queue_id')}/items")
+            for batch in _annotation_queue_item_batches(run_ids=run_ids, runs=runs):
+                response = self.request_with_retries("POST", path, json={"items": batch})
+                ls_utils.raise_for_status_with_text(response)
+            return
         json_body: Union[list[str], list[dict[str, str]]]
         if runs is not None:
             path = f"/annotation-queues/{_as_uuid(queue_id, 'queue_id')}/runs/by-key"
@@ -9400,6 +9564,14 @@ class Client:
         Returns:
             None
         """
+        if _supports_annotation_queue_items(self.info.instance_flags):
+            response = self.request_with_retries(
+                "POST",
+                _platform_path(self.api_url, f"annotation-queues/{_as_uuid(queue_id, 'queue_id')}/items/delete"),
+                json={"run_ids": [str(_as_uuid(run_id, "run_id"))]},
+            )
+            ls_utils.raise_for_status_with_text(response)
+            return
         response = self.request_with_retries(
             "DELETE",
             f"/annotation-queues/{_as_uuid(queue_id, 'queue_id')}/runs/{_as_uuid(run_id, 'run_id')}",
@@ -10587,7 +10759,10 @@ class Client:
         Calls :meth:`cleanup` to drain pending traces and stop background
         threads, then closes the underlying ``requests.Session`` and
         unregisters the ``atexit`` handler so the session is not pinned in
-        memory for the remainder of the process lifetime.
+        memory for the remainder of the process lifetime. Also closes the
+        sync generated API client: a ``langsmith.sandbox.Sandboxes`` or other
+        sync resource taken from this client before the call must not be used
+        after it; take a new one.
 
         Safe to call multiple times.
 
@@ -10613,6 +10788,17 @@ class Client:
                 close_session(session)
             except Exception as e:
                 logger.warning("Error closing client session: %s", e)
+        # The sync generated API client has a connection pool of its own. This
+        # client builds a new one when next asked for it, as the session above
+        # reconnects, but a resource or ``Sandboxes`` taken before this call keeps
+        # the closed one. The async one (``runs``, ``sandboxes``, ...) can only be
+        # closed from its event loop.
+        api_sync, self._langsmith_api_sync = self._langsmith_api_sync, None
+        if api_sync is not None:
+            try:
+                api_sync.close()
+            except Exception as e:
+                logger.warning("Error closing generated API client: %s", e)
 
     @overload
     def evaluate(

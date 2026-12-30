@@ -14,12 +14,14 @@ __all__ = [
     "AwsDataPlaneCreateRequestByoiam",
     "AwsDataPlaneCreateRequestByoiamResourceNames",
     "AwsDataPlaneCreateRequestByovpc",
+    "AwsDataPlaneCreateRequestCustomDomain",
     "AwsDataPlaneCreateRequestCustomerManagedKeys",
     "AwsDataPlaneCreateRequestIngress",
     "AzureDataPlaneCreateRequest",
     "AzureDataPlaneCreateRequestAdditionalTag",
     "AzureDataPlaneCreateRequestByoiam",
     "GcpDataPlaneCreateRequest",
+    "GcpDataPlaneCreateRequestImageRegistry",
 ]
 
 
@@ -60,6 +62,12 @@ class AwsDataPlaneCreateRequest(TypedDict, total=False):
     """BYOVPC deploys into an existing customer VPC instead of creating one.
 
     vpc_cidr must then be omitted.
+    """
+
+    custom_domain: AwsDataPlaneCreateRequestCustomDomain
+    """CustomDomain serves the data plane at a customer hostname.
+
+    It cannot change after creation.
     """
 
     customer_managed_keys: AwsDataPlaneCreateRequestCustomerManagedKeys
@@ -173,6 +181,26 @@ class AwsDataPlaneCreateRequestByovpc(TypedDict, total=False):
     """VPCID is the ID of the existing VPC, for example vpc-0123456789abcdef0."""
 
 
+class AwsDataPlaneCreateRequestCustomDomain(TypedDict, total=False):
+    """CustomDomain serves the data plane at a customer hostname.
+
+    It cannot change after creation.
+    """
+
+    certificate_arn: Required[str]
+    """
+    CertificateARN is an ISSUED ACM certificate for hostname and \\**.hostname, in the
+    data plane region and role_arn account, tagged managed_by=langsmith.
+    """
+
+    hostname: Required[str]
+    """Hostname, such as langsmith.example.com.
+
+    Point it and \\**.hostname at the load balancer. LangSmith creates no public DNS
+    records.
+    """
+
+
 class AwsDataPlaneCreateRequestCustomerManagedKeys(TypedDict, total=False):
     """CustomerManagedKeys encrypts data plane storage with customer-managed KMS keys."""
 
@@ -272,6 +300,20 @@ class AzureDataPlaneCreateRequest(TypedDict, total=False):
     Defaults to false. When true on AWS with byovpc, public_subnet_ids is required.
     """
 
+    sandboxes_enabled: bool
+    """SandboxesEnabled deploys LangSmith sandboxes in the data plane.
+
+    Defaults to false: an idle sandbox host is one node that runs all the time.
+    """
+
+    tier: Literal["PROD", "DEV"]
+    """Tier selects the initial size and availability of the data plane.
+
+    PROD adds a zone-redundant PostgreSQL standby where the region supports it. DEV
+    is smaller and not highly available. Defaults to PROD. The tier applies only at
+    creation and is not returned when the data plane is read.
+    """
+
 
 class AzureDataPlaneCreateRequestAdditionalTag(TypedDict, total=False):
     key: Required[str]
@@ -346,6 +388,18 @@ class GcpDataPlaneCreateRequest(TypedDict, total=False):
     change after creation. Omit it for <data plane ID>.<LangSmith BYOC zone>.
     """
 
+    image_registry: GcpDataPlaneCreateRequestImageRegistry
+    """
+    ImageRegistry is an Artifact Registry Docker repository in gcp_project_id that
+    LangSmith copies its images into, for the data plane to pull them from. The
+    customer creates it. With byoiam_enabled, the customer also creates the
+    langsmith-image-mirror service account and gives it
+    roles/artifactregistry.writer on the repository; otherwise LangSmith grants
+    that. LangSmith never deletes images from it. Until a rollout first copies the
+    images, the data plane pulls them from LangSmith's registry. Omit it to always
+    pull from LangSmith's registry.
+    """
+
     mtu_bytes: int
     """
     MTUBytes is the VPC network's MTU, 1300 to 8896, for example 1440 to match a
@@ -360,6 +414,28 @@ class GcpDataPlaneCreateRequest(TypedDict, total=False):
 
     sandboxes_enabled: bool
     """Deploy LangSmith sandboxes in the data plane. Defaults to false."""
+
+
+class GcpDataPlaneCreateRequestImageRegistry(TypedDict, total=False):
+    """
+    ImageRegistry is an Artifact Registry Docker repository in gcp_project_id
+    that LangSmith copies its images into, for the data plane to pull them
+    from. The customer creates it. With byoiam_enabled, the customer also
+    creates the langsmith-image-mirror service account and gives it
+    roles/artifactregistry.writer on the repository; otherwise LangSmith
+    grants that. LangSmith never deletes images from it. Until a rollout
+    first copies the images, the data plane pulls them from LangSmith's
+    registry. Omit it to always pull from LangSmith's registry.
+    """
+
+    location: Required[str]
+    """Location is the repository's location, such as us-central1."""
+
+    repository_id: Required[str]
+    """
+    RepositoryID is the repository's ID: 1 to 63 lowercase letters, digits or
+    hyphens, starting with a letter and ending with a letter or digit.
+    """
 
 
 DataPlaneCreateParams: TypeAlias = Union[

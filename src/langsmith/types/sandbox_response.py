@@ -1,6 +1,6 @@
 # File generated from our OpenAPI spec by Stainless. See CONTRIBUTING.md for details.
 
-from typing import Dict, List, Optional
+from typing import Dict, List, Union, Optional
 from typing_extensions import Literal
 
 from .._models import BaseModel
@@ -36,6 +36,10 @@ class Volume(BaseModel):
     mount_path: Optional[str] = None
 
     read_only: Optional[bool] = None
+    """ReadOnly reports whether the volume is mounted read-only.
+
+    Deprecated: multi-sandbox access is moving to volume-level access_mode.
+    """
 
     volume_id: Optional[str] = None
 
@@ -107,6 +111,12 @@ class SandboxResponse(BaseModel):
     size_class: Optional[str] = None
 
     snapshot_id: Optional[str] = None
+
+    startup_command: Union[str, List[str], None] = None
+    """StartupCommand is the command the sandbox keeps running in the background.
+
+    Absent when it has none.
+    """
 
     status: Optional[str] = None
 

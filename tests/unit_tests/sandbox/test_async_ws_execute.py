@@ -1013,7 +1013,7 @@ class TestAsyncSandboxRunWs:
         """Without the library and without the SSE feature, run() has no
         transport: it says so rather than silently degrading."""
         monkeypatch.delenv("LANGSMITH_EXPERIMENTAL_FEATURES", raising=False)
-        monkeypatch.setattr("langsmith.sandbox._async_sandbox.WEBSOCKETS_AVAILABLE", False)
+        monkeypatch.setattr("langsmith.sandbox._ws_execute.WEBSOCKETS_AVAILABLE", False)
         sandbox = self._make_sandbox()
 
         with pytest.raises(ImportError) as excinfo:

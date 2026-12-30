@@ -41,5 +41,8 @@ class ItemRetrieveCountParams(TypedDict, total=False):
     min_start_time: Annotated[Union[str, datetime], PropertyInfo(format="iso8601")]
     """Trace started at or after this time"""
 
+    source_rule_id: str
+    """Only items added by this automation rule"""
+
     start_time: str
     """Archived strictly after this time. Only used when status=archived"""

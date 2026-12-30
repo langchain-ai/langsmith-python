@@ -486,6 +486,45 @@ def test_tool_messages_pair_when_adk_strips_its_ids():
     assert results == calls
 
 
+@pytest.mark.parametrize("reverse_results", [False, True])
+def test_parallel_results_reserve_provider_ids_before_pairing_stripped_ids(reverse_results):
+    from google.adk.flows.llm_flows.functions import (
+        generate_client_function_call_id,
+        remove_client_function_call_id,
+    )
+    from google.adk.models.llm_request import LlmRequest
+    from google.genai import types
+
+    from langsmith.integrations.google_adk._messages import convert_llm_request_to_messages
+
+    # ADK strips only the id it generated. The other call keeps its provider id.
+    cities = [("call_tokyo", "Tokyo"), (generate_client_function_call_id(), "Paris")]
+    calls = types.Content(
+        role="model",
+        parts=[
+            types.Part(function_call=types.FunctionCall(id=cid, name="weather", args={"city": city}))
+            for cid, city in cities
+        ],
+    )
+    results = types.Content(
+        role="user",
+        parts=[
+            types.Part(function_response=types.FunctionResponse(id=cid, name="weather", response={"city": city}))
+            for cid, city in (cities[::-1] if reverse_results else cities)
+        ],
+    )
+    for content in (calls, results):
+        remove_client_function_call_id(content)
+
+    assistant, *tools = convert_llm_request_to_messages(LlmRequest(contents=[calls, results]))
+    assert [call["id"] for call in assistant["tool_calls"]] == ["call_tokyo", "ls-adk-0"]
+    assert [(json.loads(t["content"])["city"], t["tool_call_id"]) for t in tools] == (
+        [("Paris", "ls-adk-0"), ("Tokyo", "call_tokyo")]
+        if reverse_results
+        else [("Tokyo", "call_tokyo"), ("Paris", "ls-adk-0")]
+    )
+
+
 def _raw_part_ids(llm_request):
     ids = []
     for content in llm_request.contents:

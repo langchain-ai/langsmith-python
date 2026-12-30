@@ -47,16 +47,63 @@ Methods:
 
 # Fleet
 
+## Orgs
+
+Types:
+
+```python
+from langsmith.types.fleet import OrgListResponse
+```
+
+Methods:
+
+- <code title="get /v1/fleet/orgs">client.fleet.orgs.<a href="./src/langsmith/resources/fleet/orgs/orgs.py">list</a>(\*\*<a href="src/langsmith/types/fleet/org_list_params.py">params</a>) -> <a href="./src/langsmith/types/fleet/org_list_response.py">SyncItemsCursorGetPagination[OrgListResponse]</a></code>
+
+### Tenants
+
+Types:
+
+```python
+from langsmith.types.fleet.orgs import TenantListResponse
+```
+
+Methods:
+
+- <code title="get /v1/fleet/orgs/{org_id}/tenants">client.fleet.orgs.tenants.<a href="./src/langsmith/resources/fleet/orgs/tenants.py">list</a>(org_id, \*\*<a href="src/langsmith/types/fleet/orgs/tenant_list_params.py">params</a>) -> <a href="./src/langsmith/types/fleet/orgs/tenant_list_response.py">SyncItemsCursorGetPagination[TenantListResponse]</a></code>
+
+## Agents
+
+Types:
+
+```python
+from langsmith.types.fleet import AgentRetrieveResponse, AgentListResponse
+```
+
+Methods:
+
+- <code title="get /v1/fleet/agents/{agent_id}">client.fleet.agents.<a href="./src/langsmith/resources/fleet/agents.py">retrieve</a>(agent_id, \*\*<a href="src/langsmith/types/fleet/agent_retrieve_params.py">params</a>) -> <a href="./src/langsmith/types/fleet/agent_retrieve_response.py">AgentRetrieveResponse</a></code>
+- <code title="get /v1/fleet/agents">client.fleet.agents.<a href="./src/langsmith/resources/fleet/agents.py">list</a>(\*\*<a href="src/langsmith/types/fleet/agent_list_params.py">params</a>) -> <a href="./src/langsmith/types/fleet/agent_list_response.py">SyncItemsCursorGetPagination[AgentListResponse]</a></code>
+
 ## Threads
 
 Types:
 
 ```python
-from langsmith.types.fleet import ThreadActivateSandboxResponse
+from langsmith.types.fleet import (
+    ThreadCreateResponse,
+    ThreadRetrieveResponse,
+    ThreadUpdateResponse,
+    ThreadListResponse,
+    ThreadActivateSandboxResponse,
+)
 ```
 
 Methods:
 
+- <code title="post /v1/fleet/threads">client.fleet.threads.<a href="./src/langsmith/resources/fleet/threads.py">create</a>(\*\*<a href="src/langsmith/types/fleet/thread_create_params.py">params</a>) -> <a href="./src/langsmith/types/fleet/thread_create_response.py">ThreadCreateResponse</a></code>
+- <code title="get /v1/fleet/threads/{thread_id}">client.fleet.threads.<a href="./src/langsmith/resources/fleet/threads.py">retrieve</a>(thread_id, \*\*<a href="src/langsmith/types/fleet/thread_retrieve_params.py">params</a>) -> <a href="./src/langsmith/types/fleet/thread_retrieve_response.py">ThreadRetrieveResponse</a></code>
+- <code title="patch /v1/fleet/threads/{thread_id}">client.fleet.threads.<a href="./src/langsmith/resources/fleet/threads.py">update</a>(thread_id, \*\*<a href="src/langsmith/types/fleet/thread_update_params.py">params</a>) -> <a href="./src/langsmith/types/fleet/thread_update_response.py">ThreadUpdateResponse</a></code>
+- <code title="get /v1/fleet/threads">client.fleet.threads.<a href="./src/langsmith/resources/fleet/threads.py">list</a>(\*\*<a href="src/langsmith/types/fleet/thread_list_params.py">params</a>) -> <a href="./src/langsmith/types/fleet/thread_list_response.py">SyncItemsCursorGetPagination[ThreadListResponse]</a></code>
 - <code title="post /v1/fleet/threads/{thread_id}/sandbox-activation">client.fleet.threads.<a href="./src/langsmith/resources/fleet/threads.py">activate_sandbox</a>(thread_id) -> <a href="./src/langsmith/types/fleet/thread_activate_sandbox_response.py">ThreadActivateSandboxResponse</a></code>
 
 # Sessions
@@ -81,18 +128,45 @@ from langsmith.types import (
 
 Methods:
 
-- <code title="post /api/v1/sessions">client.sessions.<a href="./src/langsmith/resources/sessions.py">create</a>(\*\*<a href="src/langsmith/types/session_create_params.py">params</a>) -> <a href="./src/langsmith/types/tracer_session.py">TracerSession</a></code>
-- <code title="get /api/v1/sessions/{session_id}">client.sessions.<a href="./src/langsmith/resources/sessions.py">retrieve</a>(project_id, \*\*<a href="src/langsmith/types/session_retrieve_params.py">params</a>) -> <a href="./src/langsmith/types/tracer_session.py">TracerSession</a></code>
-- <code title="patch /api/v1/sessions/{session_id}">client.sessions.<a href="./src/langsmith/resources/sessions.py">update</a>(project_id, \*\*<a href="src/langsmith/types/session_update_params.py">params</a>) -> <a href="./src/langsmith/types/tracer_session.py">TracerSession</a></code>
-- <code title="delete /api/v1/sessions/{session_id}">client.sessions.<a href="./src/langsmith/resources/sessions.py">delete</a>(project_id) -> None</code>
-- <code title="post /api/v2/sessions">client.sessions.<a href="./src/langsmith/resources/sessions.py">create_v2</a>(\*\*<a href="src/langsmith/types/session_create_v2_params.py">params</a>) -> <a href="./src/langsmith/types/session.py">Session</a></code>
-- <code title="post /api/v1/sessions/{session_id}/dashboard">client.sessions.<a href="./src/langsmith/resources/sessions.py">dashboard</a>(session_id, \*\*<a href="src/langsmith/types/session_dashboard_params.py">params</a>) -> <a href="./src/langsmith/types/custom_charts_section.py">CustomChartsSection</a></code>
-- <code title="delete /api/v2/sessions">client.sessions.<a href="./src/langsmith/resources/sessions.py">delete_many</a>(\*\*<a href="src/langsmith/types/session_delete_many_params.py">params</a>) -> <a href="./src/langsmith/types/session_delete_many_response.py">SessionDeleteManyResponse</a></code>
-- <code title="delete /api/v2/sessions/{session_id}">client.sessions.<a href="./src/langsmith/resources/sessions.py">delete_v2</a>(session_id) -> None</code>
-- <code title="get /api/v2/sessions">client.sessions.<a href="./src/langsmith/resources/sessions.py">list_v2</a>(\*\*<a href="src/langsmith/types/session_list_v2_params.py">params</a>) -> <a href="./src/langsmith/types/session.py">SyncItemsCursorGetPagination[Session]</a></code>
-- <code title="get /api/v1/sessions/resolutions">client.sessions.<a href="./src/langsmith/resources/sessions.py">resolve</a>(\*\*<a href="src/langsmith/types/session_resolve_params.py">params</a>) -> <a href="./src/langsmith/types/session_resolve_response.py">SessionResolveResponse</a></code>
-- <code title="get /api/v2/sessions/{session_id}">client.sessions.<a href="./src/langsmith/resources/sessions.py">retrieve_v2</a>(session_id, \*\*<a href="src/langsmith/types/session_retrieve_v2_params.py">params</a>) -> <a href="./src/langsmith/types/session.py">Session</a></code>
-- <code title="patch /api/v2/sessions/{session_id}">client.sessions.<a href="./src/langsmith/resources/sessions.py">update_v2</a>(session_id, \*\*<a href="src/langsmith/types/session_update_v2_params.py">params</a>) -> <a href="./src/langsmith/types/session.py">Session</a></code>
+- <code title="post /api/v1/sessions">client.sessions.<a href="./src/langsmith/resources/sessions/sessions.py">create</a>(\*\*<a href="src/langsmith/types/session_create_params.py">params</a>) -> <a href="./src/langsmith/types/tracer_session.py">TracerSession</a></code>
+- <code title="get /api/v1/sessions/{session_id}">client.sessions.<a href="./src/langsmith/resources/sessions/sessions.py">retrieve</a>(project_id, \*\*<a href="src/langsmith/types/session_retrieve_params.py">params</a>) -> <a href="./src/langsmith/types/tracer_session.py">TracerSession</a></code>
+- <code title="patch /api/v1/sessions/{session_id}">client.sessions.<a href="./src/langsmith/resources/sessions/sessions.py">update</a>(project_id, \*\*<a href="src/langsmith/types/session_update_params.py">params</a>) -> <a href="./src/langsmith/types/tracer_session.py">TracerSession</a></code>
+- <code title="delete /api/v1/sessions/{session_id}">client.sessions.<a href="./src/langsmith/resources/sessions/sessions.py">delete</a>(project_id) -> None</code>
+- <code title="post /api/v2/sessions">client.sessions.<a href="./src/langsmith/resources/sessions/sessions.py">create_v2</a>(\*\*<a href="src/langsmith/types/session_create_v2_params.py">params</a>) -> <a href="./src/langsmith/types/session.py">Session</a></code>
+- <code title="post /api/v1/sessions/{session_id}/dashboard">client.sessions.<a href="./src/langsmith/resources/sessions/sessions.py">dashboard</a>(session_id, \*\*<a href="src/langsmith/types/session_dashboard_params.py">params</a>) -> <a href="./src/langsmith/types/custom_charts_section.py">CustomChartsSection</a></code>
+- <code title="delete /api/v2/sessions">client.sessions.<a href="./src/langsmith/resources/sessions/sessions.py">delete_many</a>(\*\*<a href="src/langsmith/types/session_delete_many_params.py">params</a>) -> <a href="./src/langsmith/types/session_delete_many_response.py">SessionDeleteManyResponse</a></code>
+- <code title="delete /api/v2/sessions/{session_id}">client.sessions.<a href="./src/langsmith/resources/sessions/sessions.py">delete_v2</a>(session_id) -> None</code>
+- <code title="get /api/v2/sessions">client.sessions.<a href="./src/langsmith/resources/sessions/sessions.py">list_v2</a>(\*\*<a href="src/langsmith/types/session_list_v2_params.py">params</a>) -> <a href="./src/langsmith/types/session.py">SyncItemsCursorGetPagination[Session]</a></code>
+- <code title="get /api/v1/sessions/resolutions">client.sessions.<a href="./src/langsmith/resources/sessions/sessions.py">resolve</a>(\*\*<a href="src/langsmith/types/session_resolve_params.py">params</a>) -> <a href="./src/langsmith/types/session_resolve_response.py">SessionResolveResponse</a></code>
+- <code title="get /api/v2/sessions/{session_id}">client.sessions.<a href="./src/langsmith/resources/sessions/sessions.py">retrieve_v2</a>(session_id, \*\*<a href="src/langsmith/types/session_retrieve_v2_params.py">params</a>) -> <a href="./src/langsmith/types/session.py">Session</a></code>
+- <code title="patch /api/v2/sessions/{session_id}">client.sessions.<a href="./src/langsmith/resources/sessions/sessions.py">update_v2</a>(session_id, \*\*<a href="src/langsmith/types/session_update_v2_params.py">params</a>) -> <a href="./src/langsmith/types/session.py">Session</a></code>
+
+## Views
+
+Types:
+
+```python
+from langsmith.types.sessions import FilterView
+```
+
+Methods:
+
+- <code title="get /api/v2/sessions/{session_id}/views">client.sessions.views.<a href="./src/langsmith/resources/sessions/views.py">list</a>(session_id, \*\*<a href="src/langsmith/types/sessions/view_list_params.py">params</a>) -> <a href="./src/langsmith/types/sessions/filter_view.py">SyncItemsCursorGetPagination[FilterView]</a></code>
+
+## Users
+
+Types:
+
+```python
+from langsmith.types.sessions import EndUser
+```
+
+Methods:
+
+- <code title="post /api/v1/platform/sessions/{session_id}/users">client.sessions.users.<a href="./src/langsmith/resources/sessions/users.py">create</a>(session_id, \*\*<a href="src/langsmith/types/sessions/user_create_params.py">params</a>) -> <a href="./src/langsmith/types/sessions/end_user.py">EndUser</a></code>
+- <code title="get /api/v1/platform/sessions/{session_id}/users/{user_id}">client.sessions.users.<a href="./src/langsmith/resources/sessions/users.py">retrieve</a>(user_id, \*, session_id) -> <a href="./src/langsmith/types/sessions/end_user.py">EndUser</a></code>
+- <code title="patch /api/v1/platform/sessions/{session_id}/users/{user_id}">client.sessions.users.<a href="./src/langsmith/resources/sessions/users.py">update</a>(user_id, \*, session_id, \*\*<a href="src/langsmith/types/sessions/user_update_params.py">params</a>) -> <a href="./src/langsmith/types/sessions/end_user.py">EndUser</a></code>
+- <code title="get /api/v1/platform/sessions/{session_id}/users">client.sessions.users.<a href="./src/langsmith/resources/sessions/users.py">list</a>(session_id, \*\*<a href="src/langsmith/types/sessions/user_list_params.py">params</a>) -> <a href="./src/langsmith/types/sessions/end_user.py">SyncItemsCursorGetPagination[EndUser]</a></code>
 
 # Datasets
 
@@ -187,6 +261,18 @@ Methods:
 
 - <code title="post /api/v2/runs/{run_id}/share">client.runs.share.<a href="./src/langsmith/resources/runs/share.py">create</a>(run_id, \*\*<a href="src/langsmith/types/runs/share_create_params.py">params</a>) -> <a href="./src/langsmith/types/runs/share_create_response.py">ShareCreateResponse</a></code>
 - <code title="delete /api/v2/runs/{trace_id}/share">client.runs.share.<a href="./src/langsmith/resources/runs/share.py">delete</a>(trace_id, \*\*<a href="src/langsmith/types/runs/share_delete_params.py">params</a>) -> None</code>
+
+## Users
+
+Types:
+
+```python
+from langsmith.types.runs import UserQueryResponse
+```
+
+Methods:
+
+- <code title="post /api/v2/runs/users/query">client.runs.users.<a href="./src/langsmith/resources/runs/users.py">query</a>(\*\*<a href="src/langsmith/types/runs/user_query_params.py">params</a>) -> <a href="./src/langsmith/types/runs/user_query_response.py">UserQueryResponse</a></code>
 
 # Threads
 
@@ -286,6 +372,8 @@ Methods:
 
 - <code title="get /api/v1/runs/rules">client.evaluators.<a href="./src/langsmith/resources/evaluators.py">list</a>(\*\*<a href="src/langsmith/types/evaluator_list_params.py">params</a>) -> <a href="./src/langsmith/types/evaluator_list_response.py">EvaluatorListResponse</a></code>
 - <code title="post /api/v1/runs/rules/decision-models">client.evaluators.<a href="./src/langsmith/resources/evaluators.py">create_decision_model</a>(\*\*<a href="src/langsmith/types/evaluator_create_decision_model_params.py">params</a>) -> <a href="./src/langsmith/types/evaluator.py">Evaluator</a></code>
+- <code title="post /api/v1/runs/rules">client.evaluators.<a href="./src/langsmith/resources/evaluators.py">create_rule</a>(\*\*<a href="src/langsmith/types/evaluator_create_rule_params.py">params</a>) -> <a href="./src/langsmith/types/evaluator.py">Evaluator</a></code>
+- <code title="post /api/v1/runs/rules/trajectory-models">client.evaluators.<a href="./src/langsmith/resources/evaluators.py">create_trajectory_model</a>(\*\*<a href="src/langsmith/types/evaluator_create_trajectory_model_params.py">params</a>) -> <a href="./src/langsmith/types/evaluator.py">Evaluator</a></code>
 - <code title="get /api/v2/runs/rules">client.evaluators.<a href="./src/langsmith/resources/evaluators.py">list_v2</a>(\*\*<a href="src/langsmith/types/evaluator_list_v2_params.py">params</a>) -> <a href="./src/langsmith/types/rule.py">SyncItemsCursorGetPagination[Rule]</a></code>
 
 # OnlineEvaluators
@@ -450,12 +538,14 @@ Methods:
 Types:
 
 ```python
-from langsmith.types.annotation_queues import ReviewerListResponse
+from langsmith.types.annotation_queues import ReviewerCreateResponse, ReviewerListResponse
 ```
 
 Methods:
 
+- <code title="post /api/v1/platform/annotation-queues/{queue_id}/reviewers">client.annotation_queues.reviewers.<a href="./src/langsmith/resources/annotation_queues/reviewers.py">create</a>(queue_id, \*\*<a href="src/langsmith/types/annotation_queues/reviewer_create_params.py">params</a>) -> <a href="./src/langsmith/types/annotation_queues/reviewer_create_response.py">ReviewerCreateResponse</a></code>
 - <code title="get /api/v1/platform/annotation-queues/{queue_id}/reviewers">client.annotation_queues.reviewers.<a href="./src/langsmith/resources/annotation_queues/reviewers.py">list</a>(queue_id, \*\*<a href="src/langsmith/types/annotation_queues/reviewer_list_params.py">params</a>) -> <a href="./src/langsmith/types/annotation_queues/reviewer_list_response.py">SyncItemsCursorGetPagination[ReviewerListResponse]</a></code>
+- <code title="delete /api/v1/platform/annotation-queues/{queue_id}/reviewers/{identity_id}">client.annotation_queues.reviewers.<a href="./src/langsmith/resources/annotation_queues/reviewers.py">delete</a>(identity_id, \*, queue_id) -> None</code>
 
 # PromptWebhooks
 
@@ -565,6 +655,19 @@ Methods:
 - <code title="patch /api/v1/workspaces/current/tag-keys/{tag_key_id}/tag-values/{tag_value_id}">client.workspace_tags.keys.values.<a href="./src/langsmith/resources/workspace_tags/keys/values.py">update</a>(tag_value_id, \*, tag_key_id, \*\*<a href="src/langsmith/types/workspace_tags/keys/value_update_params.py">params</a>) -> <a href="./src/langsmith/types/workspace_tags/keys/tag_value.py">TagValue</a></code>
 - <code title="get /api/v1/workspaces/current/tag-keys/{tag_key_id}/tag-values">client.workspace_tags.keys.values.<a href="./src/langsmith/resources/workspace_tags/keys/values.py">list</a>(tag_key_id) -> <a href="./src/langsmith/types/workspace_tags/keys/value_list_response.py">ValueListResponse</a></code>
 - <code title="delete /api/v1/workspaces/current/tag-keys/{tag_key_id}/tag-values/{tag_value_id}">client.workspace_tags.keys.values.<a href="./src/langsmith/resources/workspace_tags/keys/values.py">delete</a>(tag_value_id, \*, tag_key_id) -> None</code>
+
+# AuditLogs
+
+Types:
+
+```python
+from langsmith.types import AuditLogListResponse, AuditLogListOperationsResponse
+```
+
+Methods:
+
+- <code title="get /api/v1/audit-logs">client.audit_logs.<a href="./src/langsmith/resources/audit_logs.py">list</a>(\*\*<a href="src/langsmith/types/audit_log_list_params.py">params</a>) -> <a href="./src/langsmith/types/audit_log_list_response.py">SyncItemsCursorLegacyGetPagination[AuditLogListResponse]</a></code>
+- <code title="get /api/v1/audit-logs/operations">client.audit_logs.<a href="./src/langsmith/resources/audit_logs.py">list_operations</a>() -> <a href="./src/langsmith/types/audit_log_list_operations_response.py">AuditLogListOperationsResponse</a></code>
 
 # UserGroups
 
@@ -692,6 +795,22 @@ Methods:
 - <code title="get /api/v1/commits/{owner}/{repo}/{commit}">client.commits.<a href="./src/langsmith/resources/commits.py">retrieve</a>(commit, \*, owner, repo, \*\*<a href="src/langsmith/types/commit_retrieve_params.py">params</a>) -> <a href="./src/langsmith/types/commit_retrieve_response.py">CommitRetrieveResponse</a></code>
 - <code title="get /api/v1/commits/{owner}/{repo}">client.commits.<a href="./src/langsmith/resources/commits.py">list</a>(repo, \*, owner, \*\*<a href="src/langsmith/types/commit_list_params.py">params</a>) -> <a href="./src/langsmith/types/commit_with_lookups.py">SyncOffsetPaginationCommits[CommitWithLookups]</a></code>
 
+# TracingViews
+
+Types:
+
+```python
+from langsmith.types import TracingView
+```
+
+Methods:
+
+- <code title="post /api/v1/platform/tracing-views">client.tracing_views.<a href="./src/langsmith/resources/tracing_views.py">create</a>(\*\*<a href="src/langsmith/types/tracing_view_create_params.py">params</a>) -> <a href="./src/langsmith/types/tracing_view.py">TracingView</a></code>
+- <code title="get /api/v1/platform/tracing-views/{view_id}">client.tracing_views.<a href="./src/langsmith/resources/tracing_views.py">retrieve</a>(view_id) -> <a href="./src/langsmith/types/tracing_view.py">TracingView</a></code>
+- <code title="patch /api/v1/platform/tracing-views/{view_id}">client.tracing_views.<a href="./src/langsmith/resources/tracing_views.py">update</a>(view_id, \*\*<a href="src/langsmith/types/tracing_view_update_params.py">params</a>) -> <a href="./src/langsmith/types/tracing_view.py">TracingView</a></code>
+- <code title="get /api/v1/platform/tracing-views">client.tracing_views.<a href="./src/langsmith/resources/tracing_views.py">list</a>(\*\*<a href="src/langsmith/types/tracing_view_list_params.py">params</a>) -> <a href="./src/langsmith/types/tracing_view.py">SyncItemsCursorGetPagination[TracingView]</a></code>
+- <code title="delete /api/v1/platform/tracing-views/{view_id}">client.tracing_views.<a href="./src/langsmith/resources/tracing_views.py">delete</a>(view_id) -> None</code>
+
 # Issues
 
 Types:
@@ -729,6 +848,18 @@ Methods:
 
 - <code title="get /api/v2/sandboxes/usage/costs">client.sandboxes.<a href="./src/langsmith/resources/sandboxes/sandboxes.py">list_usage_costs</a>(\*\*<a href="src/langsmith/types/sandbox_list_usage_costs_params.py">params</a>) -> <a href="./src/langsmith/types/sandbox_list_usage_costs_response.py">SyncItemsCursorGetPagination[SandboxListUsageCostsResponse]</a></code>
 - <code title="get /api/v2/sandboxes/usage">client.sandboxes.<a href="./src/langsmith/resources/sandboxes/sandboxes.py">retrieve_usage</a>() -> <a href="./src/langsmith/types/sandbox_retrieve_usage_response.py">SandboxRetrieveUsageResponse</a></code>
+
+## Commands
+
+Types:
+
+```python
+from langsmith.types.sandboxes import CommandCreateResponse
+```
+
+Methods:
+
+- <code title="post /api/v2/sandboxes/{sandbox_id}/commands">client.sandboxes.commands.<a href="./src/langsmith/resources/sandboxes/commands.py">create</a>(sandbox_id, \*\*<a href="src/langsmith/types/sandboxes/command_create_params.py">params</a>) -> <a href="./src/langsmith/types/sandboxes/command_create_response.py">CommandCreateResponse</a></code>
 
 ## CommandHistory
 

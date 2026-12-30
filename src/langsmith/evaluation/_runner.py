@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import collections
 import concurrent.futures as cf
+import datetime
 import functools
 import inspect
 import io
@@ -672,6 +673,7 @@ class ExperimentResults:
 
             summary_scores = self._manager.get_summary_scores()
             self._summary_results = summary_scores
+            self._manager._set_end_time()
         except BaseException as e:
             self._processing_error = e
         finally:
@@ -1280,6 +1282,10 @@ class _ExperimentManagerMixin:
     ):
         self.client = client or rt.get_cached_client()
         self._experiment: Optional[schemas.TracerSession] = None
+        # Set by managers that ran predictions into the experiment in this call.
+        self._close_experiment = False
+        # Set once this call creates the experiment, rather than being given one.
+        self._created_experiment = False
         if experiment is None:
             self._experiment_name = _get_random_name()
         elif isinstance(experiment, str):
@@ -1355,10 +1361,42 @@ class _ExperimentManagerMixin:
             " Please try again with a different experiment name."
         )
 
+    def _set_end_time(self) -> None:
+        """Mark the experiment complete after predictions and all evaluators finish.
+
+        The server treats end_time going from unset to set as experiment completion,
+        so it is set once, only on an experiment this call created and predicted
+        into, and only while the stored experiment is not already closed. An
+        experiment the caller passed in is left open for them to close. Pending
+        trace and feedback batches are flushed first, so the completion sees every
+        run and score. It is best-effort: a failure is logged instead of raised
+        over evaluation results the caller already has.
+        """
+        if not (self._close_experiment and self._created_experiment) or not getattr(self, "_upload_runs", True):
+            return
+        experiment = self._experiment
+        if experiment is None:
+            return
+        try:
+            self.client.flush()
+        except Exception as e:
+            logger.warning(f"Failed to flush pending batches before closing experiment {experiment.name}: {e!r}")
+        try:
+            if self.client.read_project(project_id=experiment.id).end_time is not None:
+                return
+        except Exception as e:
+            # The read only skips a redundant update, so set end_time anyway.
+            logger.debug(f"Failed to read experiment {experiment.name} before closing it: {e!r}")
+        try:
+            self.client.update_project(experiment.id, end_time=datetime.datetime.now(datetime.timezone.utc))
+        except Exception as e:
+            logger.warning(f"Failed to set end_time on experiment {experiment.name}: {e!r}")
+
     def _get_project(self, first_example: schemas.Example) -> schemas.TracerSession:
         if self._experiment is None:
             project_metadata = self._get_experiment_metadata()
             project = self._create_experiment(first_example.dataset_id, project_metadata)
+            self._created_experiment = True
         else:
             project = self._experiment
         return project
@@ -1423,6 +1461,8 @@ class _ExperimentManager(_ExperimentManagerMixin):
         disable_evaluator_tracing: bool = False,
         error_handling: Literal["log", "ignore"] = "log",
         upload_decisions: Optional[dict[uuid.UUID, bool]] = None,
+        close_experiment: bool = False,
+        created_experiment: bool = False,
     ):
         super().__init__(
             experiment=experiment,
@@ -1430,6 +1470,8 @@ class _ExperimentManager(_ExperimentManagerMixin):
             client=client,
             description=description,
         )
+        self._close_experiment = close_experiment
+        self._created_experiment = created_experiment
         self._data = data
         self._evaluator_keys = evaluator_keys
         self._examples: Optional[Iterable[schemas.Example]] = None
@@ -1559,7 +1601,11 @@ class _ExperimentManager(_ExperimentManagerMixin):
             include_attachments=_target_include_attachments(target),
         )
         r1, r2 = itertools.tee(_experiment_results, 2)
-        return self._copy((pred["example"] for pred in r1), runs=(pred["run"] for pred in r2))
+        return self._copy(
+            (pred["example"] for pred in r1),
+            runs=(pred["run"] for pred in r2),
+            close_experiment=True,
+        )
 
     def with_evaluators(
         self,
@@ -1926,6 +1972,8 @@ class _ExperimentManager(_ExperimentManagerMixin):
             "attachment_raw_data_dict": self._attachment_raw_data_dict,
             "error_handling": self._error_handling,
             "disable_evaluator_tracing": self._disable_evaluator_tracing,
+            "close_experiment": self._close_experiment,
+            "created_experiment": self._created_experiment,
         }
         full_args = list(args) + list(default_args[len(args) :])
         full_kwargs = {**default_kwargs, **kwargs}

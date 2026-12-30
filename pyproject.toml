@@ -1,6 +1,6 @@
 [project]
 name = "langsmith"
-version = "0.16.12"
+version = "0.18.3"
 description = "Client library to connect to the LangSmith Observability and Evaluation Platform."
 dynamic = ["readme"]
 license = "MIT"
@@ -17,7 +17,7 @@ dependencies = [
   "requests-toolbelt>=1.0.0",
   "zstandard>=0.23.0",
   "packaging>=23.2",
-  "uuid-utils>=0.12.0,<1.0",
+  "uuid-utils>=0.12.0,<2.0",
   "xxhash>=3.0.0",
   "websockets>=15.0",
   # generated (Stainless) client
@@ -203,11 +203,11 @@ dev = [
     "strands-agents-tools>=0.2.0,<0.10",
     "langchain-core>=1.5.4,<2.0.0",
     "langchain-openai>=1.5.0,<2.0.0",
-    "langchain-anthropic>=1.0.0,<1.5.0",
+    "langchain-anthropic>=1.0.0,<1.10.0",
     "debugpy>=1.8.17",
     "google-genai>=1.2.0",
     "pillow>=13.0.0",
-    "ty==0.0.75",
+    "ty==1.5.0",
     "pytest-httpx>=0.30.0",
     "wrapt>=1.16.0",
     "google-adk>=1.0.0",

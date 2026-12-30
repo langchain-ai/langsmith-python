@@ -105,6 +105,12 @@ class Thread(BaseModel):
     the query time window.
     """
 
+    last_end_time: Optional[datetime] = None
+    """
+    `last_end_time` is the latest recorded trace end time in the thread (RFC3339
+    date-time).
+    """
+
     last_error: Optional[str] = None
     """
     `last_error` is a short error summary from the most recent failing trace in the

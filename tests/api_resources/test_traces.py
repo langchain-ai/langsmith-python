@@ -107,9 +107,9 @@ class TestTraces:
             project_id="018e4c7e-a9fb-7ef0-a5b6-6ea3a82e9327",
             selects=["ID", "NAME", "START_TIME", "STATUS", "TOTAL_TOKENS", "TOTAL_COST", "FIRST_TOKEN_TIME"],
             sem_filter="x",
-            trace_filter='eq(status, "error")',
+            trace_filter="status:error",
             trace_ids=["182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"],
-            tree_filter='has(tags, "production")',
+            tree_filter="tags:production",
             accept="Accept",
         )
         assert_matches_type(SyncItemsCursorPostPagination[Trace], trace, path=["response"])
@@ -226,9 +226,9 @@ class TestAsyncTraces:
             project_id="018e4c7e-a9fb-7ef0-a5b6-6ea3a82e9327",
             selects=["ID", "NAME", "START_TIME", "STATUS", "TOTAL_TOKENS", "TOTAL_COST", "FIRST_TOKEN_TIME"],
             sem_filter="x",
-            trace_filter='eq(status, "error")',
+            trace_filter="status:error",
             trace_ids=["182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"],
-            tree_filter='has(tags, "production")',
+            tree_filter="tags:production",
             accept="Accept",
         )
         assert_matches_type(AsyncItemsCursorPostPagination[Trace], trace, path=["response"])

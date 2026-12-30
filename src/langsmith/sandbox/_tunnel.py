@@ -13,11 +13,10 @@ import socket
 import struct
 import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any, Optional
 
 from langsmith.sandbox._helpers import merge_headers
-from langsmith.sandbox._ws_execute import WS_OPEN_TIMEOUT
 
 if TYPE_CHECKING:
     from langsmith.sandbox._yamux import YamuxSession, YamuxStream
@@ -209,10 +208,13 @@ class Tunnel:
         local_port: int = 0,
         max_reconnects: int = 3,
         headers: Optional[Mapping[str, str]] = None,
+        auth_headers: Optional[Callable[[], Mapping[str, str]]] = None,
     ) -> None:
         self._dataplane_url = dataplane_url
         self._api_key = api_key
         self._headers = headers
+        # Used without an API key, and called for each connect: the credentials may expire.
+        self._auth_headers = auth_headers
         self._remote_port = remote_port
         self._requested_local_port = local_port or remote_port
         self._local_port = self._requested_local_port
@@ -298,6 +300,9 @@ class Tunnel:
 
     def _connect(self) -> None:
         """Establish (or re-establish) the WebSocket + yamux session."""
+        # Imported here so that importing the SDK does not import the
+        # WebSocket transport or the websockets package.
+        from langsmith.sandbox._ws_execute import WS_OPEN_TIMEOUT
         from langsmith.sandbox._yamux import YamuxSession
 
         old_yamux = self._yamux
@@ -309,10 +314,12 @@ class Tunnel:
 
         ws_connect = _ensure_websockets()
         ws_url = self._build_ws_url()
-        headers = merge_headers(
-            {"X-Api-Key": self._api_key} if self._api_key else None,
-            self._headers,
-        )
+        auth_headers: Optional[Mapping[str, str]] = None
+        if self._api_key:
+            auth_headers = {"X-Api-Key": self._api_key}
+        elif self._auth_headers is not None:
+            auth_headers = self._auth_headers()
+        headers = merge_headers(auth_headers, self._headers)
 
         self._ws = ws_connect(
             ws_url,
@@ -455,6 +462,7 @@ class AsyncTunnel:
         local_port: int = 0,
         max_reconnects: int = 3,
         headers: Optional[Mapping[str, str]] = None,
+        auth_headers: Optional[Callable[[], Mapping[str, str]]] = None,
     ) -> None:
         self._tunnel = Tunnel(
             dataplane_url,
@@ -463,6 +471,7 @@ class AsyncTunnel:
             local_port=local_port,
             max_reconnects=max_reconnects,
             headers=headers,
+            auth_headers=auth_headers,
         )
 
     @property
