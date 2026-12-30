@@ -2247,7 +2247,7 @@ def _make_comparative_experiment(tenant_id, dataset_id):
     )
 
 
-def test_comparative_randomized_concurrent_evaluators_keep_run_ids() -> None:
+def _comparative_inputs():
     tenant_id = uuid.uuid4()
     dataset_id = uuid.uuid4()
     projects = [_make_session(None, tenant_id, dataset_id, name) for name in ("a", "b")]
@@ -2278,6 +2278,90 @@ def test_comparative_randomized_concurrent_evaluators_keep_run_ids() -> None:
     client.list_runs.side_effect = lambda project_id, **kwargs: [run for run in runs if run.session_id == project_id]
     client.list_examples.return_value = [example]
     client.create_comparative_experiment.return_value = _make_comparative_experiment(tenant_id, dataset_id)
+    return projects, example, runs, client
+
+
+@pytest.mark.parametrize("max_concurrency", [0, 1, 2])
+def test_comparative_propagates_failed_feedback_request(max_concurrency: int) -> None:
+    projects, example, runs, client = _comparative_inputs()
+    # Exercise the real feedback serialization and fail the second POST.
+    writer = Client(
+        api_url="http://localhost:1984", api_key="test", auto_batch_tracing=False, info=ls_schemas.LangSmithInfo()
+    )
+    client.create_feedback.side_effect = writer.create_feedback
+    failure = ConnectionError("feedback unavailable")
+
+    def compare(runs, example):
+        return {"key": "preference", "scores": {runs[0].id: 1, runs[1].id: 0}}
+
+    with mock.patch.object(Client, "request_with_retries", side_effect=[MagicMock(), failure]) as request:
+        with pytest.raises(ConnectionError, match="feedback unavailable") as exc:
+            evaluate(tuple(projects), evaluators=[compare], client=client, max_concurrency=max_concurrency)
+
+    assert exc.value is failure
+    assert [call.args for call in request.call_args_list] == [("POST", "/feedback")] * 2
+    feedback = [json.loads(call.kwargs["request_kwargs"]["data"]) for call in request.call_args_list]
+    assert [entry["run_id"] for entry in feedback] == [str(run.id) for run in runs]
+    assert [entry["session_id"] for entry in feedback] == [str(project.id) for project in projects]
+    assert feedback[0]["feedback_group_id"] == feedback[1]["feedback_group_id"]
+
+
+@pytest.mark.parametrize("max_concurrency", [0, 1, 2])
+def test_comparative_bounds_work_after_feedback_failure(max_concurrency: int) -> None:
+    projects, example, runs, client = _comparative_inputs()
+    examples = [example.model_copy(update={"id": uuid.uuid4()}) for _ in range(12)]
+    client.list_examples.return_value = examples
+    client.list_runs.side_effect = lambda project_id, **kwargs: [
+        run.model_copy(update={"id": uuid.uuid4(), "reference_example_id": item.id})
+        for run in runs
+        if run.session_id == project_id
+        for item in examples
+    ]
+    client.create_feedback.side_effect = ConnectionError("feedback unavailable")
+    started = []
+
+    def compare(runs, example):
+        started.append(example.id)
+        return {"key": "preference", "scores": {runs[0].id: 1}}
+
+    with pytest.raises(ConnectionError, match="feedback unavailable"):
+        evaluate_comparative(projects, evaluators=[compare], client=client, max_concurrency=max_concurrency)
+
+    assert 0 < len(started) <= max(1, max_concurrency)
+    assert client.create_feedback.call_count == len(started)
+
+
+def test_comparative_reuses_free_workers_but_returns_evaluators_in_order() -> None:
+    projects, example, runs, client = _comparative_inputs()
+    third_uploaded = Event()
+
+    def upload(*, comment, **kwargs):
+        if comment == "first":
+            assert third_uploaded.wait(5)
+        elif comment == "third":
+            third_uploaded.set()
+
+    client.create_feedback.side_effect = upload
+
+    def comparator(key, comment):
+        def compare(runs, example):
+            return {"key": key, "comment": comment, "scores": {runs[0].id: 1, runs[1].id: 0}}
+
+        return compare
+
+    # The first worker can't finish until the other processes both remaining
+    # comparisons. Repeated keys should still use the last declared evaluator.
+    evaluators = [comparator("a", "first"), comparator("b", "second"), comparator("a", "third")]
+    results = evaluate_comparative(projects, evaluators=evaluators, client=client, max_concurrency=2)
+    assert list(results[example.id]) == ["runs", "feedback.a", "feedback.b"]
+    assert results[example.id]["feedback.a"].comment == "third"
+    assert results[example.id]["feedback.b"].comment == "second"
+    assert client.create_feedback.call_count == 6
+    assert len({call.kwargs["feedback_group_id"] for call in client.create_feedback.call_args_list}) == 3
+
+
+def test_comparative_randomized_concurrent_evaluators_keep_run_ids() -> None:
+    projects, example, runs, client = _comparative_inputs()
     first_started = Event()
     second_finished = Event()
 
