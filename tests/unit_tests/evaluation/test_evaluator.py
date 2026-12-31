@@ -17,7 +17,7 @@ from langsmith.evaluation.evaluator import (
     Run,
     run_evaluator,
 )
-from langsmith.run_helpers import tracing_context
+from langsmith.run_helpers import get_current_run_tree, tracing_context
 
 
 @pytest.fixture
@@ -204,6 +204,29 @@ def test_run_evaluator_decorator_async_sync_call(run_1: Run, example_1: Example)
     assert isinstance(result, EvaluationResult)
     assert result.key == "test"
     assert result.score == 1.0
+
+
+@pytest.mark.parametrize("async_evaluator", [True, False])
+def test_evaluator_run_id_across_sync_async_bridge(run_1: Run, async_evaluator: bool):
+    evaluator_run_id = uuid.uuid4()
+
+    def score(run: Run) -> EvaluationResult:
+        trace = get_current_run_tree()
+        assert trace is not None
+        assert trace.id == evaluator_run_id
+        return EvaluationResult(key="test", score=1.0)
+
+    async def ascore(run: Run) -> EvaluationResult:
+        return score(run)
+
+    with tracing_context(enabled="local", client=MagicMock()):
+        if async_evaluator:
+            result = DynamicRunEvaluator(ascore).evaluate_run(run_1, evaluator_run_id=evaluator_run_id)
+        else:
+            result = asyncio.run(DynamicRunEvaluator(score).aevaluate_run(run_1, evaluator_run_id=evaluator_run_id))
+
+    assert isinstance(result, EvaluationResult)
+    assert result.source_run_id == evaluator_run_id
 
 
 async def test_run_evaluator_decorator_dict_async(run_1: Run, example_1: Example):

@@ -341,7 +341,7 @@ class DynamicRunEvaluator(RunEvaluator):
         """  # noqa: E501
         if not hasattr(self, "func"):
             return _run_async_evaluator_sync(
-                lambda: self.aevaluate_run(run, example),
+                lambda: self.aevaluate_run(run, example, evaluator_run_id),
                 "evaluate_run",
                 "aevaluate_run",
             )
@@ -377,7 +377,7 @@ class DynamicRunEvaluator(RunEvaluator):
             Union[EvaluationResult, EvaluationResults]: The result of the evaluation.
         """
         if not hasattr(self, "afunc"):
-            return await super().aevaluate_run(run, example)
+            return await super().aevaluate_run(run, example, evaluator_run_id)
         if evaluator_run_id is None:
             evaluator_run_id = uuid.uuid4()
         metadata: dict[str, Any] = {"target_run_id": run.id}
