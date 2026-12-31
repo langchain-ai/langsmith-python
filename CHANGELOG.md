@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.18.5](https://github.com/langchain-ai/langsmith-python/compare/v0.18.4...v0.18.5) (2026-12-31)
+
+
+### Features
+
+* **sandbox-deployments:** share one sandbox per environment and run task tools on the platform ([d847144](https://github.com/langchain-ai/langsmith-python/commit/d847144cd77fa915603d3bc94df3e45752c271f5))
+* **sandboxes:** add detached command start with keep-alive and signed exit webhooks ([f2da043](https://github.com/langchain-ai/langsmith-python/commit/f2da043e109457b8ded19690af8182de9304f81d))
+
+
+### Bug Fixes
+
+* **agent-auth:** keep connect links right when a principal has several accounts ([a451575](https://github.com/langchain-ai/langsmith-python/commit/a451575e556e810b810aa8a669c7fe94226706b0))
+* **python:** preserve OpenAI Agents events passed as iterators ([291219a](https://github.com/langchain-ai/langsmith-python/commit/291219ae76e99e706ce246a19e1f955dd4933301))
+
+
+### Chores
+
+* **deps-dev:** bump types-tqdm from 4.70.0.20261204 to 4.70.0.20261217 in /sdks/python ([355e86b](https://github.com/langchain-ai/langsmith-python/commit/355e86b4f7b4b94d3a6eb9d585283875f82e03da))
+* **deps-dev:** bump vcrpy from 9.4.2 to 10.0.0 in /sdks/python ([b7e9d71](https://github.com/langchain-ai/langsmith-python/commit/b7e9d713f350f7f7d104e574eba5e240374d2197))
+
 ## [0.18.4](https://github.com/langchain-ai/langsmith-python/compare/v0.18.3...v0.18.4) (2026-12-29)
 
 
