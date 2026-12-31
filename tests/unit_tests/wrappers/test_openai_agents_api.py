@@ -15,7 +15,7 @@ from unittest import mock
 import pytest
 
 import langsmith as ls
-from langsmith import run_helpers
+from langsmith import run_helpers, utils as ls_utils
 from langsmith.run_helpers import tracing_context
 from langsmith.wrappers import _openai_agents_api as agents_api
 from langsmith.wrappers._openai import wrap_openai
@@ -265,6 +265,122 @@ def test_turn_held_by_a_background_subagent_is_not_skipped(backend, ls_client):
     backend.publish(session.id, turn1)
     wait_for(lambda: len(posted(ls_client)) == 2)
     assert sorted(turn_ids(posted(ls_client))) == sorted([turn1, turn2])
+
+
+@pytest.fixture
+def two_finished_turns(backend, ls_client):
+    """Step through individual polls without racing a worker thread or sleeping."""
+    session_id = backend.new_session()
+    turns = [backend.start_turn(session_id) for _ in range(2)]
+    for turn in turns:
+        backend.finish_turn(session_id, turn)
+    forwarder = agents_api._TraceForwarder(make_client(backend), {"client": ls_client})
+    forwarder._sessions[session_id] = agents_api._Session(since=0)
+    forwarder._active.add(session_id)
+    return forwarder, session_id, turns
+
+
+@pytest.mark.parametrize("failure", ["usage", "prepare", "post"])
+def test_bad_trace_does_not_block_a_sibling_or_duplicate_it_on_retry(backend, ls_client, two_finished_turns, failure):
+    forwarder, session_id, (first, second) = two_finished_turns
+    root = agents_api._spans(backend.traces[session_id][0].otlp)[0]
+    if failure == "usage":
+        root["attributes"] = [{}]  # missing key while checking for usage
+    elif failure == "prepare":
+        root["startTimeUnixNano"] = "invalid"
+    else:
+        ls_client.request_with_retries.side_effect = [ls_utils.LangSmithError("rejected"), None, None]
+
+    assert forwarder._poll(session_id)
+    assert turn_ids(posted(ls_client)) == ([first, second] if failure == "post" else [second])
+    assert session_id in forwarder._active
+
+    # The next poll sees a corrected trace or a recovered destination.
+    backend.publish(session_id, first)
+    assert forwarder._poll(session_id)
+    assert turn_ids(posted(ls_client))[-2:] == [second, first]
+    assert session_id not in forwarder._active
+
+
+def test_failed_forward_expires_separately_from_an_unpublished_turn(backend, ls_client, two_finished_turns, caplog):
+    forwarder, session_id, (rejected, missing) = two_finished_turns
+    backend.traces[session_id].pop()
+    ls_client.request_with_retries.side_effect = ls_utils.LangSmithError("rejected")
+    forwarder._poll(session_id)
+    assert session_id in forwarder._active
+    caplog.clear()
+    forwarder._sessions[session_id].finished_at = {rejected: 1, missing: 1}
+
+    forwarder._poll(session_id)
+    assert session_id not in forwarder._active
+    assert any(rejected in r.message and "forward" in r.message and missing not in r.message for r in caplog.records)
+    assert any(
+        missing in r.message and "published no trace" in r.message and rejected not in r.message for r in caplog.records
+    )
+
+
+def test_trace_page_failure_still_reaches_the_worker(backend, ls_client, two_finished_turns):
+    forwarder, session_id, (first, second) = two_finished_turns
+
+    def page_error(*args, **kwargs):
+        yield backend.traces[session_id][0]
+        raise RuntimeError("next page unavailable")
+
+    traces = forwarder._client().beta.agents.sessions.traces
+    with mock.patch.object(traces, "list", page_error), pytest.raises(RuntimeError, match="next page unavailable"):
+        forwarder._poll(session_id)
+    assert turn_ids(posted(ls_client)) == [first]
+    assert forwarder._poll(session_id)
+    assert turn_ids(posted(ls_client)) == [first, second]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        ls_utils.LangSmithRateLimitError,
+        ls_utils.LangSmithAuthError,
+        ls_utils.LangSmithAPIError,
+        ls_utils.LangSmithConnectionError,
+        ls_utils.LangSmithRequestTimeout,
+    ],
+)
+def test_shared_destination_failure_stops_the_batch(ls_client, two_finished_turns, error):
+    forwarder, session_id, (first, second) = two_finished_turns
+    ls_client.request_with_retries.side_effect = error("unavailable")
+    with pytest.raises(error):
+        forwarder._poll(session_id)
+    assert turn_ids(posted(ls_client)) == [first]
+    ls_client.request_with_retries.side_effect = None
+    forwarder._poll(session_id)
+    assert turn_ids(posted(ls_client)) == [first, first, second]
+
+
+def test_delete_drains_a_repaired_trace_after_a_later_turn(backend, ls_client, monkeypatch):
+    # A bad first trace persists across polls until the second one has been delivered.
+    monkeypatch.setattr(agents_api, "_DELETE_DRAIN_TIMEOUT", 3)
+    client = wrap_openai(make_client(backend), tracing_extra={"client": ls_client})
+    sessions = client.beta.agents.sessions
+    session_id = sessions.create(input="first", environment={}).id
+    first = backend.turns[session_id][0].id
+    backend.finish_turn(session_id, first, publish=False)
+    sessions.events.create(session_id, events=[MESSAGE])
+    second = backend.turns[session_id][1].id
+    try:
+        # Publish a malformed first turn and then a good second turn, in order.
+        malformed = _otlp(first)
+        agents_api._spans(malformed)[0]["spanId"] = "invalid"
+        with backend.lock:
+            backend.traces[session_id].append(SimpleNamespace(id=first, otlp=malformed))
+        backend.finish_turn(session_id, second)
+        wait_for(lambda: turn_ids(posted(ls_client)) == [second])
+    finally:
+        backend.publish(session_id, first)
+
+    sessions.delete(session_id)
+    assert backend.deleted == [session_id]
+    assert turn_ids(posted(ls_client)) == [second, first]
+    roots = [attrs(agents_api._spans(body)[0]) for body, _ in posted(ls_client)]
+    assert [root["langsmith.metadata.turn_number"] for root in roots] == ["2", "1"]
 
 
 def test_turn_started_inside_traceable_nests_under_it(backend, ls_client):
