@@ -662,6 +662,13 @@ def wrap_agents_sessions(client: Any, tracing_extra: dict) -> None:
     def session_arg(args: tuple, kwargs: dict) -> Optional[str]:
         return args[0] if args else kwargs.get("session_id")
 
+    def before_events_create(_args: tuple, kwargs: dict) -> None:
+        # `events` may be a one-shot iterator: read it once so the turn checks and the request see the same events.
+        events = kwargs.get("events")
+        if events is not None and not isinstance(events, (list, tuple)):
+            kwargs["events"] = list(events)
+        _warn_beta(_starts_turn(kwargs))
+
     def after_events_create(result: Any, args: tuple, kwargs: dict, started_at: float) -> Any:
         if _starts_turn(kwargs):
             forwarder.register(session_arg(args, kwargs), started_at)
@@ -674,7 +681,7 @@ def wrap_agents_sessions(client: Any, tracing_extra: dict) -> None:
         after=lambda result, a, k, started_at: _after_create(result, k, forwarder, started_at),
     )
     # Also covers sessions.stream, which sends its input through events.create.
-    patch(sessions.events, "create", before=lambda a, k: _warn_beta(_starts_turn(k)), after=after_events_create)
+    patch(sessions.events, "create", before=before_events_create, after=after_events_create)
     # Deleting a session deletes its traces: forward pending ones first.
     patch(
         sessions,

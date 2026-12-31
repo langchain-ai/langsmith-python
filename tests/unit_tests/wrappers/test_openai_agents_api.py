@@ -391,6 +391,74 @@ def test_async_create_forwards_the_turn_trace(backend, ls_client):
     assert turn_ids(posted(ls_client)) == [backend.turns[session_id][0].id]
 
 
+TOOL_RESULT = {"type": "agent.session.input.tool_result", "turn_id": "turn_1", "call_id": "c", "success": True}
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_events_create_keeps_events_passed_as_an_iterator(backend, ls_client, enabled):
+    client = make_client(backend)
+    sessions = client.beta.agents.sessions
+    inner = sessions.events.create
+    received: list = []
+
+    def capture(session_id: str, events: Any, **kwargs: Any) -> Any:
+        received.extend(events)
+        return inner(session_id, events=received, **kwargs)
+
+    sessions.events.create = capture
+    wrap_openai(client, tracing_extra={"client": ls_client})
+    session = sessions.create(environment={})
+    with tracing_context(enabled=enabled):
+        sessions.events.create(session.id, events=iter([TOOL_RESULT, MESSAGE]))
+    assert received == [TOOL_RESULT, MESSAGE]
+    (turn,) = backend.turns[session.id]
+    backend.finish_turn(session.id, turn.id)
+    if enabled:
+        wait_for(lambda: posted(ls_client))
+    assert turn_ids(posted(ls_client)) == ([turn.id] if enabled else [])
+
+
+def test_async_events_create_keeps_events_passed_as_an_iterator(backend, ls_client):
+    openai = pytest.importorskip("openai")
+    sync_sessions = make_client(backend).beta.agents.sessions
+    received: list = []
+
+    async def acreate(session_id: str, events: Any, **kwargs: Any) -> Any:
+        received.extend(events)
+        return sync_sessions.events.create(session_id, events=received, **kwargs)
+
+    async_client = openai.AsyncOpenAI(api_key="test")
+    async_client.beta = SimpleNamespace(  # type: ignore[misc]
+        agents=SimpleNamespace(
+            sessions=SimpleNamespace(
+                create=_like_openai_async(lambda **kw: _awaited(sync_sessions.create(**kw))),
+                events=SimpleNamespace(create=_like_openai_async(acreate)),
+                turns=sync_sessions.turns,
+                traces=sync_sessions.traces,
+                subagents=sync_sessions.subagents,
+            )
+        ),
+        chat=mock.MagicMock(),
+    )
+    client = wrap_openai(async_client, tracing_extra={"client": ls_client})
+
+    async def run() -> str:
+        session = await client.beta.agents.sessions.create(environment={})
+        await client.beta.agents.sessions.events.create(session.id, events=iter([TOOL_RESULT, MESSAGE]))
+        return session.id
+
+    session_id = asyncio.run(run())
+    assert received == [TOOL_RESULT, MESSAGE]
+    (turn,) = backend.turns[session_id]
+    backend.finish_turn(session_id, turn.id)
+    wait_for(lambda: posted(ls_client))
+    assert turn_ids(posted(ls_client)) == [turn.id]
+
+
+async def _awaited(value: Any) -> Any:
+    return value
+
+
 def test_calls_that_start_no_turn_do_not_hold_delete(backend, ls_client):
     client = wrap_openai(make_client(backend), tracing_extra={"client": ls_client})
     session = client.beta.agents.sessions.create(environment={})  # no input: no turn
