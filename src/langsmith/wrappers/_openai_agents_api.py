@@ -35,7 +35,7 @@ logger = logging.getLogger(__name__)
 _TERMINAL = frozenset({"completed", "failed", "cancelled"})
 # Poll interval, backing off from the first to the second value while nothing changes.
 _POLL_INTERVAL = (2.0, 30.0)
-# Give up on an unpublished trace after this. OpenAI holds it while subagent work runs.
+# Bound the wait for publication (including subagent work) and retries of individual traces.
 _PUBLISH_TIMEOUT = 3600.0
 # OpenAI can add token usage after publishing a trace: wait this long for it, then send as is.
 _USAGE_GRACE = 120.0
@@ -74,6 +74,7 @@ class _Session:
     parents: dict[str, tuple[Optional[_Parent], Optional[_Destination]]] = field(default_factory=dict)
     finished_at: dict[str, float] = field(default_factory=dict)
     done: set[str] = field(default_factory=set)
+    forward_failed: set[str] = field(default_factory=set)
     usage_wait_since: dict[str, float] = field(default_factory=dict)
     turn_numbers: dict[str, int] = field(default_factory=dict)
     sandbox_type: Optional[str] = None
@@ -342,7 +343,7 @@ class _TraceForwarder:
             self._cond.notify_all()
         if lost:
             logger.warning(
-                "OpenAI agent session %s was deleted before OpenAI published the trace of turn(s) %s; not traced.",
+                "OpenAI agent session %s was deleted before the trace of turn(s) %s could be forwarded; not traced.",
                 session_id,
                 lost,
             )
@@ -441,7 +442,11 @@ class _TraceForwarder:
             first = ids.index(pending[0])
             after = {"after": ids[first - 1]} if first > 0 else {}
             for trace in sessions.traces.list(session_id, order="asc", limit=100, **after):
-                if trace.id in state.finished_at and trace.id not in state.done:
+                if trace.id not in state.finished_at or trace.id in state.done:
+                    continue
+                # One malformed or rejected trace must not starve later turns. Keep listing errors
+                # outside this handler: _run handles OpenAI pagination, permissions and rate limits.
+                try:
                     if not _usage_ready(trace.otlp):
                         waited = now - state.usage_wait_since.setdefault(trace.id, now)
                         if waited < _USAGE_GRACE and not self._exiting:
@@ -449,16 +454,47 @@ class _TraceForwarder:
                         logger.debug("Forwarding agent turn %s without token usage after %ss", trace.id, waited)
                     parent, destination = state.parents.get(trace.id, (None, None))
                     self._forward(trace.otlp, parent, destination, state.turn_numbers.get(trace.id), state.sandbox_type)
-                    state.done.add(trace.id)
-                    changed = True
+                except (
+                    ls_utils.LangSmithRateLimitError,
+                    ls_utils.LangSmithAuthError,
+                    ls_utils.LangSmithAPIError,
+                    ls_utils.LangSmithConnectionError,
+                    ls_utils.LangSmithRequestTimeout,
+                ):
+                    # A shared destination failure shouldn't trigger another request for every turn.
+                    raise
+                except Exception:
+                    if trace.id not in state.forward_failed:
+                        logger.warning(
+                            "Failed to forward OpenAI agent turn %s of session %s; will retry.",
+                            trace.id,
+                            session_id,
+                            exc_info=True,
+                        )
+                        state.forward_failed.add(trace.id)
+                    continue
+                state.forward_failed.discard(trace.id)
+                state.done.add(trace.id)
+                changed = True
             late = [t for t in pending if t not in state.done and now - state.finished_at[t] > _PUBLISH_TIMEOUT]
             if late:
-                logger.warning(
-                    "OpenAI published no trace for agent turn(s) %s of session %s within %ss; not traced.",
-                    late,
-                    session_id,
-                    _PUBLISH_TIMEOUT,
-                )
+                failed = [t for t in late if t in state.forward_failed]
+                missing = [t for t in late if t not in state.forward_failed]
+                if failed:
+                    logger.warning(
+                        "Could not forward OpenAI agent turn(s) %s of session %s within %ss; not traced.",
+                        failed,
+                        session_id,
+                        _PUBLISH_TIMEOUT,
+                    )
+                    state.forward_failed.difference_update(failed)
+                if missing:
+                    logger.warning(
+                        "OpenAI published no trace for agent turn(s) %s of session %s within %ss; not traced.",
+                        missing,
+                        session_id,
+                        _PUBLISH_TIMEOUT,
+                    )
                 state.done.update(late)
 
         running = any(t.status not in _TERMINAL for t in turns)
