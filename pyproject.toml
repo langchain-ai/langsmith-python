@@ -158,7 +158,7 @@ override-dependencies = [
 # version pins are in uv.lock
 dev = [
     "pyright==1.1.414",
-    "mypy==2.4.1",
+    "mypy==2.5.0",
     "respx",
     "pytest>=9.0.3",
     "pytest-asyncio",
