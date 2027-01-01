@@ -241,12 +241,12 @@ class Example(ExampleBase):
     """Dictionary with attachment names as keys and a tuple of the S3 url
     and a reader of the data for the file."""
     _host_url: Optional[str] = PrivateAttr(default=None)
-    _tenant_id: Optional[UUID] = PrivateAttr(default=None)
+    _tenant_id: Optional[Union[UUID, str]] = PrivateAttr(default=None)
 
     def __init__(
         self,
         _host_url: Optional[str] = None,
-        _tenant_id: Optional[UUID] = None,
+        _tenant_id: Optional[Union[UUID, str]] = None,
         **kwargs: Any,
     ) -> None:
         """Initialize a Dataset object."""
@@ -257,7 +257,8 @@ class Example(ExampleBase):
     @property
     def url(self) -> Optional[str]:
         """URL of this run within the app."""
-        if self._host_url:
+        # An ID-only projection uses the zero UUID when dataset_id is absent.
+        if self._host_url and self.dataset_id.int:
             path = f"/datasets/{self.dataset_id}/e/{self.id}"
             if self._tenant_id:
                 return f"{self._host_url}/o/{str(self._tenant_id)}{path}"
@@ -346,13 +347,13 @@ class Dataset(DatasetBase):
     transformations: Optional[list[DatasetTransformation]] = None
     metadata: Optional[dict[str, Any]] = None
     _host_url: Optional[str] = PrivateAttr(default=None)
-    _tenant_id: Optional[UUID] = PrivateAttr(default=None)
+    _tenant_id: Optional[Union[UUID, str]] = PrivateAttr(default=None)
     _public_path: Optional[str] = PrivateAttr(default=None)
 
     def __init__(
         self,
         _host_url: Optional[str] = None,
-        _tenant_id: Optional[UUID] = None,
+        _tenant_id: Optional[Union[UUID, str]] = None,
         _public_path: Optional[str] = None,
         **kwargs: Any,
     ) -> None:
