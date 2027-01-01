@@ -43,6 +43,14 @@ async def test_dataset_and_example_urls(
     ) as client:
 
         async def request(method: str, path: str, **kwargs: Any) -> httpx.Response:
+            assert (method, path) in {
+                ("POST", "/datasets"),
+                ("GET", "/datasets"),
+                ("GET", f"/datasets/{dataset_id}"),
+                ("POST", "/examples"),
+                ("GET", "/examples"),
+                ("GET", f"/examples/{example_id}"),
+            }, f"Unexpected request: {method} {path}"
             if path.startswith("/datasets"):
                 data: Any = dataset if method == "POST" or path != "/datasets" else [dataset]
             else:
@@ -66,7 +74,6 @@ async def test_dataset_and_example_urls(
             ]
             assert all(d.url == f"{prefix}/datasets/{dataset_id}" for d in dataset_results)
             assert all(e.url == f"{prefix}/datasets/{dataset_id}/e/{example_id}" for e in example_results)
-            assert send.await_count == 9
 
         with patch.object(
             AsyncClient, "_arequest_with_retries", return_value=httpx.Response(200, json=[{"id": str(example_id)}])
