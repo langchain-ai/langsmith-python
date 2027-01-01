@@ -35,6 +35,25 @@ except ImportError:
 
     from json import JSONDecodeError  # type: ignore
 
+    def _validate_fragment(fragment: Fragment) -> str:
+        payload = fragment.payloadb.decode("utf-8")  # type: ignore[attr-defined]
+        # Confirm payload is a single complete JSON value before embedding it raw.
+        json.loads(payload)
+        return payload
+
+    def _encode_key(key: Any) -> str:
+        if isinstance(key, str):
+            return json.dumps(key)
+        if isinstance(key, bool):
+            return '"true"' if key else '"false"'
+        if key is None:
+            return '"null"'
+        if isinstance(key, int):
+            return json.dumps(str(int(key)))
+        if isinstance(key, float):
+            return json.dumps(str(float(key)))
+        raise TypeError(f"keys must be str, int, float, bool or None, not {type(key).__name__}")
+
     def dumps(
         obj: Any,
         /,
@@ -51,31 +70,55 @@ except ImportError:
         enable_serialize_dataclass = bool(option & OPT_SERIALIZE_DATACLASS)
         enable_serialize_uuid = bool(option & OPT_SERIALIZE_UUID)
 
-        obj = _redact_secrets(obj)
+        def encode(value: Any, seen: set[int]) -> str:
+            if isinstance(value, Fragment):
+                return _validate_fragment(value)
+            if value is None or isinstance(value, (str, int, float, bool)):
+                return json.dumps(value)
 
-        class CustomEncoder(json.JSONEncoder):  # type: ignore
-            def encode(self, o: Any) -> str:
-                if isinstance(o, Fragment):
-                    return o.payloadb.decode("utf-8")  # type: ignore
-                return super().encode(o)
+            marker = id(value)
+            if isinstance(value, dict):
+                if marker in seen:
+                    raise ValueError("Circular reference detected")
+                seen.add(marker)
+                try:
+                    items = [f"{_encode_key(k)}: {encode(v, seen)}" for k, v in value.items()]
+                finally:
+                    seen.remove(marker)
+                return "{" + ", ".join(items) + "}"
 
-            def default(self, o: Any) -> Any:
-                resolved: Any
-                if enable_serialize_uuid and isinstance(o, uuid.UUID):
-                    resolved = str(o)
-                elif enable_serialize_numpy and hasattr(o, "tolist"):
-                    # even objects like np.uint16(15) have a .tolist() function
-                    resolved = o.tolist()
-                elif enable_serialize_dataclass and dataclasses.is_dataclass(o) and not isinstance(o, type):
-                    resolved = dataclasses.asdict(o)
-                elif default is not None:
-                    resolved = default(o)
-                else:
-                    return super().default(o)
-                # `resolved` is re-encoded natively, so it needs masking too.
-                return _redact_secrets(resolved)
+            if isinstance(value, (list, tuple)):
+                if marker in seen:
+                    raise ValueError("Circular reference detected")
+                seen.add(marker)
+                try:
+                    items = [encode(item, seen) for item in value]
+                finally:
+                    seen.remove(marker)
+                return "[" + ", ".join(items) + "]"
 
-        return json.dumps(obj, cls=CustomEncoder).encode("utf-8")
+            if marker in seen:
+                raise ValueError("Circular reference detected")
+            resolved: Any
+            if enable_serialize_uuid and isinstance(value, uuid.UUID):
+                resolved = str(value)
+            elif enable_serialize_numpy and hasattr(value, "tolist"):
+                # even objects like np.uint16(15) have a .tolist() function
+                resolved = value.tolist()
+            elif enable_serialize_dataclass and dataclasses.is_dataclass(value) and not isinstance(value, type):
+                resolved = dataclasses.asdict(value)
+            elif default is not None:
+                resolved = default(value)
+            else:
+                raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
+            # `resolved` is re-encoded natively, so it needs masking too.
+            seen.add(marker)
+            try:
+                return encode(_redact_secrets(resolved), seen)
+            finally:
+                seen.remove(marker)
+
+        return encode(_redact_secrets(obj), set()).encode("utf-8")
 
     def loads(payload: Union[bytes, bytearray, memoryview, str], /) -> Any:
         if isinstance(payload, memoryview):
