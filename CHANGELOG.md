@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.18.6](https://github.com/langchain-ai/langsmith-python/compare/v0.18.5...v0.18.6) (2027-01-01)
+
+
+### Chores
+
+* **deps-dev:** bump the minor-and-patch group across 1 directory with 4 updates ([9be8008](https://github.com/langchain-ai/langsmith-python/commit/9be800840e7f378adc8b6f4c018eb49ca11b7aac))
+* **deps-dev:** bump types-psutil from 7.2.2.20261206 to 7.2.2.20261223 in /sdks/python ([b33a7ee](https://github.com/langchain-ai/langsmith-python/commit/b33a7eec848b8cf532eeca801dbd0b5ddc62c408))
+* **deps:** bump the minor-and-patch group in /sdks/python with 6 updates ([6705420](https://github.com/langchain-ai/langsmith-python/commit/670542055c17f852456e54429b3445edb97d00f9))
+
 ## [0.18.5](https://github.com/langchain-ai/langsmith-python/compare/v0.18.4...v0.18.5) (2026-12-31)
 
 
