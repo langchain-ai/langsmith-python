@@ -6,10 +6,12 @@ import asyncio
 import datetime
 import json
 import logging
+import math
 import random
 import uuid
 import warnings
 from collections.abc import AsyncGenerator, AsyncIterator, Mapping, Sequence
+from email.utils import parsedate_to_datetime
 from functools import partial
 from typing import (
     TYPE_CHECKING,
@@ -55,6 +57,22 @@ from langsmith.address import AgentAddress
 from langsmith.prompt_cache import AsyncPromptCache, async_prompt_cache_singleton
 
 logger = logging.getLogger(__name__)
+
+
+def _retry_after_seconds(header: str) -> float:
+    try:
+        seconds = float(header)
+    except ValueError:
+        pass
+    else:
+        return seconds if math.isfinite(seconds) and seconds >= 0 else 30.0
+
+    try:
+        retry_date = parsedate_to_datetime(header)
+        return max(0.0, (retry_date - datetime.datetime.now(datetime.timezone.utc)).total_seconds())
+    except (ValueError, TypeError, OverflowError):
+        return 30.0
+
 
 ID_TYPE = Union[uuid.UUID, str]
 
@@ -508,6 +526,9 @@ class AsyncClient:
     ) -> httpx.Response:
         """Make an async HTTP request with retries.
 
+        GET and HEAD rate limits are retried using Retry-After, within the
+        attempt limit. Missing or invalid headers use a 30-second base delay.
+
         Args:
             method: The HTTP method.
             endpoint: The request endpoint (appended to the API base URL).
@@ -562,6 +583,10 @@ class AsyncClient:
                             f"Client took too long to send request to {method}{endpoint}"
                         ) from e
                     elif response.status_code == 429:
+                        if method.upper() in {"GET", "HEAD"} and attempt < max_retries - 1:
+                            retry_after = _retry_after_seconds(response.headers.get("retry-after", "30"))
+                            await asyncio.sleep(retry_after * 2**attempt + random.random())
+                            continue
                         raise ls_utils.LangSmithRateLimitError(f"Rate limit exceeded for {endpoint}. {repr(e)}") from e
                     elif response.status_code == 401:
                         raise ls_utils.LangSmithAuthError(f"Authentication failed for {endpoint}. {repr(e)}") from e
