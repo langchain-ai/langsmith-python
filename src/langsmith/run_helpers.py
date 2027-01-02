@@ -901,10 +901,10 @@ def traceable(
                 raise
 
             if hasattr(stream, "__iter__"):
-                return _TracedStream(stream, trace_container, reduce_fn)
+                return _TracedStream(stream, trace_container, reduce_fn, container_input.get("process_chunk"))
             elif hasattr(stream, "__aiter__"):
                 # sync function -> async iterable (unexpected)
-                return _TracedAsyncStream(stream, trace_container, reduce_fn)
+                return _TracedAsyncStream(stream, trace_container, reduce_fn, container_input.get("process_chunk"))
 
             # If it's not iterable, end the trace immediately
             _on_run_end(trace_container, outputs=stream)
@@ -940,10 +940,10 @@ def traceable(
                 raise
 
             if hasattr(stream, "__aiter__"):
-                return _TracedAsyncStream(stream, trace_container, reduce_fn)
+                return _TracedAsyncStream(stream, trace_container, reduce_fn, container_input.get("process_chunk"))
             elif hasattr(stream, "__iter__"):
                 # Async function -> sync iterable
-                return _TracedStream(stream, trace_container, reduce_fn)
+                return _TracedStream(stream, trace_container, reduce_fn, container_input.get("process_chunk"))
 
             # If it's not iterable, end the trace immediately
             await _arun_bookkeeping(

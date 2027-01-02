@@ -1968,6 +1968,29 @@ def test_traceable_iterator_process_chunk(mock_client: Client) -> None:
     assert body["post"][0]["outputs"]["output"] == list(range(6))
 
 
+@pytest.mark.parametrize("async_factory", [False, True])
+@pytest.mark.parametrize("async_stream", [False, True])
+async def test_process_chunk_on_returned_stream(async_factory: bool, async_stream: bool) -> None:
+    def stream() -> Any:
+        return aitertools.ensure_async_iterator(__name__) if async_stream else iter(__name__)
+
+    async def astream() -> Any:
+        return stream()
+
+    traced = traceable(run_type="llm", process_chunk=str.upper, reduce_fn="".join)(astream if async_factory else stream)
+    runs: list[RunTree] = []
+    with tracing_context(enabled="local"):
+        chunks = traced(langsmith_extra={"on_end": runs.append})
+        if async_factory:
+            chunks = await chunks
+        result = [chunk async for chunk in chunks] if async_stream else list(chunks)
+
+    assert "".join(result) == __name__
+    (run,) = runs
+    assert run.outputs == {"output": __name__.upper()}
+    assert run.events[0]["kwargs"]["token"] == __name__[0].upper()
+
+
 def test_first_token_event_only(mock_client: Client) -> None:
     collected_run: Optional[RunTree] = None
 
