@@ -11654,8 +11654,7 @@ class Client:
                     host_url=self._host_url,
                 )
                 print(  # noqa: T201
-                    "Insights report completed! View the results at %s",
-                    job.link,
+                    f"Insights report completed! View the results at {job.link}"
                 )
                 return job
             elif resp_json["status"] == "error":
