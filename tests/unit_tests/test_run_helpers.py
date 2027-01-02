@@ -644,6 +644,123 @@ async def test_traceable_async_stream_context_manager_returns_wrapper(
         assert stream.__ls_stream__.exited
 
 
+@pytest.mark.asyncio
+async def test_traced_async_stream_records_iteration_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    updated_errors: list[Optional[str]] = []
+
+    def capture_update(self: Client, run_id: Any, *args: Any, **kwargs: Any) -> None:
+        updated_errors.append(kwargs.get("error"))
+
+    monkeypatch.setattr(Client, "update_run", capture_update)
+    client = _get_mock_client(auto_batch_tracing=False)
+
+    class FailingAsyncStream:
+        def __init__(self) -> None:
+            self._yielded = False
+
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            if not self._yielded:
+                self._yielded = True
+                return "chunk"
+            raise RuntimeError("stream boom")
+
+    with tracing_context(enabled=True):
+
+        @traceable(client=client, reduce_fn=lambda chunks: chunks)
+        async def my_stream_fn():
+            return FailingAsyncStream()
+
+        stream = await my_stream_fn()
+        with pytest.raises(RuntimeError, match="stream boom"):
+            async for _ in stream:
+                pass
+
+    assert len(updated_errors) == 1
+    assert updated_errors[0] is not None
+    assert "stream boom" in updated_errors[0]
+
+
+@pytest.mark.asyncio
+async def test_traced_async_stream_records_context_manager_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    updated_errors: list[Optional[str]] = []
+
+    def capture_update(self: Client, run_id: Any, *args: Any, **kwargs: Any) -> None:
+        updated_errors.append(kwargs.get("error"))
+
+    monkeypatch.setattr(Client, "update_run", capture_update)
+    client = _get_mock_client(auto_batch_tracing=False)
+
+    class AsyncCtxStream:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc_val, exc_tb):
+            return False
+
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            raise StopAsyncIteration
+
+    with tracing_context(enabled=True):
+
+        @traceable(client=client, reduce_fn=lambda chunks: chunks)
+        async def my_stream_fn():
+            return AsyncCtxStream()
+
+        stream = await my_stream_fn()
+        with pytest.raises(RuntimeError, match="body boom"):
+            async with stream:
+                raise RuntimeError("body boom")
+
+    assert len(updated_errors) == 1
+    assert updated_errors[0] is not None
+    assert "body boom" in updated_errors[0]
+
+
+@pytest.mark.asyncio
+async def test_traced_async_stream_records_cancellation_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    updated_errors: list[Optional[str]] = []
+
+    def capture_update(self: Client, run_id: Any, *args: Any, **kwargs: Any) -> None:
+        updated_errors.append(kwargs.get("error"))
+
+    monkeypatch.setattr(Client, "update_run", capture_update)
+    client = _get_mock_client(auto_batch_tracing=False)
+
+    class CancellingAsyncStream:
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            raise asyncio.CancelledError("stream cancelled")
+
+    with tracing_context(enabled=True):
+
+        @traceable(client=client, reduce_fn=lambda chunks: chunks)
+        async def my_stream_fn():
+            return CancellingAsyncStream()
+
+        stream = await my_stream_fn()
+        with pytest.raises(asyncio.CancelledError):
+            async for _ in stream:
+                pass
+
+    assert len(updated_errors) == 1
+    assert updated_errors[0] is not None
+    assert "CancelledError" in updated_errors[0]
+
+
 @patch("langsmith.client.requests.Session", autospec=True)
 def test_as_runnable(_: MagicMock, mock_client: Client) -> None:
     @traceable(client=mock_client)
