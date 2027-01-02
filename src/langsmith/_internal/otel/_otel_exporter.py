@@ -387,7 +387,7 @@ class OTELExporter:
             if run_info.get("error"):
                 span.set_status(trace.StatusCode.ERROR)
                 span.record_exception(Exception(run_info.get("error")))
-            else:
+            elif run_info.get("end_time"):
                 span.set_status(trace.StatusCode.OK)
 
             # End the span if end_time is present
@@ -426,7 +426,7 @@ class OTELExporter:
             if run_info.get("error"):
                 span.set_status(self._trace.StatusCode.ERROR)
                 span.record_exception(Exception(run_info.get("error")))
-            else:
+            elif run_info.get("end_time"):
                 span.set_status(self._trace.StatusCode.OK)
 
             # End the span if end_time is present
