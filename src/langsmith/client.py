@@ -11375,6 +11375,9 @@ class Client:
         Yields:
             Batches of run results as lists of ExampleWithRuns instances
         """
+        if limit == 0:
+            return
+
         offset = 0
         results_count = 0
 
