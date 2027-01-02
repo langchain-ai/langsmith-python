@@ -12,7 +12,6 @@ dependencies = [
   # hand-written client (tracing, evaluation, run trees, ...)
   "pydantic>=2,<3",
   "requests>=2.0.0",
-  "meteorjson>=3.13.0; platform_python_implementation != 'PyPy'",
   "httpx2>=2,<3",
   "requests-toolbelt>=1.0.0",
   "zstandard>=0.23.0",
@@ -49,6 +48,7 @@ Homepage = "https://github.com/langchain-ai/langsmith-python"
 Repository = "https://github.com/langchain-ai/langsmith-python"
 
 [project.optional-dependencies]
+fast-json = ["meteorjson>=3.13.0; platform_python_implementation != 'PyPy'"]
 aiohttp = ["aiohttp>=3.14.3,<4", "httpx_aiohttp>=0.1.9"]
 
 # Enabled via `pip install langsmith[langsmith_pyo3]`
