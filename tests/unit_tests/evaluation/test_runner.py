@@ -14,7 +14,7 @@ import time
 import uuid
 import warnings
 from datetime import datetime, timezone
-from threading import Event, Lock
+from threading import Barrier, Event, Lock
 from types import SimpleNamespace
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from unittest import mock
@@ -506,6 +506,38 @@ def test_upload_runs_callable_rewinds_attachments() -> None:
 
     assert _resolve_upload(large_image, example) is True
     assert reader.read() == b"image-bytes"
+
+
+def test_evaluate_repeated_predictions_get_independent_attachment_readers() -> None:
+    example, payload = _create_example(0)
+    client, _ = _fake_client_for_examples([payload], str(example.dataset_id), "my-dataset")
+    example = example.model_copy(
+        update={
+            "attachments": {
+                "image": {"presigned_url": "", "mime_type": "image/png", "reader": io.BytesIO(b"image-bytes")}
+            }
+        }
+    )
+    both_reading = Barrier(2)
+    prefixes_read = Barrier(2)
+
+    def predict(inputs: dict, attachments: dict) -> dict:
+        reader = attachments["image"]["reader"]
+        both_reading.wait(timeout=5)
+        prefix = reader.read(4)
+        prefixes_read.wait(timeout=5)
+        return {"output": (prefix + reader.read()).decode()}
+
+    results = evaluate(
+        predict,
+        data=[example],
+        client=client,
+        max_concurrency=2,
+        num_repetitions=2,
+        upload_runs=False,
+    )
+
+    assert [result["run"].outputs for result in results] == [{"output": "image-bytes"}] * 2
 
 
 @pytest.mark.parametrize("disable_evaluator_tracing", [True, False])
