@@ -1,3 +1,6 @@
+import os
+import subprocess
+import sys
 from unittest import mock
 
 from langsmith import expect
@@ -18,3 +21,14 @@ def test_expect_explicit_none(mock_client: mock.Mock) -> None:
     expect.score(1).to_be_between(0, 2)
     expect.score(1).to_be_approximately(1, 2)
     expect({1, 2}).to_contain(1)
+
+
+def test_expect_failure_under_optimization() -> None:
+    result = subprocess.run(
+        [sys.executable, "-O", "-c", "from langsmith import expect; expect(1).to_equal(2)"],
+        env={**os.environ, "LANGSMITH_TEST_TRACKING": "false"},
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode != 0
+    assert "AssertionError: Expected value to be equal to 2, but got 1" in result.stderr

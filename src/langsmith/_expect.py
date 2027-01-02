@@ -122,7 +122,8 @@ class _Matcher:
 
     def _assert(self, condition: bool, message: str, method_name: str) -> None:
         try:
-            assert condition, message
+            if not condition:
+                raise AssertionError(message)
             self._submit_feedback(1, message=f"Success: {self.key}.{method_name}")
         except AssertionError as e:
             self._submit_feedback(0, repr(e))
