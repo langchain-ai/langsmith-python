@@ -1077,7 +1077,7 @@ class AsyncClient:
         """Create a dataset."""
         data = {"name": dataset_name, **kwargs}
         response = await self._arequest_with_retries("POST", "/datasets", content=ls_client._dumps_json(data))
-        return ls_schemas.Dataset(**response.json())
+        return ls_schemas.Dataset(**response.json(), _host_url=self._host_url, _tenant_id=self._workspace_id)
 
     async def read_dataset(
         self,
@@ -1096,8 +1096,8 @@ class AsyncClient:
         if isinstance(data, list):
             if not data:
                 raise ls_utils.LangSmithNotFoundError(f"Dataset {dataset_name} not found")
-            return ls_schemas.Dataset(**data[0])
-        return ls_schemas.Dataset(**data)
+            data = data[0]
+        return ls_schemas.Dataset(**data, _host_url=self._host_url, _tenant_id=self._workspace_id)
 
     async def delete_dataset(self, dataset_id: ls_client.ID_TYPE) -> None:
         """Delete a dataset."""
@@ -1112,7 +1112,7 @@ class AsyncClient:
     ) -> AsyncIterator[ls_schemas.Dataset]:
         """List datasets."""
         async for dataset in self._aget_paginated_list("/datasets", params=kwargs):
-            yield ls_schemas.Dataset(**dataset)
+            yield ls_schemas.Dataset(**dataset, _host_url=self._host_url, _tenant_id=self._workspace_id)
 
     async def create_example(
         self,
@@ -1158,12 +1158,12 @@ class AsyncClient:
             **kwargs,
         }
         response = await self._arequest_with_retries("POST", "/examples", content=ls_client._dumps_json(data))
-        return ls_schemas.Example(**response.json())
+        return ls_schemas.Example(**response.json(), _host_url=self._host_url, _tenant_id=self._workspace_id)
 
     async def read_example(self, example_id: ls_client.ID_TYPE) -> ls_schemas.Example:
         """Read an example."""
         response = await self._arequest_with_retries("GET", f"/examples/{ls_client._as_uuid(example_id)}")
-        return ls_schemas.Example(**response.json())
+        return ls_schemas.Example(**response.json(), _host_url=self._host_url, _tenant_id=self._workspace_id)
 
     async def list_examples(
         self,
@@ -1198,7 +1198,7 @@ class AsyncClient:
             params["dataset"] = dataset.id
 
         async for example in self._aget_paginated_list("/examples", params=params):
-            yield ls_schemas.Example(**example)
+            yield ls_schemas.Example(**example, _host_url=self._host_url, _tenant_id=self._workspace_id)
 
     async def create_feedback(
         self,

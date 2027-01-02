@@ -23,6 +23,71 @@ from langsmith import utils as ls_utils
 _VERSION_LOGGER = "langsmith._internal._backend_version"
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("workspace", [None, "00000000-0000-0000-0000-000000000003"])
+@pytest.mark.parametrize(
+    "web_url,host", [("https://ui.example.org", "https://ui.example.org"), (None, "http://localhost")]
+)
+async def test_dataset_and_example_urls(
+    workspace: Optional[str], web_url: Optional[str], host: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("LANGSMITH_WORKSPACE_ID", raising=False)
+    dataset_id = uuid.UUID(int=1)
+    example_id = uuid.UUID(int=2)
+    dataset = {"id": str(dataset_id), "name": "data", "created_at": "2026-01-01T00:00:00Z"}
+    example = {"id": str(example_id), "dataset_id": str(dataset_id), "inputs": {}}
+    prefix = f"{host}/o/{workspace}" if workspace else host
+
+    async with AsyncClient(
+        api_url="http://localhost:1984", api_key="test", web_url=web_url, workspace_id=workspace or ""
+    ) as client:
+
+        async def request(method: str, path: str, **kwargs: Any) -> httpx.Response:
+            assert (method, path) in {
+                ("POST", "/datasets"),
+                ("GET", "/datasets"),
+                ("GET", f"/datasets/{dataset_id}"),
+                ("POST", "/examples"),
+                ("GET", "/examples"),
+                ("GET", f"/examples/{example_id}"),
+            }, f"Unexpected request: {method} {path}"
+            if path.startswith("/datasets"):
+                data: Any = dataset if method == "POST" or path != "/datasets" else [dataset]
+            else:
+                data = example if method == "POST" or path != "/examples" else [example, example]
+            return httpx.Response(200, json=data)
+
+        with patch.object(AsyncClient, "_arequest_with_retries", side_effect=request) as send:
+            datasets = client.list_datasets()
+            examples = client.list_examples(dataset_name="data")
+            assert send.await_count == 0
+            dataset_results = [
+                await client.create_dataset("data"),
+                await client.read_dataset(dataset_id=dataset_id),
+                await client.read_dataset(dataset_name="data"),
+                *[d async for d in datasets],
+            ]
+            example_results = [
+                await client.create_example({}, dataset_name="data"),
+                await client.read_example(example_id),
+                *[e async for e in examples],
+            ]
+            assert all(d.url == f"{prefix}/datasets/{dataset_id}" for d in dataset_results)
+            assert all(e.url == f"{prefix}/datasets/{dataset_id}/e/{example_id}" for e in example_results)
+
+        with patch.object(
+            AsyncClient, "_arequest_with_retries", return_value=httpx.Response(200, json=[{"id": str(example_id)}])
+        ) as send:
+            projected = [e async for e in client.list_examples(select=["id"], exclude_default_fields=True)]
+            assert projected[0].url is None
+            assert send.await_args.kwargs["params"]["select"] == ["id"]
+            assert send.await_args.kwargs["params"]["exclude_default_fields"] is True
+
+        with patch.object(AsyncClient, "_arequest_with_retries", return_value=httpx.Response(200, json=[example])):
+            projected = [e async for e in client.list_examples(select=["dataset_id"], exclude_default_fields=True)]
+            assert projected[0].url == f"{prefix}/datasets/{dataset_id}/e/{example_id}"
+
+
 def _clear_profile_env(monkeypatch: pytest.MonkeyPatch) -> None:
     ls_utils.get_env_var.cache_clear()
     for key in (
