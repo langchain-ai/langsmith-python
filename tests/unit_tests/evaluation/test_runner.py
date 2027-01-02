@@ -2285,7 +2285,11 @@ def test_comparative_randomized_concurrent_evaluators_keep_run_ids() -> None:
         first_run = ordered_runs[0]
         first_started.set()
         assert second_finished.wait(5)
-        return {"key": "first", "scores": {first_run.id: 1, ordered_runs[1].id: 0}}
+        return {
+            "key": "first",
+            "scores": {first_run.id: 1, ordered_runs[1].id: 0},
+            "comment": {first_run.id: "preferred", str(ordered_runs[1].id): "other"},
+        }
 
     def second_comparator(ordered_runs, _example):
         assert first_started.wait(5)
@@ -2305,12 +2309,12 @@ def test_comparative_randomized_concurrent_evaluators_keep_run_ids() -> None:
         )
 
     assert result[example.id]["runs"] == runs
-    first_scores = {
-        call.kwargs["run_id"]: call.kwargs["score"]
+    first_feedback = {
+        call.kwargs["run_id"]: (call.kwargs["score"], call.kwargs["comment"])
         for call in client.create_feedback.call_args_list
         if call.kwargs["key"] == "first"
     }
-    assert first_scores == {runs[0].id: 0, runs[1].id: 1}
+    assert first_feedback == {runs[0].id: (0, "other"), runs[1].id: (1, "preferred")}
 
 
 def test_build_comparative_url() -> None:
