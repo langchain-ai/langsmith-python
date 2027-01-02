@@ -586,12 +586,18 @@ class AsyncClient:
         self,
         path: str,
         params: Optional[dict[str, Any]] = None,
+        *,
+        total_limit: Optional[int] = None,
     ) -> AsyncIterator[dict[str, Any]]:
         """Get a paginated list of items."""
         params = params or {}
         offset = params.get("offset", 0)
         params["limit"] = params.get("limit", 100)
         while True:
+            if total_limit is not None:
+                if total_limit <= 0:
+                    break
+                params["limit"] = min(params["limit"], total_limit)
             params["offset"] = offset
             response = await self._arequest_with_retries("GET", path, params=params)
             items = response.json()
@@ -599,6 +605,10 @@ class AsyncClient:
                 break
             for item in items:
                 yield item
+                if total_limit is not None:
+                    total_limit -= 1
+                    if total_limit <= 0:
+                        return
             if len(items) < params["limit"]:
                 break
             offset += len(items)
@@ -1108,10 +1118,18 @@ class AsyncClient:
 
     async def list_datasets(
         self,
+        *,
+        limit: Optional[int] = None,
         **kwargs: Any,
     ) -> AsyncIterator[ls_schemas.Dataset]:
-        """List datasets."""
-        async for dataset in self._aget_paginated_list("/datasets", params=kwargs):
+        """List datasets.
+
+        Args:
+            limit: Maximum number of datasets to return, or None for all.
+            **kwargs: Additional query parameters.
+        """
+        kwargs["limit"] = min(limit, 100) if limit is not None else 100
+        async for dataset in self._aget_paginated_list("/datasets", params=kwargs, total_limit=limit):
             yield ls_schemas.Dataset(**dataset)
 
     async def create_example(
@@ -1172,6 +1190,7 @@ class AsyncClient:
         dataset_name: Optional[str] = None,
         select: Optional[Sequence[str]] = None,
         exclude_default_fields: bool = False,
+        limit: Optional[int] = None,
         **kwargs: Any,
     ) -> AsyncIterator[ls_schemas.Example]:
         """List examples.
@@ -1184,9 +1203,13 @@ class AsyncClient:
                 ``id``. Other default fields (``created_at``, ``modified_at``,
                 ``inputs``, ``name``, ``dataset_id``) are absent unless selected.
                 Select ``dataset_id`` if you need ``Example.url``.
+            limit: Maximum number of examples to return, or None for all.
             **kwargs: Additional query parameters.
         """
+        if limit is not None and limit <= 0:
+            return
         params = kwargs.copy()
+        params["limit"] = min(limit, 100) if limit is not None else 100
         if select:
             params["select"] = [select] if isinstance(select, str) else list(select)
         if exclude_default_fields:
@@ -1197,7 +1220,7 @@ class AsyncClient:
             dataset = await self.read_dataset(dataset_name=dataset_name)
             params["dataset"] = dataset.id
 
-        async for example in self._aget_paginated_list("/examples", params=params):
+        async for example in self._aget_paginated_list("/examples", params=params, total_limit=limit):
             yield ls_schemas.Example(**example)
 
     async def create_feedback(
