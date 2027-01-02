@@ -202,3 +202,139 @@ async def test_len_reflects_buffered_results():
     # Wait for the producer to finish.
     await results.wait()
     assert len(results) == 4
+
+
+async def test_awith_predictions_and_evaluators_waits_and_shuts_down_executor():
+    """Feedback executor waits for submitted feedback and shuts down on completion."""
+    import threading
+    import time
+
+    from types import SimpleNamespace
+
+    from langsmith.evaluation._arunner import _AsyncExperimentManager
+    from langsmith.evaluation.evaluator import EvaluationResult
+
+    example_id = uuid.uuid4()
+    example = ls_schemas.Example(
+        id=example_id,
+        dataset_id=uuid.uuid4(),
+        inputs={"x": 1},
+        outputs={"y": 2},
+        created_at=datetime.now(tz=timezone.utc),
+    )
+
+    feedback_done = threading.Event()
+    recorded_executors = []
+
+    fake_client = MagicMock()
+    fake_client.create_feedback = MagicMock(side_effect=lambda **kwargs: (time.sleep(0.1), feedback_done.set()))
+    fake_client._select_eval_results = lambda resp: (
+        [EvaluationResult(**r) if isinstance(r, dict) else r for r in resp["results"]]
+        if isinstance(resp, dict)
+        else [EvaluationResult(**resp) if isinstance(resp, dict) else resp]
+    )
+    fake_client.list_dataset_versions = MagicMock(return_value=[])
+    fake_client.list_dataset_splits = MagicMock(return_value=[])
+    fake_client.update_project = MagicMock()
+
+    def _log_eval_feedback(eval_resp, run, source_info=None, project_id=None, *, _executor=None):
+        recorded_executors.append(_executor)
+        assert _executor is not None
+        _executor.submit(fake_client.create_feedback, run_id=run.id, key="score", score=1.0)
+        return []
+
+    fake_client._log_evaluation_feedback = _log_eval_feedback
+
+    experiment = SimpleNamespace(
+        id=uuid.uuid4(),
+        name="exp-test",
+        metadata={},
+    )
+    manager = _AsyncExperimentManager(
+        [example],
+        client=fake_client,
+        experiment=experiment,
+        upload_runs=True,
+        disable_evaluator_tracing=True,
+    )
+
+    async def target(inputs: dict) -> dict:
+        return {"y": inputs["x"] + 1}
+
+    def evaluator(run, example):
+        return {"key": "score", "score": 1.0}
+
+    next_manager = await manager.awith_predictions_and_evaluators(target, [evaluator])
+    assert not hasattr(manager, "_evaluation_feedback_executor")
+    collected = [row async for row in next_manager.aget_results()]
+
+    assert len(collected) == 1
+    assert feedback_done.is_set(), "feedback submission must finish before iteration completes"
+    assert len(recorded_executors) == 1
+    assert recorded_executors[0]._shutdown is True
+
+
+async def test_awith_predictions_and_evaluators_shuts_down_executor_on_error():
+    """Errors during evaluation still shut down the feedback executor cleanly."""
+    from types import SimpleNamespace
+
+    from langsmith.evaluation._arunner import _AsyncExperimentManager
+    from langsmith.evaluation.evaluator import EvaluationResult
+
+    examples = [
+        ls_schemas.Example(
+            id=uuid.uuid4(),
+            dataset_id=uuid.uuid4(),
+            inputs={"x": i},
+            outputs={"y": i + 1},
+            created_at=datetime.now(tz=timezone.utc),
+        )
+        for i in range(2)
+    ]
+
+    recorded_executors = []
+    fake_client = MagicMock()
+    fake_client.create_feedback = MagicMock()
+    fake_client._select_eval_results = lambda resp: (
+        [EvaluationResult(**r) if isinstance(r, dict) else r for r in resp["results"]]
+        if isinstance(resp, dict)
+        else [EvaluationResult(**resp) if isinstance(resp, dict) else resp]
+    )
+    fake_client.list_dataset_versions = MagicMock(return_value=[])
+    fake_client.list_dataset_splits = MagicMock(return_value=[])
+    fake_client.update_project = MagicMock()
+
+    def _log_eval_feedback(eval_resp, run, source_info=None, project_id=None, *, _executor=None):
+        recorded_executors.append(_executor)
+        return []
+
+    fake_client._log_evaluation_feedback = _log_eval_feedback
+
+    experiment = SimpleNamespace(
+        id=uuid.uuid4(),
+        name="exp-test",
+        metadata={},
+    )
+    manager = _AsyncExperimentManager(
+        examples,
+        client=fake_client,
+        experiment=experiment,
+        upload_runs=True,
+        disable_evaluator_tracing=True,
+        error_handling="log",
+    )
+
+    async def target(inputs: dict) -> dict:
+        return {"y": inputs["x"] + 1}
+
+    async def failing_evaluator(run, example):
+        if example.inputs["x"] == 1:
+            raise BaseException("abort evaluation")
+        return {"key": "score", "score": 1.0}
+
+    next_manager = await manager.awith_predictions_and_evaluators(target, [failing_evaluator], max_concurrency=1)
+    with pytest.raises(BaseException, match="abort evaluation"):
+        _ = [row async for row in next_manager.aget_results()]
+
+    assert len(recorded_executors) == 1
+    assert recorded_executors[0]._shutdown is True
