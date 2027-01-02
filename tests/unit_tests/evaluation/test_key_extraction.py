@@ -88,6 +88,39 @@ def test_falls_back_to_function_name_for_dynamic_key():
     assert _extract_code_evaluator_feedback_keys(_dynamic_key) == ["_dynamic_key"]
 
 
+def test_ignore_feedback_returned_by_nested_helper():
+    def evaluator(run, example):
+        def details():
+            return {"key": "internal", "value": 42}
+
+        return {"key": "answer", "score": details()["value"]}
+
+    assert _safe_extract_feedback_keys(evaluator) == ["answer"]
+
+
+def test_nested_helper_does_not_replace_dynamic_key_fallback():
+    async def evaluator(run, example):
+        async def details():
+            return EvaluationResult(key="internal", score=1)
+
+        return {"key": run.name, "score": (await details()).score}
+
+    assert _safe_extract_feedback_keys(evaluator) == ["evaluator"]
+
+
+def test_class_attribute_does_not_shadow_results_in_a_branch():
+    def evaluator(run, example):
+        results = [EvaluationResult(key="answer", score=1)]
+
+        class Details:
+            results = [EvaluationResult(key="internal", score=0)]
+
+        if run:
+            return EvaluationResults(results=results)
+
+    assert _safe_extract_feedback_keys(evaluator) == ["answer"]
+
+
 def test_safe_extract_returns_empty_when_source_unavailable():
     # Built-ins have no inspectable source; inspect.getsource raises -> [].
     assert _safe_extract_feedback_keys(len) == []
