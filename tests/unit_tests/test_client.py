@@ -1780,6 +1780,66 @@ def test_create_examples_reference_outputs_alias(
     assert len(alias_deprecations) == (1 if argument_name == "outputs" else 0)
 
 
+@pytest.mark.parametrize("max_concurrency", [1, 2])
+def test_create_examples_preserves_batch_response_order(max_concurrency: int) -> None:
+    from concurrent.futures import as_completed
+
+    client = Client(api_url="http://localhost:1984", api_key="123", info={}, auto_batch_tracing=False)
+    release = threading.Event()
+    completed = []
+    ids = [str(uuid.UUID(int=i)) for i in (1, 2, 3)]
+
+    def upload(batch, *_args):
+        indexes = [example.inputs["index"] for example in batch]
+        if max_concurrency == 2 and indexes[0] == 0:
+            assert release.wait(5), "second batch did not complete"
+        completed.append(indexes)
+        return {
+            "example_ids": [ids[i] for i in reversed(indexes)],
+            "count": len(indexes),
+            "as_of": "2026-01-02" if indexes[0] == 0 else "2026-01-01",
+        }
+
+    def release_after_completion(futures):
+        for future in as_completed(futures):
+            release.set()
+            yield future
+
+    with (
+        mock.patch.object(Client, "_estimate_example_size", side_effect=[9_000_000, 9_000_000, 11_000_000]),
+        mock.patch.object(Client, "_upload_single_batch", side_effect=upload),
+        mock.patch("langsmith.client.cf.as_completed", side_effect=release_after_completion),
+    ):
+        result = client.create_examples(
+            dataset_id=uuid.uuid4(),
+            examples=[{"inputs": {"index": i}} for i in range(3)],
+            max_concurrency=max_concurrency,
+        )
+
+    assert completed == ([[0, 1], [2]] if max_concurrency == 1 else [[2], [0, 1]])
+    assert result == {"example_ids": [ids[1], ids[0], ids[2]], "count": 3, "as_of": "2026-01-02"}
+
+
+def test_create_examples_propagates_batch_failure() -> None:
+    client = Client(api_url="http://localhost:1984", api_key="123", info={}, auto_batch_tracing=False)
+
+    def upload(batch, *_args):
+        if batch[0].inputs["index"] == 1:
+            raise RuntimeError("batch failed")
+        return {"example_ids": [], "count": 1, "as_of": None}
+
+    with (
+        mock.patch.object(Client, "_estimate_example_size", return_value=11_000_000),
+        mock.patch.object(Client, "_upload_single_batch", side_effect=upload),
+        pytest.raises(RuntimeError, match="batch failed"),
+    ):
+        client.create_examples(
+            dataset_id=uuid.uuid4(),
+            examples=[{"inputs": {"index": i}} for i in range(2)],
+            max_concurrency=2,
+        )
+
+
 @pytest.mark.parametrize("use_examples", [False, True])
 @pytest.mark.parametrize("reference_outputs", [{"answer": 42}, None])
 @pytest.mark.parametrize("outputs", [{"answer": 43}, None])

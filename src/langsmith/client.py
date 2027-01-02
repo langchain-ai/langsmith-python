@@ -7093,26 +7093,26 @@ class Client:
         )
 
     def _upload_examples_batches_parallel(self, batches, dataset_id, dangerously_allow_filesystem, max_concurrency):
-        all_examples_ids = []
+        batch_example_ids = [[] for _ in batches]
         total_count = 0
         latest_as_of = None
         from langsmith.utils import ContextThreadPoolExecutor
 
         with ContextThreadPoolExecutor(max_workers=max_concurrency) as executor:
             # submit all batch uploads to thread pool
-            futures = [
+            futures = {
                 executor.submit(
                     self._upload_single_batch,
                     batch,
                     dataset_id,
                     dangerously_allow_filesystem,
-                )
-                for batch in batches
-            ]
+                ): index
+                for index, batch in enumerate(batches)
+            }
             # collect results as they complete
             for future in cf.as_completed(futures):
                 response = future.result()
-                all_examples_ids.extend(response.get("example_ids", []))
+                batch_example_ids[futures[future]] = response.get("example_ids", [])
                 total_count += response.get("count", 0)
                 # Track the latest as_of timestamp across all batches
                 # Each batch gets its own timestamp when processed
@@ -7120,7 +7120,11 @@ class Client:
                 if as_of and (latest_as_of is None or as_of > latest_as_of):
                     latest_as_of = as_of
 
-        return ls_schemas.UpsertExamplesResponse(example_ids=all_examples_ids, count=total_count, as_of=latest_as_of)
+        return ls_schemas.UpsertExamplesResponse(
+            example_ids=[example_id for ids in batch_example_ids for example_id in ids],
+            count=total_count,
+            as_of=latest_as_of,
+        )
 
     def _upload_single_batch(self, batch, dataset_id, dangerously_allow_filesystem):
         """Upload a single batch of examples (used by both sequential and parallel)."""
